@@ -31,8 +31,9 @@ needs neither a CI runner nor any inbound access.
 
 **Automatically.** A systemd timer on the host runs `pull-deploy.sh` every 5
 minutes (see "Install the automatic deployment"). It fetches `origin/main`, and if
-`main` moved and the change touches a backend, the API contract or this folder, it
-fast-forwards the checkout and runs `deploy.sh`.
+`main` moved and the change touches a backend, the admin web app, the API
+contract, `.dockerignore` or this folder, it fast-forwards the checkout and runs
+`deploy.sh`.
 
 - A change that touches only something else (documents, workflows) does not
   restart anything.
