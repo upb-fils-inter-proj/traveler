@@ -63,8 +63,8 @@ fun VoucherScreen(module: MarketModule, voucherId: String, onBack: () -> Unit, m
 
 @Composable
 private fun VoucherContent(voucher: VoucherDto, nowMillis: Long, modifier: Modifier = Modifier) {
-    val token = voucher.qrToken
-    val usable = token != null && voucher.statusAt(nowMillis) == VoucherStatus.Issued
+    // Only a valid voucher shows its code.
+    val token = voucher.qrToken?.takeIf { voucher.statusAt(nowMillis) == VoucherStatus.Issued }
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -77,7 +77,7 @@ private fun VoucherContent(voucher: VoucherDto, nowMillis: Long, modifier: Modif
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )
-        if (usable && token != null) {
+        if (token != null) {
             // The screen stays on while the staff scans the code.
             KeepScreenOn()
             QrCodeView(
