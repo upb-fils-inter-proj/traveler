@@ -18,4 +18,12 @@ public interface InboxRepository {
    * @return false when the attraction does not exist (nothing is counted)
    */
   boolean addClaim(UUID attractionId, LocalDate day);
+
+  /**
+   * Adds one redemption and its points to the row of the reward and the store of that day
+   * (stats_reward_daily).
+   *
+   * @return false when the reward or the store does not exist (nothing is counted)
+   */
+  boolean addRedemption(UUID rewardId, UUID partnerId, int points, LocalDate day);
 }

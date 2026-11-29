@@ -16,9 +16,9 @@ import org.springframework.transaction.support.TransactionOperations;
  * for the events seen for the first time. An id that is already recorded is a duplicate and changes
  * nothing, so a batch sent twice is counted once.
  *
- * <p>TODO(P3): the hourly aggregation of the spec (route inclusions, redemptions per reward and
- * partner, a high-water mark) is not built. Only the claims of an attraction per day are counted,
- * as the events arrive.
+ * <p>TODO(P3): the hourly aggregation of the spec (route inclusions, a high-water mark) is not
+ * built. The claims of an attraction and the redemptions of a reward at a store (for the statistics
+ * of a partner, US-08) are counted per day, as the events arrive.
  */
 @Service
 public class InboxService {
@@ -64,9 +64,31 @@ public class InboxService {
           log.warn("Claim event {} is for an unknown attraction {}", event.eventId(), attraction);
         }
       }
-      // route_generated, route_completed and redemption are only recorded for now.
+      if ("redemption".equals(event.type())) {
+        countRedemption(event);
+      }
+      // route_generated and route_completed are only recorded for now.
     }
     return new BatchResult(accepted, duplicates);
+  }
+
+  /**
+   * Counts a redemption for the statistics of the store. An event without a valid reward, store or
+   * points is only recorded.
+   */
+  private void countRedemption(InboxEvent event) {
+    Map<String, Object> payload = event.payload();
+    try {
+      UUID reward = UUID.fromString(String.valueOf(payload.get("rewardId")));
+      UUID partner = UUID.fromString(String.valueOf(payload.get("partnerId")));
+      int points = Integer.parseInt(String.valueOf(payload.get("points")));
+      LocalDate day = event.occurredAt().atZone(STATS_ZONE).toLocalDate();
+      if (points < 0 || !inbox.addRedemption(reward, partner, points, day)) {
+        log.warn("Redemption event {} is for an unknown reward or store", event.eventId());
+      }
+    } catch (IllegalArgumentException e) {
+      log.warn("Redemption event {} has no valid rewardId, partnerId and points", event.eventId());
+    }
   }
 
   private static void validate(List<InboxEvent> events) {

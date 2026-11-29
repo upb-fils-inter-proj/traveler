@@ -59,7 +59,8 @@ class TouristBackendClientContractTest {
       "{\"qrToken\":\"TRVV1.AAAA.BBBB\",\"partnerId\":\"" + PARTNER + "\"}";
   private static final String REDEEM_BODY =
       """
-      {"voucherId":"4d3f1c2e-8f5a-4c1b-9a64-2f0f6a7b5e10","rewardTitle":"Free coffee",
+      {"voucherId":"4d3f1c2e-8f5a-4c1b-9a64-2f0f6a7b5e10",
+        "rewardId":"9b2c7d3e-1f40-4a58-8c6d-3e5f7a9b1c20","rewardTitle":"Free coffee",
       "pointsSpent":150,"issuedAt":"2026-12-01T09:30:00Z","usedAt":"2026-12-05T14:02:11Z"}
       """;
   private static final String USER_BODY =
@@ -158,6 +159,8 @@ class TouristBackendClientContractTest {
         new VouchersApi(client)
             .redeemVoucher(new RedeemRequest().qrToken("TRVV1.AAAA.BBBB").partnerId(PARTNER), null);
 
+    assertThat(result.getRewardId())
+        .isEqualTo(UUID.fromString("9b2c7d3e-1f40-4a58-8c6d-3e5f7a9b1c20"));
     assertThat(result.getRewardTitle()).isEqualTo("Free coffee");
     assertThat(result.getPointsSpent()).isEqualTo(150);
     assertThat(result.getUsedAt()).isEqualTo(OffsetDateTime.parse("2026-12-05T14:02:11Z"));

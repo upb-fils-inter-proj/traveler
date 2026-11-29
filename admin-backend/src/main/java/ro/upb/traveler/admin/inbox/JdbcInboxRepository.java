@@ -44,4 +44,24 @@ class JdbcInboxRepository implements InboxRepository {
             .update()
         == 1;
   }
+
+  @Override
+  public boolean addRedemption(UUID rewardId, UUID partnerId, int points, LocalDate day) {
+    return jdbc.sql(
+                """
+                insert into stats_reward_daily (reward_id, partner_id, day, redemptions, points_spent)
+                select r.id, p.id, :day, 1, :points
+                from rewards r, partners p
+                where r.id = :reward and p.id = :partner
+                on conflict (reward_id, partner_id, day)
+                do update set redemptions = stats_reward_daily.redemptions + 1,
+                              points_spent = stats_reward_daily.points_spent + :points
+                """)
+            .param("reward", rewardId)
+            .param("partner", partnerId)
+            .param("points", points)
+            .param("day", day)
+            .update()
+        == 1;
+  }
 }

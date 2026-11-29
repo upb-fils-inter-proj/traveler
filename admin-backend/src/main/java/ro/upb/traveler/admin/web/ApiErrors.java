@@ -46,4 +46,20 @@ public final class ApiErrors {
     problem.setProperty("code", code);
     return new ErrorResponseException(HttpStatus.NOT_FOUND, problem, null);
   }
+
+  /** A 409 with a {@code code} and more properties, e.g. {@code usedAt} of VOUCHER_USED. */
+  public static ErrorResponseException conflict(
+      String code, String detail, java.util.Map<String, Object> properties) {
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, detail);
+    problem.setProperty("code", code);
+    properties.forEach(problem::setProperty);
+    return new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
+  }
+
+  /** An error with a machine-readable {@code code} property, e.g. TOURIST_BACKEND_UNAVAILABLE. */
+  public static ErrorResponseException of(HttpStatus status, String code, String detail) {
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+    problem.setProperty("code", code);
+    return new ErrorResponseException(status, problem, null);
+  }
 }

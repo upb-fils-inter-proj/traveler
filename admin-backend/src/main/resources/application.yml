@@ -37,6 +37,9 @@ traveler:
     base-url: ${TRAVELER_TOURIST_BACKEND_BASE_URL:http://tourist-backend:8080}
     connect-timeout: ${TRAVELER_TOURIST_BACKEND_CONNECT_TIMEOUT:1s}
     read-timeout: ${TRAVELER_TOURIST_BACKEND_READ_TIMEOUT:5s}
+    # The partner scan answers within 2 s (AC-33): its own, shorter timeouts.
+    voucher-connect-timeout: ${TRAVELER_TOURIST_BACKEND_VOUCHER_CONNECT_TIMEOUT:400ms}
+    voucher-read-timeout: ${TRAVELER_TOURIST_BACKEND_VOUCHER_READ_TIMEOUT:1500ms}
   # The authentik admin API, used to create staff users and to move them between groups.
   # api-url is the internal address with /api/v3; public-url is the address staff open in
   # their browser (setup links are moved to it). Without an API URL and token the staff
