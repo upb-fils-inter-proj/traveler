@@ -18,6 +18,25 @@ traveler:
     issuer: ${TRAVELER_SECURITY_ISSUER:}
     jwk-set-uri: ${TRAVELER_SECURITY_JWK_SET_URI:}
     audience: ${TRAVELER_SECURITY_AUDIENCE:traveler-admin}
+  # Service tokens of the tourist backend on /internal/** (client "traveler-tourist-backend" in
+  # authentik). Without an issuer and a JWKS URL every token is rejected, so /internal/**
+  # answers 401. permit-all switches the check off for local development only.
+  internal-auth:
+    permit-all: ${TRAVELER_INTERNAL_AUTH_PERMIT_ALL:false}
+    issuer: ${TRAVELER_INTERNAL_AUTH_ISSUER:}
+    jwk-set-uri: ${TRAVELER_INTERNAL_AUTH_JWK_SET_URI:}
+    audience: ${TRAVELER_INTERNAL_AUTH_AUDIENCE:traveler-tourist-backend}
+  # This backend as a client of the tourist backend (client "traveler-admin-backend" in
+  # authentik, client-credentials grant). Without a secret calls carry no token.
+  service-client:
+    token-uri: ${TRAVELER_SERVICE_CLIENT_TOKEN_URI:http://authentik-server:9000/application/o/token/}
+    client-id: ${TRAVELER_SERVICE_CLIENT_CLIENT_ID:traveler-admin-backend}
+    client-secret: ${TRAVELER_SERVICE_CLIENT_CLIENT_SECRET:}
+  # The internal API of the tourist backend (api/tourist-internal-api.yaml).
+  tourist-backend:
+    base-url: ${TRAVELER_TOURIST_BACKEND_BASE_URL:http://tourist-backend:8080}
+    connect-timeout: ${TRAVELER_TOURIST_BACKEND_CONNECT_TIMEOUT:1s}
+    read-timeout: ${TRAVELER_TOURIST_BACKEND_READ_TIMEOUT:5s}
   # The authentik admin API, used to create staff users and to move them between groups.
   # api-url is the internal address with /api/v3; public-url is the address staff open in
   # their browser (setup links are moved to it). Without an API URL and token the staff

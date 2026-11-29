@@ -23,6 +23,7 @@ import ro.upb.traveler.admin.security.SecurityConfig;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
 import ro.upb.traveler.admin.testsupport.InMemoryAttractionRepository;
 import ro.upb.traveler.admin.testsupport.InMemoryInboxRepository;
+import ro.upb.traveler.admin.testsupport.ServiceTokens;
 
 @WebMvcTest(InternalApiController.class)
 @Import({SecurityConfig.class, InboxService.class, AdminTestBeans.class})
@@ -51,7 +52,10 @@ class EventsEndpointTest {
 
   private ResultActions send(String body) throws Exception {
     return mvc.perform(
-        post("/internal/v1/events").contentType(MediaType.APPLICATION_JSON).content(body));
+        post("/internal/v1/events")
+            .with(ServiceTokens.touristBackend())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body));
   }
 
   @Test
