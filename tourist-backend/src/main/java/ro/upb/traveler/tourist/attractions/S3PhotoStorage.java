@@ -1,21 +1,12 @@
 package ro.upb.traveler.tourist.attractions;
 
-import java.net.URI;
-import java.time.Duration;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StringUtils;
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.core.checksums.RequestChecksumCalculation;
-import software.amazon.awssdk.core.checksums.ResponseChecksumValidation;
 import software.amazon.awssdk.core.exception.SdkException;
-import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
-import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -41,25 +32,7 @@ class S3PhotoStorage implements PhotoStorage, DisposableBean {
       this.client = null;
       return;
     }
-    this.client =
-        S3Client.builder()
-            .endpointOverride(URI.create(properties.endpoint()))
-            .region(
-                Region.of(
-                    StringUtils.hasText(properties.region()) ? properties.region() : "us-east-1"))
-            .credentialsProvider(
-                StaticCredentialsProvider.create(
-                    AwsBasicCredentials.create(properties.accessKey(), properties.secretKey())))
-            .forcePathStyle(true)
-            // Recent SDKs send CRC checksums that some S3-compatible servers reject.
-            .requestChecksumCalculation(RequestChecksumCalculation.WHEN_REQUIRED)
-            .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED)
-            .httpClientBuilder(
-                UrlConnectionHttpClient.builder()
-                    .connectionTimeout(Duration.ofSeconds(2))
-                    .socketTimeout(Duration.ofSeconds(10)))
-            .overrideConfiguration(o -> o.apiCallTimeout(Duration.ofSeconds(20)))
-            .build();
+    this.client = S3Clients.create(properties);
   }
 
   @Override
