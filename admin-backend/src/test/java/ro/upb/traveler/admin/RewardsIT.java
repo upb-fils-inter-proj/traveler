@@ -33,6 +33,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 import ro.upb.traveler.admin.testsupport.FakeAuthentikClient;
+import ro.upb.traveler.admin.testsupport.ServiceTokens;
 
 /**
  * Partners, rewards, removals and the internal rewards API on PostgreSQL 16 with the real SQL, the
@@ -143,7 +144,7 @@ class RewardsIT {
   }
 
   private JsonNode internal(String since) throws Exception {
-    var request = get("/internal/v1/rewards");
+    var request = get("/internal/v1/rewards").with(ServiceTokens.touristBackend());
     if (since != null) {
       request = request.param("since", since);
     }

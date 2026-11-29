@@ -24,6 +24,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
+import ro.upb.traveler.admin.testsupport.ServiceTokens;
 
 /** POST /internal/v1/events on PostgreSQL: the inbox table and the claim counters. */
 @SpringBootTest
@@ -82,11 +83,19 @@ class InboxIT {
             event(UUID.randomUUID(), "2026-11-29T10:00:00Z", attraction),
             event(UUID.randomUUID(), "2026-11-29T11:00:00Z", attraction));
 
-    mvc.perform(post("/internal/v1/events").contentType(APPLICATION_JSON).content(body))
+    mvc.perform(
+            post("/internal/v1/events")
+                .with(ServiceTokens.touristBackend())
+                .contentType(APPLICATION_JSON)
+                .content(body))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.accepted").value(2))
         .andExpect(jsonPath("$.duplicates").value(0));
-    mvc.perform(post("/internal/v1/events").contentType(APPLICATION_JSON).content(body))
+    mvc.perform(
+            post("/internal/v1/events")
+                .with(ServiceTokens.touristBackend())
+                .contentType(APPLICATION_JSON)
+                .content(body))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.accepted").value(0))
         .andExpect(jsonPath("$.duplicates").value(2));
@@ -103,7 +112,11 @@ class InboxIT {
             event(UUID.randomUUID(), "2026-11-29T21:59:00Z", attraction),
             event(UUID.randomUUID(), "2026-11-29T22:01:00Z", attraction));
 
-    mvc.perform(post("/internal/v1/events").contentType(APPLICATION_JSON).content(body))
+    mvc.perform(
+            post("/internal/v1/events")
+                .with(ServiceTokens.touristBackend())
+                .contentType(APPLICATION_JSON)
+                .content(body))
         .andExpect(status().isOk());
 
     assertThat(claims("2026-11-29")).isEqualTo(1);
@@ -118,7 +131,11 @@ class InboxIT {
             event(id, "2026-11-29T10:00:00Z", UUID.randomUUID()),
             event(UUID.randomUUID(), "2026-11-29T10:00:00Z", attraction));
 
-    mvc.perform(post("/internal/v1/events").contentType(APPLICATION_JSON).content(body))
+    mvc.perform(
+            post("/internal/v1/events")
+                .with(ServiceTokens.touristBackend())
+                .contentType(APPLICATION_JSON)
+                .content(body))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.accepted").value(2));
 
@@ -139,7 +156,11 @@ class InboxIT {
             """
                 .formatted(UUID.randomUUID()));
 
-    mvc.perform(post("/internal/v1/events").contentType(APPLICATION_JSON).content(body))
+    mvc.perform(
+            post("/internal/v1/events")
+                .with(ServiceTokens.touristBackend())
+                .contentType(APPLICATION_JSON)
+                .content(body))
         .andExpect(status().isBadRequest());
 
     assertThat(jdbc.queryForObject("select count(*) from inbox_events", Integer.class)).isZero();
@@ -157,7 +178,11 @@ class InboxIT {
             .formatted(UUID.randomUUID(), attraction);
     String body = batch(event(UUID.randomUUID(), "2026-11-29T10:00:00Z", attraction), bad);
 
-    mvc.perform(post("/internal/v1/events").contentType(APPLICATION_JSON).content(body))
+    mvc.perform(
+            post("/internal/v1/events")
+                .with(ServiceTokens.touristBackend())
+                .contentType(APPLICATION_JSON)
+                .content(body))
         .andExpect(status().isBadRequest());
 
     assertThat(jdbc.queryForObject("select count(*) from inbox_events", Integer.class)).isZero();
@@ -187,7 +212,11 @@ class InboxIT {
   private int send(CountDownLatch go, String body) throws Exception {
     go.await();
     String json =
-        mvc.perform(post("/internal/v1/events").contentType(APPLICATION_JSON).content(body))
+        mvc.perform(
+                post("/internal/v1/events")
+                    .with(ServiceTokens.touristBackend())
+                    .contentType(APPLICATION_JSON)
+                    .content(body))
             .andExpect(status().isOk())
             .andReturn()
             .getResponse()

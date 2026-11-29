@@ -57,6 +57,28 @@ class HttpAuthentikClientTest {
   }
 
   @Test
+  void thePingAsksForOneUserWithTheServiceToken() {
+    server
+        .expect(requestTo(API + "/core/users/?page_size=1&include_groups=false"))
+        .andExpect(method(HttpMethod.GET))
+        .andExpect(header("Authorization", "Bearer " + TOKEN))
+        .andRespond(withSuccess(page(), MediaType.APPLICATION_JSON));
+
+    client.ping();
+
+    server.verify();
+  }
+
+  @Test
+  void aPingAnsweredWithAnErrorFails() {
+    server
+        .expect(requestTo(API + "/core/users/?page_size=1&include_groups=false"))
+        .andRespond(withServerError());
+
+    assertThatThrownBy(() -> client.ping()).isInstanceOf(AuthentikException.class);
+  }
+
+  @Test
   void findsAUserByUsernameThenByEmail() {
     server
         .expect(

@@ -231,8 +231,8 @@ issuer's keys:
 
 | Receiver | Issuer | JWKS URL | Audience |
 | --- | --- | --- | --- |
-| admin backend, `/internal/**` | `<AUTHENTIK_PUBLIC_URL>/application/o/traveler-tourist-backend/` | `<issuer>jwks/` | `traveler-tourist-backend` |
-| tourist backend, `/internal/**` | `<AUTHENTIK_PUBLIC_URL>/application/o/traveler-admin-backend/` | `<issuer>jwks/` | `traveler-admin-backend` |
+| admin backend, `/internal/**` | `http://authentik-server:9000/application/o/traveler-tourist-backend/` | `<issuer>jwks/` | `traveler-tourist-backend` |
+| tourist backend, `/internal/**` | `http://authentik-server:9000/application/o/traveler-admin-backend/` | `<issuer>jwks/` | `traveler-admin-backend` |
 
 The token endpoint of every provider is
 `<AUTHENTIK_PUBLIC_URL>/application/o/token/`. These tokens differ from user
@@ -240,6 +240,40 @@ tokens in issuer and audience, so a user token (`traveler-app`,
 `traveler-admin`) is not accepted on `/internal/**`, and a service token is not
 accepted on the public APIs. The `sub` is the service account's hashed ID and
 carries no meaning.
+
+**How each backend uses them.** Both backends do both jobs: they get a token
+for their own calls, and they check the token of the caller on `/internal/**`.
+`compose.yaml` sets the variables below; both backends are on the
+`authentik-edge` network, which is how they reach `authentik-server:9000`.
+
+| Variable | Admin backend | Tourist backend |
+| --- | --- | --- |
+| `TRAVELER_SERVICE_CLIENT_CLIENT_ID` | `traveler-admin-backend` | `traveler-tourist-backend` |
+| `TRAVELER_SERVICE_CLIENT_CLIENT_SECRET` | `ADMIN_BACKEND_CLIENT_SECRET` | `TOURIST_BACKEND_CLIENT_SECRET` |
+| `TRAVELER_SERVICE_CLIENT_TOKEN_URI` | `http://authentik-server:9000/application/o/token/` | same |
+| `TRAVELER_INTERNAL_AUTH_ISSUER` | `http://authentik-server:9000/application/o/traveler-tourist-backend/` | `http://authentik-server:9000/application/o/traveler-admin-backend/` |
+| `TRAVELER_INTERNAL_AUTH_JWK_SET_URI` | `http://authentik-server:9000/application/o/traveler-tourist-backend/jwks/` | `http://authentik-server:9000/application/o/traveler-admin-backend/jwks/` |
+| `TRAVELER_INTERNAL_AUTH_AUDIENCE` | default `traveler-tourist-backend` | default `traveler-admin-backend` |
+
+- Outgoing: the backend asks the token endpoint for a token (client
+  credentials, 2 second timeouts), keeps it until 30 seconds before it expires
+  and sends it as `Authorization: Bearer` with every call to the other backend.
+  When the other backend answers 401 it gets a new token and tries once more.
+  If authentik cannot be reached, the call fails; the tourist backend then
+  serves its cached attractions and rewards as before.
+- Incoming: `/internal/**` has its own filter chain with its own decoder.
+  Without a valid service token of the right client it answers 401. A user
+  token is refused there, and a service token is refused on the user APIs.
+  The gateways still answer 404 for `/internal/`.
+- `TRAVELER_INTERNAL_AUTH_PERMIT_ALL=true` switches the incoming check off for
+  local development. It is off by default and `compose.yaml` never sets it.
+- The issuer must be exactly the `iss` of the tokens. authentik builds it from
+  the host name of the request, and the backends ask for tokens at
+  `authentik-server:9000`, so service tokens carry the internal address, for
+  example `http://authentik-server:9000/application/o/traveler-admin-backend/`
+  (checked on the test environment). User tokens are requested through the
+  public address and carry `AUTHENTIK_PUBLIC_URL`. A wrong issuer shows up as
+  401 between the backends.
 
 ### Test users (test environment only)
 

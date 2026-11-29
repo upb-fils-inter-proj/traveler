@@ -37,6 +37,7 @@ import ro.upb.traveler.admin.testsupport.AdminTestBeans;
 import ro.upb.traveler.admin.testsupport.InMemoryAttractionRepository;
 import ro.upb.traveler.admin.testsupport.InMemoryInboxRepository;
 import ro.upb.traveler.admin.testsupport.InMemoryRewardStore;
+import ro.upb.traveler.admin.testsupport.ServiceTokens;
 
 /**
  * Provider side of the contract between the backends: every answer of the internal API must be
@@ -94,14 +95,14 @@ class InternalApiContractTest {
 
   @Test
   void statusAnswerMatchesTheContract() throws Exception {
-    mvc.perform(get("/internal/v1/status"))
+    mvc.perform(get("/internal/v1/status").with(ServiceTokens.touristBackend()))
         .andExpect(status().isOk())
         .andExpect(openApi().isValid("internal-api.yaml"));
   }
 
   @Test
   void allAttractionsAnswerMatchesTheContractAndLeavesOutTheSources() throws Exception {
-    mvc.perform(get("/internal/v1/attractions"))
+    mvc.perform(get("/internal/v1/attractions").with(ServiceTokens.touristBackend()))
         .andExpect(status().isOk())
         .andExpect(openApi().isValid("internal-api.yaml"))
         .andExpect(jsonPath("$.version").value(7))
@@ -114,7 +115,10 @@ class InternalApiContractTest {
 
   @Test
   void onlyAttractionsChangedSinceTheGivenVersionAreReturned() throws Exception {
-    mvc.perform(get("/internal/v1/attractions").param("since", "3"))
+    mvc.perform(
+            get("/internal/v1/attractions")
+                .with(ServiceTokens.touristBackend())
+                .param("since", "3"))
         .andExpect(status().isOk())
         .andExpect(openApi().isValid("internal-api.yaml"))
         .andExpect(jsonPath("$.version").value(7))
@@ -123,7 +127,10 @@ class InternalApiContractTest {
         .andExpect(
             jsonPath("$.attractions[0].photoKey").value("attractions/" + removed + "/photo.webp"));
 
-    mvc.perform(get("/internal/v1/attractions").param("since", "7"))
+    mvc.perform(
+            get("/internal/v1/attractions")
+                .with(ServiceTokens.touristBackend())
+                .param("since", "7"))
         .andExpect(openApi().isValid("internal-api.yaml"))
         .andExpect(jsonPath("$.version").value(7))
         .andExpect(jsonPath("$.attractions", hasSize(0)));
@@ -133,7 +140,7 @@ class InternalApiContractTest {
   void anEmptyTableHasVersionZero() throws Exception {
     attractions.reset();
 
-    mvc.perform(get("/internal/v1/attractions"))
+    mvc.perform(get("/internal/v1/attractions").with(ServiceTokens.touristBackend()))
         .andExpect(openApi().isValid("internal-api.yaml"))
         .andExpect(jsonPath("$.version").value(0))
         .andExpect(jsonPath("$.attractions", hasSize(0)));
@@ -187,12 +194,20 @@ class InternalApiContractTest {
     String body = EVENTS_REQUEST.replace("6c0a2f7e-3b1d-4f3e-9d0a-5d1c2b7a9e11", id.toString());
     inbox.reset();
 
-    mvc.perform(post("/internal/v1/events").contentType(APPLICATION_JSON).content(body))
+    mvc.perform(
+            post("/internal/v1/events")
+                .with(ServiceTokens.touristBackend())
+                .contentType(APPLICATION_JSON)
+                .content(body))
         .andExpect(status().isOk())
         .andExpect(openApi().isValid("internal-api.yaml"))
         .andExpect(jsonPath("$.accepted").value(1))
         .andExpect(jsonPath("$.duplicates").value(0));
-    mvc.perform(post("/internal/v1/events").contentType(APPLICATION_JSON).content(body))
+    mvc.perform(
+            post("/internal/v1/events")
+                .with(ServiceTokens.touristBackend())
+                .contentType(APPLICATION_JSON)
+                .content(body))
         .andExpect(status().isOk())
         .andExpect(openApi().isValid("internal-api.yaml"))
         .andExpect(jsonPath("$.accepted").value(0))
@@ -204,7 +219,11 @@ class InternalApiContractTest {
     String claimWithUser =
         EVENTS_REQUEST.replace("\"points\":10", "\"points\":10,\"userId\":\"u\"");
 
-    mvc.perform(post("/internal/v1/events").contentType(APPLICATION_JSON).content(claimWithUser))
+    mvc.perform(
+            post("/internal/v1/events")
+                .with(ServiceTokens.touristBackend())
+                .contentType(APPLICATION_JSON)
+                .content(claimWithUser))
         .andExpect(status().isBadRequest())
         .andExpect(openApi().isValid("internal-api.yaml"));
   }
@@ -244,7 +263,7 @@ class InternalApiContractTest {
   void rewardsAnswerMatchesTheContractAndShowsOnlyActiveLocations() throws Exception {
     storeRewards();
 
-    mvc.perform(get("/internal/v1/rewards"))
+    mvc.perform(get("/internal/v1/rewards").with(ServiceTokens.touristBackend()))
         .andExpect(status().isOk())
         .andExpect(openApi().isValid("internal-api.yaml"))
         .andExpect(jsonPath("$.version").value(5))
@@ -269,13 +288,15 @@ class InternalApiContractTest {
   void onlyRewardsChangedSinceTheGivenVersionAreReturned() throws Exception {
     storeRewards();
 
-    mvc.perform(get("/internal/v1/rewards").param("since", "2"))
+    mvc.perform(
+            get("/internal/v1/rewards").with(ServiceTokens.touristBackend()).param("since", "2"))
         .andExpect(openApi().isValid("internal-api.yaml"))
         .andExpect(jsonPath("$.version").value(5))
         .andExpect(jsonPath("$.rewards", hasSize(1)))
         .andExpect(jsonPath("$.rewards[0].id").value(closed.id().toString()));
 
-    mvc.perform(get("/internal/v1/rewards").param("since", "5"))
+    mvc.perform(
+            get("/internal/v1/rewards").with(ServiceTokens.touristBackend()).param("since", "5"))
         .andExpect(openApi().isValid("internal-api.yaml"))
         .andExpect(jsonPath("$.rewards", hasSize(0)));
   }
@@ -284,7 +305,7 @@ class InternalApiContractTest {
   void noRewardsMeansVersionZero() throws Exception {
     store.reset();
 
-    mvc.perform(get("/internal/v1/rewards"))
+    mvc.perform(get("/internal/v1/rewards").with(ServiceTokens.touristBackend()))
         .andExpect(openApi().isValid("internal-api.yaml"))
         .andExpect(jsonPath("$.version").value(0))
         .andExpect(jsonPath("$.rewards", hasSize(0)));

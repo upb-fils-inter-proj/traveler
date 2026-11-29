@@ -10,6 +10,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -17,6 +18,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -36,16 +38,21 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.util.StringUtils;
 
 /**
+ * Two filter chains. /internal/** (reachable only on the private network) needs a service token of
+ * the tourist backend: authentik's "traveler-tourist-backend" client, checked by its own decoder.
  * /admin needs an access token of authentik's "Traveler admin" provider and an active staff row.
- * Health, the OpenAPI description and the internal API (reachable only on the private network) are
- * public. No CORS: the gateway serves the admin web app from the same origin.
+ * The two kinds of token have different issuers and audiences, so neither is accepted on the
+ * other's endpoints. Health and the OpenAPI description are public. No CORS: the gateway serves the
+ * admin web app from the same origin.
  */
 @Configuration
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@EnableConfigurationProperties(TravelerSecurityProperties.class)
+@EnableConfigurationProperties({TravelerSecurityProperties.class, InternalAuthProperties.class})
 public class SecurityConfig {
 
   private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
+
+  static final String DEFAULT_INTERNAL_AUDIENCE = "traveler-tourist-backend";
 
   private static final String PARTNER = "PARTNER";
   private static final String CITY_ADMIN = "CITY_ADMIN";
@@ -64,6 +71,7 @@ public class SecurityConfig {
    * /admin/partners/**        no       no          yes
    * /admin/rewards/**         no       no          yes
    * /admin/reward-removals    no       no          yes
+   * /admin/features/**        no       no          yes
    * /admin/my-store/**        yes      no          no  (a partner's own store only)
    * </pre>
    */
@@ -77,7 +85,6 @@ public class SecurityConfig {
             "/v3/api-docs/**",
             "/swagger-ui/**",
             "/swagger-ui.html",
-            "/internal/**",
             "/error")
         .permitAll()
         .requestMatchers("/admin/me")
@@ -92,13 +99,61 @@ public class SecurityConfig {
         .hasRole(TRAVELER_ADMIN)
         .requestMatchers("/admin/reward-removals")
         .hasRole(TRAVELER_ADMIN)
+        .requestMatchers("/admin/features", "/admin/features/**")
+        .hasRole(TRAVELER_ADMIN)
         .requestMatchers("/admin/my-store", "/admin/my-store/**")
         .hasRole(PARTNER)
         .anyRequest()
         .denyAll();
   }
 
+  /** /internal/**: service tokens of the tourist backend only. */
   @Bean
+  @Order(1)
+  SecurityFilterChain internalSecurityFilterChain(
+      HttpSecurity http,
+      InternalJwtDecoder decoder,
+      InternalAuthProperties properties,
+      ObjectMapper objectMapper)
+      throws Exception {
+    AuthenticationEntryPoint unauthorized = unauthorized(objectMapper);
+    AccessDeniedHandler forbidden =
+        (request, response, ex) ->
+            writeProblem(
+                response,
+                objectMapper,
+                HttpStatus.FORBIDDEN,
+                "This caller may not use this endpoint.");
+    http.securityMatcher("/internal/**")
+        .csrf(AbstractHttpConfigurer::disable)
+        .cors(AbstractHttpConfigurer::disable)
+        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .authorizeHttpRequests(auth -> {
+          if (properties.permitAll()) {
+            log.warn("traveler.internal-auth.permit-all is on: /internal/** needs no token");
+            auth.anyRequest().permitAll();
+          } else {
+            auth.anyRequest().authenticated();
+          }
+        })
+        .oauth2ResourceServer(oauth ->
+            oauth
+                .jwt(jwt ->
+                    jwt.decoder(decoder.decoder())
+                        .jwtAuthenticationConverter(token ->
+                            new JwtAuthenticationToken(
+                                token,
+                                AuthorityUtils.createAuthorityList("ROLE_TOURIST_BACKEND"),
+                                token.getSubject())))
+                .authenticationEntryPoint(unauthorized)
+                .accessDeniedHandler(forbidden))
+        .exceptionHandling(exceptions ->
+            exceptions.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden));
+    return http.build();
+  }
+
+  @Bean
+  @Order(2)
   SecurityFilterChain securityFilterChain(
       HttpSecurity http, StaffRepository staff, ObjectMapper objectMapper) throws Exception {
     AuthenticationEntryPoint unauthorized = unauthorized(objectMapper);
@@ -129,18 +184,36 @@ public class SecurityConfig {
 
   @Bean
   JwtDecoder jwtDecoder(TravelerSecurityProperties properties) {
-    if (!StringUtils.hasText(properties.issuer()) || !StringUtils.hasText(properties.jwkSetUri())) {
+    return decoder(
+        properties.issuer(),
+        properties.jwkSetUri(),
+        properties.audience(),
+        "traveler-admin",
+        "traveler.security");
+  }
+
+  @Bean
+  InternalJwtDecoder internalJwtDecoder(InternalAuthProperties properties) {
+    return new InternalJwtDecoder(
+        decoder(
+            properties.issuer(),
+            properties.jwkSetUri(),
+            properties.audience(),
+            DEFAULT_INTERNAL_AUDIENCE,
+            "traveler.internal-auth"));
+  }
+
+  private static JwtDecoder decoder(
+      String issuer, String jwkSetUri, String audience, String defaultAudience, String prefix) {
+    if (!StringUtils.hasText(issuer) || !StringUtils.hasText(jwkSetUri)) {
       log.warn(
-          "traveler.security.issuer or traveler.security.jwk-set-uri is not set:"
-              + " every access token is rejected");
+          "{}.issuer or {}.jwk-set-uri is not set: every access token is rejected", prefix, prefix);
       return token -> {
         throw new BadJwtException("Access token validation is not configured");
       };
     }
-    String audience =
-        StringUtils.hasText(properties.audience()) ? properties.audience() : "traveler-admin";
     NimbusJwtDecoder decoder =
-        NimbusJwtDecoder.withJwkSetUri(properties.jwkSetUri())
+        NimbusJwtDecoder.withJwkSetUri(jwkSetUri)
             .jwsAlgorithms(algorithms ->
                 algorithms.addAll(
                     List.of(
@@ -151,12 +224,13 @@ public class SecurityConfig {
                         SignatureAlgorithm.ES384,
                         SignatureAlgorithm.ES512)))
             .build();
-    decoder.setJwtValidator(tokenValidator(properties.issuer(), audience));
+    decoder.setJwtValidator(
+        tokenValidator(issuer, StringUtils.hasText(audience) ? audience : defaultAudience));
     return decoder;
   }
 
   /** Expiry, exact issuer and audience. */
-  static OAuth2TokenValidator<Jwt> tokenValidator(String issuer, String audience) {
+  public static OAuth2TokenValidator<Jwt> tokenValidator(String issuer, String audience) {
     return new DelegatingOAuth2TokenValidator<>(
         JwtValidators.createDefaultWithIssuer(issuer),
         new JwtClaimValidator<List<String>>(

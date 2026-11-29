@@ -34,9 +34,15 @@ runs the migrations when it starts.
 | `SPRING_DATA_REDIS_HOST`, `_PORT`, `_PASSWORD` | Redis of the account status and attraction caches (default `localhost:6379`, no password) |
 | `TRAVELER_QR_PUBLIC_KEY` | Ed25519 public key that checks the QR tokens, base64 of the X.509 SubjectPublicKeyInfo DER (44 bytes). Without it `POST /claims` answers 503 |
 | `TRAVELER_VOUCHER_SIGNING_KEY` | Ed25519 private key that signs the QR tokens of vouchers, base64 of the PKCS#8 DER. Without it `POST /vouchers` answers 503 |
+| `TRAVELER_INTERNAL_AUTH_ISSUER`, `_JWK_SET_URI`, `_AUDIENCE` | Service token check on `/internal/**`: issuer and JWKS of `traveler-admin-backend`, audience default `traveler-admin-backend` |
+| `TRAVELER_INTERNAL_AUTH_PERMIT_ALL` | `true` switches that check off, for local development only (default `false`) |
+| `TRAVELER_SERVICE_CLIENT_TOKEN_URI`, `_CLIENT_ID`, `_CLIENT_SECRET` | This backend as a client of the admin backend: token endpoint of authentik, `traveler-tourist-backend` and its secret. Without a secret calls carry no token |
 | `TRAVELER_S3_ENDPOINT` | Address of the S3-compatible object storage with the attraction photos, e.g. `http://object-storage:9000` |
 | `TRAVELER_S3_REGION` | Region for request signing, default `us-east-1` |
 | `TRAVELER_S3_BUCKET`, `TRAVELER_S3_ACCESS_KEY`, `TRAVELER_S3_SECRET_KEY` | Bucket and key of the storage (same names as in the admin backend) |
+| `TRAVELER_ADMIN_BACKEND_CONNECT_TIMEOUT`, `_READ_TIMEOUT` | Timeouts of the calls to the admin backend, default `500ms` and `1s` |
+| `TRAVELER_HEALTH_INTERVAL` | How often the health monitor runs, default `5s` |
+| `TRAVELER_FEATURES_CACHE_TTL` | How long the feature flags are kept in memory, default `3s` |
 
 Without an issuer and a JWKS URL every token is rejected (401). In the test
 environment the compose file sets them; the backend reads the keys from
@@ -48,11 +54,39 @@ Same approach as the admin backend: a Spring Security OAuth2 resource server
 checks signature, expiry, exact issuer and audience. Tokens of the
 `traveler-admin` provider have another audience and are rejected. Errors are
 `application/problem+json`. Everything is authenticated except
-`/actuator/health/**`, `/v3/api-docs/**`, `/swagger-ui/**`, `/swagger-ui.html`
-and `/internal/**` (only reachable on the private network; the gateway answers
-404 for it).
+`/actuator/health/**`, `/v3/api-docs/**`, `/swagger-ui/**` and `/swagger-ui.html`.
 
 Code: package `ro.upb.traveler.tourist.auth`.
+
+### Service tokens (`/internal/**`)
+
+`/internal/**` is only reachable on the private network (the gateway answers 404
+for it) and also needs a service token: authentik's `traveler-admin-backend`
+client, exact issuer, JWKS and audience from `traveler.internal-auth.*`. It has
+its own filter chain (ordered first) and its own decoder, so a user token gets
+401 there and a service token gets 401 on the user API. `permit-all` is only for
+local development. In tests, `ServiceTokens` signs the tokens of the admin
+backend.
+
+For its own calls to the admin backend, `ServiceTokenProvider` (package
+`serviceauth`) gets a client-credentials token with `traveler.service-client.*`
+(0.5 second timeouts), keeps it until 30 seconds before it expires, and a
+`ServiceTokenInterceptor` on the generated client adds it. After a 401 it gets a
+new token and sends the request once more. Setup of authentik: `infra/test/DEPLOY.md`,
+"Service clients".
+
+### The API of the admin backend to this backend
+
+`api/tourist-internal-api.yaml` lists what the admin backend may ask:
+`POST /internal/v1/attractions/{id}/danger`, `POST /internal/v1/vouchers/redeem`,
+`GET /internal/v1/app-users`, `POST /internal/v1/app-users/{id}/deactivate` and
+`/reactivate`, and `GET /internal/v1/status`. The build generates the interfaces
+(`AttractionsApi`, `VouchersApi`, `AppUsersApi`, `StatusApi` in
+`ro.upb.traveler.tourist.internalapi`) with a default method for each operation
+that answers 501. One controller per interface is in package `internal`; a story
+implements its operations by overriding the methods there. Only `status` is
+implemented. `TouristInternalApiContractTest` (`mvn test -Dgroups=contract`)
+checks that every operation is mapped and that the examples are valid.
 
 ### Session flow
 
@@ -189,8 +223,7 @@ backend never writes or creates the bucket: the admin backend does.
 ### Caching and the admin backend
 
 The catalogue comes from `GET /internal/v1/attractions` of the admin backend
-(client generated from `api/internal-api.yaml`; no token yet, service tokens come
-with EN-04). Redis keys, one per language (`ro` and `en`, texts already chosen):
+(client generated from `api/internal-api.yaml`, called with a service token). Redis keys, one per language (`ro` and `en`, texts already chosen):
 
 | Key | Expiry | Use |
 | --- | --- | --- |
@@ -201,8 +234,10 @@ with EN-04). Redis keys, one per language (`ro` and `en`, texts already chosen):
   `since`: with 10 to 100 attractions it is small, and a full copy needs no
   merging) and both languages are cached. A change made by an administrator
   reaches the app within about a minute.
-- Timeouts of the call: 1 s to connect, 2 s to read. After a failure the admin
-  backend is not asked again for 10 seconds (`traveler.attractions.retry-backoff`).
+- Timeouts of the call: 0.5 s to connect, 1 s to read (`TRAVELER_ADMIN_BACKEND_CONNECT_TIMEOUT`,
+  `_READ_TIMEOUT`), so that a hung admin backend costs less than 2 s. After a failure the admin
+  backend is not asked again for 10 seconds (`traveler.attractions.retry-backoff`), and
+  while its circuit breaker is open (see Resilience) the call is not even tried.
 - **Fallback.** If the admin backend cannot be reached or answers with an error,
   the last copy is served and a warning is logged. Only when there is no copy at
   all, the answer is `503` (ProblemDetail). If Redis is down, the admin backend is
@@ -429,12 +464,124 @@ One `redemption` row in `outbox_events` per voucher, anonymous: `{"rewardId": "<
 "points": 150}`. No user id and no voucher id. The sender delivers it like the claim events; the admin backend records
 it (statistics come with its later aggregation task).
 
+## Resilience and feature flags
+
+NFR-06 and AC-39: when a dependency fails, the feature that needs it is switched
+off and marked "temporarily unavailable" in the app, and everything else keeps
+working. Three parts: circuit breakers, a health monitor, and the feature flags.
+
+### Circuit breakers
+
+Resilience4j (`resilience4j-spring-boot3`). One breaker per dependency, all with
+the same settings in `application.yml` (`resilience4j.circuitbreaker`):
+
+| Breaker | Calls | Timeouts |
+| --- | --- | --- |
+| `adminBackend` | catalogue, rewards, events, status (the generated client; a service token that cannot be fetched counts as a failure) | 0.5 s connect, 1 s read, token call 0.5 s |
+| `objectStorage` | photo reads and the health check (S3) | 2 s connect, 10 s read, 20 s per call; 2 s for the check |
+| `smsProvider` | phone verification. The breaker is defined; the SMS client of the profile work (US-02) goes through it, see below | set by that client |
+
+- The window is the last 10 calls. From 3 calls on, the breaker opens at 50 %
+  failures (connection errors, timeouts, answers 5xx; 4xx and a missing photo
+  do not count) or 80 % slow calls (over 2 s, 3 s for storage and SMS).
+- **Open** for 30 s: calls fail at once (`CallNotPermittedException`), without
+  a connection. Then it turns **half-open** by itself (no call is needed) and lets
+  2 trial calls through: both fine closes it, a failing one opens it again.
+- Open breaker, what the callers do: the catalogue and the rewards serve the last
+  known copy (`cache:attractions:last:*`, `cache:rewards:last`, see above) and
+  check-in and routes keep working on it; the event outbox waits with its backoff;
+  a photo answers 503. The partner scan of the admin backend answers 502 at once.
+- Where to see the state: `GET /actuator/health/resilience` shows the state of
+  every breaker. An open breaker does not make `/actuator/health` DOWN. The
+  gateway does not publish `/actuator`, so this stays internal.
+- To put a new external call behind a breaker, take `registry.circuitBreaker(Breakers.SMS_PROVIDER)`
+  from the `CircuitBreakerRegistry` and wrap the call with `executeSupplier`
+  (or add `CircuitBreakerInterceptor` to its `RestClient`, first in the chain).
+
+### Feature flags
+
+Table `feature_flags` (`key`, `enabled`, `reason`, `updated_at`). Keys: `checkin`,
+`routes`, `marketplace`, `vouchers`, `profile`, `alerts`. A key without a row is on.
+`FeatureFlagService` keeps the table in memory for 3 s, so reading a flag costs
+nothing; if the table cannot be read, every flag is reported off ("database").
+
+An endpoint marked `@RequiresFeature(Feature.X)` answers `503` with code
+`FEATURE_UNAVAILABLE` (and `feature`, `Retry-After: 10`) while `x` is off, and its
+handler does not run. Wired now:
+
+| Feature | Endpoints |
+| --- | --- |
+| `checkin` | `POST /claims` |
+| `marketplace` | `GET /rewards`, `POST /vouchers` |
+| `vouchers` | `GET /me/vouchers` |
+| `profile`, `routes`, `alerts` | not on this branch yet: the code of those stories puts the annotation on its endpoints |
+
+### `GET /features`
+
+Any signed-in tourist, also one whose profile is not complete. Answered from memory.
+
+```json
+{"flags": [{"key": "checkin", "enabled": true, "reason": null}, ... ],
+ "updatedAt": "2026-12-20T10:00:05Z"}
+```
+
+`reason` is `null` while the feature is on; when it is off it is `unavailable` (a
+failing dependency) or `maintenance` (set by hand). The details are in the table
+and the log, not in the answer.
+
+### Health monitor
+
+`HealthMonitor` runs every 5 s (ShedLock `health-monitor`, one instance at a time).
+It probes the dependencies in parallel, reads the breaker states and writes the
+flags. A flag is only written when it changes. The mapping, in `Dependency` and here:
+
+| Dependency down | Watched through | Flags off |
+| --- | --- | --- |
+| Admin backend | status call, `adminBackend` breaker | none: the catalogue and the rewards are served from the last copy, so marketplace and check-in keep working |
+| Redis | ping | none: falls back to the database |
+| Object storage | bucket check, `objectStorage` breaker | none: only the photo endpoint answers 503 (there is no `photos` key) |
+| SMS provider | `smsProvider` breaker | `profile` |
+| Push provider | not watched | none: alerts are polled, push is a bonus |
+| Tourist database | the flags cannot be read | all (the backend is unhealthy then anyway) |
+
+A dependency is down when its probe fails or its breaker is open; a half-open
+breaker counts as up, so the flag comes back when the 30 s are over, and goes off
+again if the trial calls fail. Failure is noticed in one run (5 s) and the flag is
+written in the same run; recovery takes at most about 30 s plus one run, well
+inside the minute. The app polls `GET /features` every 60 s and on errors.
+
+Limits: breaker states are per instance, and only the instance that holds the
+lock runs the monitor. With one instance (today) that is exact. The SMS breaker only
+moves when the SMS client calls it, so while `profile` is off no calls reach the
+provider: the breaker turns half-open on its own after 30 s, the flag comes back,
+and the next verification is the trial.
+
+### Switching a flag by hand
+
+A flag whose reason starts with `manual:` is never changed by the monitor, on or
+off. There is no endpoint on this backend (the admin backend's `PUT /admin/features`
+changes the flags of the admin backend only); use SQL:
+
+```sql
+-- switch off, with a note
+insert into feature_flags (key, enabled, reason, updated_at)
+values ('marketplace', false, 'manual: partner maintenance until 14:00', now())
+on conflict (key) do update
+set enabled = excluded.enabled, reason = excluded.reason, updated_at = now();
+
+-- hand it back to the monitor
+delete from feature_flags where key = 'marketplace';
+```
+
+The apps see the change within about 3 s (cache) plus their poll.
+
 ## Endpoints
 
+- `GET /features`: see Resilience and feature flags
 - `GET /attractions`, `GET /attractions/nearby`, `GET /attractions/{id}/photo`: see above
 - `POST /claims`: see QR check-in
 - `GET /rewards`, `POST /vouchers`, `GET /me/vouchers`: see Rewards and vouchers
 - `POST /auth/session`, `POST /auth/logout`: see above
-- `/actuator/health`: health, including the database
+- `/actuator/health`: health, including the database; `/actuator/health/resilience`: circuit breaker states (internal)
 - `/v3/api-docs`: OpenAPI description
 - `/swagger-ui.html`: browsable OpenAPI description

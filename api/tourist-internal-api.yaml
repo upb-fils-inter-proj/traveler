@@ -1,0 +1,546 @@
+openapi: 3.0.3
+info:
+  title: Traveler tourist internal API
+  description: >-
+    Calls from the admin backend to the tourist backend. Internal only: it is
+    never exposed to the mobile app or the admin web app. Every call carries a
+    service token of the `traveler-admin-backend` client of authentik (see
+    infra/test/DEPLOY.md, "Service clients"). The tourist backend implements it;
+    the admin backend calls it. The other direction is in internal-api.yaml.
+
+
+    Every POST accepts an optional `Idempotency-Key` header. When the same key
+    is sent again, the tourist backend returns the answer of the first call
+    instead of doing the work twice (spec section 4.6).
+  version: 0.1.0
+servers:
+  - url: /
+tags:
+  - name: status
+    description: Reachability of the tourist backend
+  - name: attractions
+    description: Danger flags of attractions (US-09)
+  - name: vouchers
+    description: Redemption of the vouchers scanned by partners (US-08)
+  - name: app-users
+    description: Management of tourist accounts by Traveler Administration (US-10)
+paths:
+  /internal/v1/status:
+    get:
+      tags:
+        - status
+      operationId: getStatus
+      summary: Report whether the tourist backend is up
+      responses:
+        "200":
+          description: The tourist backend is up
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceStatus"
+              example:
+                service: tourist-backend
+                status: UP
+  /internal/v1/attractions/{id}/danger:
+    post:
+      tags:
+        - attractions
+      operationId: applyDangerFlag
+      summary: Apply or clear the danger flag of an attraction
+      description: >-
+        Called by the admin backend right after it stored the flag. With
+        `dangerFlag` true, the tourist backend removes the attraction from the
+        cache, blocks check-ins there, awards the points of the attraction to
+        every tourist whose active route includes it and who has not claimed it
+        yet, and sends them a push notification with `dangerMessage`. With
+        `dangerFlag` false, it clears the flag and the cache and re-enables
+        check-ins. Idempotent: a repeated call changes nothing and awards
+        nothing twice. `affectedTourists` is the number of tourists who got
+        points and a notification, `pointsAwarded` the total of the points
+        awarded by this call. Both are 0 when the flag is cleared.
+      parameters:
+        - $ref: "#/components/parameters/AttractionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DangerRequest"
+            example:
+              dangerFlag: true
+              dangerMessage: Rockfall on the path, the area is closed.
+              dangerRadiusM: 150
+      responses:
+        "200":
+          description: The flag was applied or cleared
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DangerResult"
+              example:
+                affectedTourists: 12
+                pointsAwarded: 120
+        "400":
+          description: The request is invalid (for example, a flag without a message)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_REQUEST
+                detail: dangerMessage is required when dangerFlag is true.
+        "404":
+          description: The attraction is not known to the tourist backend
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: ATTRACTION_NOT_FOUND
+                detail: No attraction with this id.
+  /internal/v1/vouchers/redeem:
+    post:
+      tags:
+        - vouchers
+      operationId: redeemVoucher
+      summary: Mark a scanned voucher as used
+      description: >-
+        Called by the admin backend when a partner scans a voucher. The voucher
+        is marked as used once, atomically, and the answer comes within 2
+        seconds (AC-33). The voucher is looked up by the hash of `qrToken`; the
+        token itself is never stored or logged. A voucher that cannot be
+        redeemed is answered with 409 and a `code`: `VOUCHER_USED` (already
+        redeemed), `VOUCHER_EXPIRED` (past its expiry date), `WRONG_STORE` (the
+        voucher belongs to a reward of another store than `partnerId`) or
+        `INVALID_VOUCHER` (the token is malformed, has a bad signature or
+        matches no voucher). The answer carries no tourist identity.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RedeemRequest"
+            example:
+              qrToken: TRVV1.AAAA.BBBB
+              partnerId: 6ba7b810-9dad-11d1-80b4-00c04fd430c8
+      responses:
+        "200":
+          description: The voucher is accepted and now used
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RedeemResult"
+              example:
+                voucherId: 4d3f1c2e-8f5a-4c1b-9a64-2f0f6a7b5e10
+                rewardTitle: Free coffee
+                pointsSpent: 150
+                issuedAt: "2026-12-01T09:30:00Z"
+                usedAt: "2026-12-05T14:02:11Z"
+        "400":
+          description: The request is invalid
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_REQUEST
+                detail: qrToken must not be blank.
+        "409":
+          description: The voucher cannot be redeemed; `code` says why
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                code: VOUCHER_USED
+                detail: The voucher was already used.
+  /internal/v1/app-users:
+    get:
+      tags:
+        - app-users
+      operationId: listAppUsers
+      summary: List tourist accounts, with minimal data
+      description: >-
+        For the Accounts section of Traveler Administration. It returns only
+        what is needed to find an account and manage its status: no email, no
+        full phone number, no points, no location, no routes. `query` is
+        matched, case-insensitively and as a part of the text, against the
+        first name, the last name and the account id; it is not matched against
+        the phone number. Sorted by `createdAt`, newest first.
+      parameters:
+        - name: query
+          in: query
+          required: false
+          description: Part of a name, or the account id
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          required: false
+          description: Page number, counted from 0
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Items per page
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: One page of accounts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppUserPage"
+              example:
+                items:
+                  - id: 0f8fad5b-d9cb-469f-a165-70867728950e
+                    status: active
+                    createdAt: "2026-11-02T08:15:00Z"
+                    lastLoginAt: "2026-12-05T13:40:12Z"
+                    firstName: Ana
+                    lastName: Popescu
+                    phoneMasked: "+40 7** *** 123"
+                page: 0
+                size: 20
+                totalItems: 1
+                totalPages: 1
+        "400":
+          description: A parameter is invalid
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                code: INVALID_REQUEST
+                detail: size must be between 1 and 100.
+  /internal/v1/app-users/{id}/deactivate:
+    post:
+      tags:
+        - app-users
+      operationId: deactivateAppUser
+      summary: Deactivate a tourist account
+      description: >-
+        Sets the status to `deactivated`, drops the cached status so that the
+        account is refused within 1 minute, and revokes its sessions in
+        authentik. Nothing is deleted. Idempotent: a deactivated account stays
+        deactivated and the call answers 200 again.
+      parameters:
+        - $ref: "#/components/parameters/AppUserId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The account is deactivated; its state after the call
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppUserSummary"
+              example:
+                id: 0f8fad5b-d9cb-469f-a165-70867728950e
+                status: deactivated
+                createdAt: "2026-11-02T08:15:00Z"
+                lastLoginAt: "2026-12-05T13:40:12Z"
+                firstName: Ana
+                lastName: Popescu
+                phoneMasked: "+40 7** *** 123"
+        "404":
+          description: No such account
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: APP_USER_NOT_FOUND
+                detail: No account with this id.
+  /internal/v1/app-users/{id}/reactivate:
+    post:
+      tags:
+        - app-users
+      operationId: reactivateAppUser
+      summary: Reactivate a deactivated tourist account
+      description: >-
+        Moves a `deactivated` account back to `active` (or to `profile_pending`
+        when its profile was never completed) and drops the cached status.
+        Idempotent: an account that is not deactivated is returned unchanged
+        with 200.
+      parameters:
+        - $ref: "#/components/parameters/AppUserId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The account is active again; its state after the call
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppUserSummary"
+              example:
+                id: 0f8fad5b-d9cb-469f-a165-70867728950e
+                status: active
+                createdAt: "2026-11-02T08:15:00Z"
+                lastLoginAt: "2026-12-05T13:40:12Z"
+                firstName: Ana
+                lastName: Popescu
+                phoneMasked: "+40 7** *** 123"
+        "404":
+          description: No such account
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                code: APP_USER_NOT_FOUND
+                detail: No account with this id.
+components:
+  parameters:
+    AttractionId:
+      name: id
+      in: path
+      required: true
+      description: Id of the attraction (the same id as in the admin backend)
+      schema:
+        type: string
+        format: uuid
+    AppUserId:
+      name: id
+      in: path
+      required: true
+      description: Id of the tourist account
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: >-
+        Chosen by the caller for each logical operation. A repeated call with
+        the same key returns the answer of the first call.
+      schema:
+        type: string
+        maxLength: 100
+  schemas:
+    DangerRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - dangerFlag
+        - dangerRadiusM
+      properties:
+        dangerFlag:
+          type: boolean
+          description: true to flag the attraction as dangerous, false to clear the flag
+        dangerMessage:
+          type: string
+          nullable: true
+          description: >-
+            The warning shown to tourists and sent as push notification.
+            Required (not blank) when `dangerFlag` is true; ignored when false.
+        dangerRadiusM:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Radius of the red area on the map, in meters
+    DangerResult:
+      type: object
+      additionalProperties: false
+      required:
+        - affectedTourists
+        - pointsAwarded
+      properties:
+        affectedTourists:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Tourists who got the points and the notification in this call
+        pointsAwarded:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Total of the points awarded to them in this call
+    RedeemRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - qrToken
+        - partnerId
+      properties:
+        qrToken:
+          type: string
+          minLength: 1
+          description: The token scanned from the QR code of the voucher
+        partnerId:
+          type: string
+          format: uuid
+          description: The store of the partner who scanned it (the id in the admin backend)
+    RedeemResult:
+      type: object
+      additionalProperties: false
+      required:
+        - voucherId
+        - rewardTitle
+        - pointsSpent
+        - issuedAt
+        - usedAt
+      properties:
+        voucherId:
+          type: string
+          format: uuid
+        rewardTitle:
+          type: string
+        pointsSpent:
+          type: integer
+          format: int32
+        issuedAt:
+          type: string
+          format: date-time
+        usedAt:
+          type: string
+          format: date-time
+    AppUserPage:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - page
+        - size
+        - totalItems
+        - totalPages
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppUserSummary"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    AppUserSummary:
+      type: object
+      description: The minimum an administrator needs to manage an account
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - createdAt
+        - lastLoginAt
+        - firstName
+        - lastName
+        - phoneMasked
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - profile_pending
+            - active
+            - deactivated
+        createdAt:
+          type: string
+          format: date-time
+        lastLoginAt:
+          type: string
+          format: date-time
+          nullable: true
+        firstName:
+          type: string
+          nullable: true
+          description: Null until the profile is completed
+        lastName:
+          type: string
+          nullable: true
+          description: Null until the profile is completed
+        phoneMasked:
+          type: string
+          nullable: true
+          description: >-
+            The phone number with all digits hidden except the last 3, for
+            example `+40 7** *** 123`. Null until the profile is completed.
+    ServiceStatus:
+      type: object
+      additionalProperties: false
+      required:
+        - service
+        - status
+      properties:
+        service:
+          type: string
+          description: Name of the service that answered
+        status:
+          type: string
+          enum:
+            - UP
+            - DOWN
+    Problem:
+      type: object
+      description: Error answer (RFC 9457) with a stable machine-readable code
+      required:
+        - code
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          description: >-
+            `INVALID_REQUEST`, `ATTRACTION_NOT_FOUND`, `APP_USER_NOT_FOUND`,
+            `VOUCHER_USED`, `VOUCHER_EXPIRED`, `WRONG_STORE` or
+            `INVALID_VOUCHER`
+          enum:
+            - INVALID_REQUEST
+            - ATTRACTION_NOT_FOUND
+            - APP_USER_NOT_FOUND
+            - VOUCHER_USED
+            - VOUCHER_EXPIRED
+            - WRONG_STORE
+            - INVALID_VOUCHER
