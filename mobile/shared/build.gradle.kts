@@ -91,6 +91,8 @@ kotlin {
                 implementation(libs.ktor.client.content.negotiation)
                 implementation(libs.ktor.serialization.kotlinx.json)
                 implementation(libs.kotlinx.serialization.json)
+                implementation(libs.kotlinx.datetime)
+                implementation(libs.qrose.encoder.matrix)
             }
         }
         commonTest.dependencies {
@@ -113,6 +115,8 @@ kotlin {
         }
         getByName("androidHostTest").dependencies {
             implementation(libs.sqldelight.sqlite.driver)
+            // Test only: decodes the generated QR matrix, to prove that a scanner can read it.
+            implementation(libs.zxing.core)
         }
     }
 }
