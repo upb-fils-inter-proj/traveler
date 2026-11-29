@@ -17,15 +17,15 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 /** Signs test tokens with a generated RSA key and decodes them like the application does. */
-final class TestTokens {
+public final class TestTokens {
 
-  static final String ISSUER = "https://auth.test/application/o/traveler-app/";
-  static final String AUDIENCE = "traveler-app";
+  public static final String ISSUER = "https://auth.test/application/o/traveler-app/";
+  public static final String AUDIENCE = "traveler-app";
 
   private final RSAPrivateKey privateKey;
   private final RSAPublicKey publicKey;
 
-  TestTokens() {
+  public TestTokens() {
     try {
       KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
       generator.initialize(2048);
@@ -38,13 +38,13 @@ final class TestTokens {
   }
 
   /** A decoder with the same validation as production, but with the generated public key. */
-  JwtDecoder decoder() {
+  public JwtDecoder decoder() {
     NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey(publicKey).build();
     decoder.setJwtValidator(SecurityConfig.tokenValidator(ISSUER, AUDIENCE));
     return decoder;
   }
 
-  String token(String subject) {
+  public String token(String subject) {
     return token(ISSUER, List.of(AUDIENCE), subject, Instant.now().plusSeconds(300));
   }
 
