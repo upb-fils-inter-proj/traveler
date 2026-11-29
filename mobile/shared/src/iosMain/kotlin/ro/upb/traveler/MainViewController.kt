@@ -7,6 +7,7 @@ import ro.upb.traveler.auth.KeychainTokenStore
 import ro.upb.traveler.auth.WebAuthenticationBrowserSession
 import ro.upb.traveler.auth.createAuthManager
 import ro.upb.traveler.data.IosDatabaseDriverFactory
+import ro.upb.traveler.location.createLocationTracker
 import ro.upb.traveler.location.IosLocationTracker
 import ro.upb.traveler.map.MapPlatform
 
@@ -22,7 +23,7 @@ private val authManager by lazy {
 }
 
 /** One database and one location tracker for the whole process (CLLocationManager keeps its delegate weakly). */
-private val mapPlatform by lazy { MapPlatform(IosDatabaseDriverFactory(), IosLocationTracker()) }
+private val mapPlatform by lazy { MapPlatform(IosDatabaseDriverFactory(), createLocationTracker(IosLocationTracker())) }
 
 /** Called from SwiftUI (iosApp) to get the root view controller of the shared Compose UI. */
 fun MainViewController() = ComposeUIViewController { App(authManager, mapPlatform) }
