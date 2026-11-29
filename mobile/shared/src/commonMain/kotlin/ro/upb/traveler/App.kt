@@ -29,8 +29,6 @@ import ro.upb.traveler.auth.AuthState
 import ro.upb.traveler.navigation.COMPLETE_PROFILE_ROUTE
 import ro.upb.traveler.map.MapModule
 import ro.upb.traveler.map.MapPlatform
-import ro.upb.traveler.map.apiLanguage
-import ro.upb.traveler.map.toMapAttraction
 import ro.upb.traveler.navigation.SCAN_ATTRACTION_ARG
 import ro.upb.traveler.navigation.SCAN_ROUTE
 import ro.upb.traveler.navigation.SCAN_ROUTE_PATTERN
@@ -130,11 +128,9 @@ private fun MainContent(startRoute: String, signingOut: Boolean, onSignOut: () -
                     },
                 ),
             ) { entry ->
-                // The check-in shortcut preselects an attraction. The scan itself comes with US-06.
-                val name = entry.arguments?.read { getStringOrNull(SCAN_ATTRACTION_ARG) }?.let { id ->
-                    map.cache.attractions().firstOrNull { it.id == id }?.toMapAttraction(apiLanguage())?.name
-                }
-                ScanScreen(onBack = { navController.popBackStack() }, attractionName = name)
+                // The check-in shortcut preselects an attraction: it is only a hint, the scanned code decides.
+                val preselected = entry.arguments?.read { getStringOrNull(SCAN_ATTRACTION_ARG) }
+                ScanScreen(module = map, preselectedId = preselected, onBack = { navController.popBackStack() })
             }
         }
     }
