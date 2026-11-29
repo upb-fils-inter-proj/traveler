@@ -8,8 +8,9 @@ through the Traveler app OIDC application in authentik.
 The app has the sign-in, the bottom bar, the map of Sinaia with the attractions
 (see [Map](#map)), the location tracking with its GPS states (see [Location](#location)),
 the profile form, the Profile tab with "Your data" (see [Profile](#profile) and
-[Your data (GDPR)](#your-data-gdpr)) and the local database. The other screens are
-empty placeholders.
+[Your data (GDPR)](#your-data-gdpr)), the reward marketplace with the vouchers and
+their QR code (see [Marketplace and vouchers](#marketplace-and-vouchers)) and the
+local database. The scan screen is an empty placeholder.
 
 ## Stack
 
