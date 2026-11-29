@@ -63,7 +63,13 @@
       "emailTaken": "This email address is already used by another account.",
       "accountDeactivated": "This account is deactivated. Reactivate it first.",
       "selfChange": "You cannot change your own role or deactivate your own account.",
-      "badGateway": "The identity provider did not answer. Nothing was changed. Try again in a moment."
+      "badGateway": "The identity provider did not answer. Nothing was changed. Try again in a moment.",
+      "notAPartner": "This account is not a partner account. Choose an account with the Partner role.",
+      "storeExists": "This partner account already has a store.",
+      "partnerDeactivated": "One of the chosen stores is deactivated. Reactivate it or choose another store.",
+      "alreadyRemoved": "This reward was already removed from the store.",
+      "storeDeactivated": "The store is deactivated, so its rewards cannot be changed. Contact Traveler Administration.",
+      "noStore": "Your account has no store yet. Contact Traveler Administration."
     },
     "detail": "Server message: {{detail}}",
     "retry": "Try again"
