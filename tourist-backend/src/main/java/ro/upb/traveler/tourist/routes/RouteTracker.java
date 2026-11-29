@@ -14,15 +14,19 @@ import org.springframework.transaction.annotation.Transactional;
  * the stop of the active route of today with its pinned points, and after the claim has been
  * written it completes the route and pays the bonus when every stop is claimed.
  *
- * <p>A stop counts as claimed when the user has a progress row for its attraction. TODO(US-08): a
- * danger flag awards the points of an unclaimed stop and inserts that progress row, so the stop
- * counts as completed here too; the danger flow should call {@link #onClaimed} afterwards.
+ * <p>A stop counts as claimed when the user has a progress row for its attraction. A danger flag
+ * (US-09) awards the points of an unclaimed stop and inserts that progress row ({@code
+ * danger_award}), so the stop counts as completed here too: the danger flow finds the stops with
+ * {@link #unclaimedStops} and calls {@link #onClaimed} after each award.
  */
 @Component
 public class RouteTracker {
 
   /** A stop of the active route and the points pinned when the route was made. */
   public record PinnedStop(UUID routeId, int points) {}
+
+  /** An unclaimed stop of an active route that a danger flag awards. */
+  public record DangerStop(UUID userId, UUID routeId, int points) {}
 
   /** The route was completed by this claim. */
   public record Completion(int bonusPoints) {}
@@ -62,6 +66,48 @@ public class RouteTracker {
         .param("attraction", attractionId)
         .query((rs, row) -> new PinnedStop(rs.getObject(1, UUID.class), rs.getInt(2)))
         .optional();
+  }
+
+  /**
+   * The stops for this attraction on active routes of today that their user has not claimed yet,
+   * ordered by user id (so concurrent transactions lock accounts in the same order). Routes of an
+   * earlier day are expired, so they never match.
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public List<DangerStop> unclaimedStops(UUID attractionId) {
+    return jdbc.sql(
+            """
+            select r.user_id, r.id, s.pinned_points
+            from routes r
+            join route_stops s on s.route_id = r.id
+            where r.status = 'active' and r.route_date = :today
+              and s.attraction_id = :attraction
+              and not exists (
+                select 1 from progress p
+                where p.user_id = r.user_id and p.attraction_id = s.attraction_id)
+            order by r.user_id
+            """)
+        .param("today", RouteService.today(clock))
+        .param("attraction", attractionId)
+        .query((rs, row) ->
+            new DangerStop(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getInt(3)))
+        .list();
+  }
+
+  /** True when the user has an active route of today. Read only. */
+  public boolean hasActiveRoute(UUID userId) {
+    return jdbc.sql(
+            "select exists (select 1 from routes where user_id = :user and status = 'active'"
+                + " and route_date = :today)")
+        .param("user", userId)
+        .param("today", today())
+        .query(Boolean.class)
+        .single();
+  }
+
+  /** The local date (Europe/Bucharest) of now. */
+  public java.time.LocalDate today() {
+    return RouteService.today(clock);
   }
 
   /**

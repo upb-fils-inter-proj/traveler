@@ -61,6 +61,15 @@ class AttractionCatalogService {
     }
   }
 
+  /**
+   * Drops the fresh copy and forgets a failed call, so the next {@link #get} asks the admin backend
+   * at once. Used when the danger flag changes (US-09).
+   */
+  void evict() {
+    cache.evictFresh();
+    backingOff = false;
+  }
+
   private Catalog fallback(Language language, RuntimeException failure) {
     Optional<Catalog> last = cache.last(language);
     if (last.isPresent()) {
