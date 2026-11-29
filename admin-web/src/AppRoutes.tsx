@@ -10,7 +10,12 @@ import RequireSection from './auth/RequireSection.tsx'
 import RequireStaff from './auth/RequireStaff.tsx'
 import { useStaff } from './auth/staff.ts'
 import AppLayout from './layout/AppLayout.tsx'
+import TravelerAdminLayout from './admin/TravelerAdminLayout.tsx'
 import { CALLBACK_PATH, LOGIN_PATH } from './paths.ts'
+import MyStorePage from './partner/MyStorePage.tsx'
+import PartnersPage from './partners/PartnersPage.tsx'
+import RemovalsPage from './rewards/RemovalsPage.tsx'
+import RewardsPage from './rewards/RewardsPage.tsx'
 import SectionPage from './sections/SectionPage.tsx'
 import {
   CITY_ADMINISTRATOR_PATH,
@@ -54,14 +59,23 @@ export default function AppRoutes() {
                     path={section.path}
                     element={
                       <SectionPage titleKey={section.titleKey}>
-                        <StaffAccountsPage />
+                        <TravelerAdminLayout />
                       </SectionPage>
                     }
-                  />
+                  >
+                    <Route index element={<StaffAccountsPage />} />
+                    <Route path="partners" element={<PartnersPage />} />
+                    <Route path="rewards" element={<RewardsPage />} />
+                    <Route path="removals" element={<RemovalsPage />} />
+                  </Route>
                 ) : (
                   <Route
                     path={section.path}
-                    element={<SectionPage titleKey={section.titleKey} />}
+                    element={
+                      <SectionPage titleKey={section.titleKey}>
+                        <MyStorePage />
+                      </SectionPage>
+                    }
                   />
                 )}
               </Route>

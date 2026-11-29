@@ -262,5 +262,224 @@
       "setupText": "A new one-time link will be created for {{email}}, for a lost password or a lost two-factor device. It is shown only once.",
       "setupConfirm": "Create link"
     }
+  },
+  "travelerAdmin": {
+    "menu": "Traveler Administration pages",
+    "staff": "Staff accounts",
+    "partners": "Partner stores",
+    "rewards": "Rewards",
+    "removals": "Reward removals"
+  },
+  "partners": {
+    "title": "Partner stores",
+    "add": "New partner store",
+    "showDeactivated": "Show deactivated stores",
+    "loading": "Loading the partner stores…",
+    "empty": "There are no partner stores to show.",
+    "columns": {
+      "store": "Store",
+      "address": "Address",
+      "account": "Partner account",
+      "contact": "Contact email",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "create": {
+      "title": "New partner store",
+      "listNotice": "The store {{store}} was created.",
+      "createdTitle": "Store created",
+      "created": "The store {{store}} and the partner account {{email}} were created. The partner can sign in as soon as they open the link."
+    },
+    "edit": {
+      "title": "Edit partner store",
+      "listNotice": "The store {{store}} was saved."
+    },
+    "form": {
+      "storeName": "Store name",
+      "address": "Address",
+      "location": "Map location",
+      "mapHint": "The map starts in Sinaia. Click it or drag the pin to set the store, or type the coordinates.",
+      "contactEmail": "Contact email",
+      "contactEmailOptional": "Contact email (optional)",
+      "contactEmailHint": "If you leave it empty, the email of the partner account is used.",
+      "account": "Partner account",
+      "accountNew": "Create a new partner account",
+      "accountExisting": "Use an existing partner account",
+      "accountEmail": "Account email",
+      "accountName": "Account holder name",
+      "newAccountNote": "The account gets the Partner role. You see a one-time setup link after saving.",
+      "accountPick": "Partner account",
+      "accountPlaceholder": "Choose an account",
+      "accountsLoading": "Loading the accounts…",
+      "noFreeAccounts": "No partner account without a store was found. Create a new account instead.",
+      "limit": "At most {{max}} characters.",
+      "create": "Create store",
+      "save": "Save store",
+      "saving": "Saving…",
+      "fixErrors": "Some fields need attention.",
+      "reachHint": "A new store and its rewards reach the mobile app within a minute.",
+      "errors": {
+        "required": "Fill in this field.",
+        "tooLong": "Use at most {{max}} characters.",
+        "emailInvalid": "Enter a valid email address, for example name@example.com.",
+        "emailTaken": "This email address is already used by another account.",
+        "number": "Enter a number, for example 45.35.",
+        "latitudeRange": "Enter a latitude between -90 and 90.",
+        "longitudeRange": "Enter a longitude between -180 and 180.",
+        "locationRequired": "Place the pin on the map or enter the coordinates.",
+        "accountRequired": "Choose a partner account."
+      }
+    },
+    "actions": {
+      "edit": "Edit",
+      "editFor": "Edit {{store}}",
+      "deactivate": "Deactivate",
+      "deactivateFor": "Deactivate {{store}}",
+      "deactivateTitle": "Deactivate this store?",
+      "deactivateText": "{{store}} disappears from the locations of all its rewards. You can reactivate it later.",
+      "deactivateConfirm": "Deactivate store",
+      "deactivateDone": "The store {{store}} was deactivated.",
+      "reactivate": "Reactivate",
+      "reactivateFor": "Reactivate {{store}}",
+      "reactivateTitle": "Reactivate this store?",
+      "reactivateText": "{{store}} appears again in the locations of its rewards.",
+      "reactivateConfirm": "Reactivate store",
+      "reactivateDone": "The store {{store}} was reactivated.",
+      "accountSeparate": "This does not deactivate the login account {{email}}. Deactivate it separately in Staff accounts."
+    }
+  },
+  "rewards": {
+    "title": "Rewards",
+    "add": "New reward",
+    "showDeactivated": "Show deactivated rewards",
+    "loading": "Loading the rewards…",
+    "empty": "There are no rewards to show.",
+    "reachHint": "Changes reach the mobile app within a minute.",
+    "columns": {
+      "title": "Reward",
+      "points": "Points",
+      "validDays": "Voucher validity (days)",
+      "stores": "Active stores",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "create": {
+      "title": "New reward",
+      "listNotice": "The reward {{title}} was created."
+    },
+    "edit": {
+      "title": "Edit reward",
+      "listNotice": "The reward {{title}} was saved."
+    },
+    "form": {
+      "title": "Title",
+      "description": "Description",
+      "pointCost": "Point cost",
+      "voucherValidDays": "Voucher validity (days)",
+      "window": "Availability window (optional)",
+      "windowHint": "Leave both empty to offer the reward without a time limit.",
+      "availableFrom": "Available from",
+      "availableUntil": "Available until",
+      "stores": "Stores",
+      "storesHint": "Choose the active stores that offer this reward. You can change this later.",
+      "noStores": "There are no active stores yet. Add a partner store first.",
+      "storesElsewhere": "Change the stores of this reward with the Stores button in the list.",
+      "limit": "At most {{max}} characters.",
+      "range": "A whole number, at most {{max}}.",
+      "create": "Create reward",
+      "save": "Save reward",
+      "saving": "Saving…",
+      "fixErrors": "Some fields need attention.",
+      "errors": {
+        "required": "Fill in this field.",
+        "tooLong": "Use at most {{max}} characters.",
+        "wholeNumber": "Enter a whole number greater than 0.",
+        "outOfRange": "Enter a number between 1 and {{max}}.",
+        "dateInvalid": "Enter a valid date and time.",
+        "untilBeforeFrom": "The end must be after the start."
+      }
+    },
+    "actions": {
+      "edit": "Edit",
+      "editFor": "Edit {{title}}",
+      "stores": "Stores",
+      "storesFor": "Stores of {{title}}",
+      "deactivate": "Deactivate",
+      "deactivateFor": "Deactivate {{title}}",
+      "deactivateTitle": "Deactivate this reward?",
+      "deactivateText": "{{title}} is hidden from the marketplace within a minute. Vouchers already issued stay valid and can still be used.",
+      "deactivateConfirm": "Deactivate reward",
+      "deactivateDone": "The reward {{title}} was deactivated.",
+      "reactivate": "Reactivate",
+      "reactivateFor": "Reactivate {{title}}",
+      "reactivateTitle": "Reactivate this reward?",
+      "reactivateText": "{{title}} appears in the marketplace again at its stores within a minute.",
+      "reactivateConfirm": "Reactivate reward",
+      "reactivateDone": "The reward {{title}} was reactivated."
+    },
+    "stores": {
+      "title": "Stores of {{title}}",
+      "current": "Current stores",
+      "none": "This reward is not assigned to any store yet.",
+      "active": "Active",
+      "removed": "Removed",
+      "storeDeactivated": "(store deactivated)",
+      "reason": "Reason: {{reason}}",
+      "takeAway": "Take away",
+      "takeAwayFor": "Take {{store}} away",
+      "assignAgain": "Assign again",
+      "assignAgainFor": "Assign again to {{store}}",
+      "removeTitle": "Take the reward away from this store?",
+      "removeText": "{{title}} will no longer be offered at {{store}}. Other stores and issued vouchers are not affected. You can assign it again later.",
+      "removeConfirm": "Take away",
+      "add": "Add stores",
+      "nothingToAdd": "All active stores already have this reward.",
+      "addConfirm": "Add selected stores",
+      "close": "Close"
+    }
+  },
+  "removals": {
+    "title": "Reward removals",
+    "intro": "Rewards taken away from a store, with the reason given.",
+    "filterStore": "Store",
+    "filterReward": "Reward",
+    "all": "All",
+    "loading": "Loading the removals…",
+    "empty": "No reward was removed.",
+    "columns": {
+      "reward": "Reward",
+      "store": "Store",
+      "reason": "Reason",
+      "removedAt": "Removed on",
+      "removedBy": "Removed by"
+    }
+  },
+  "removal": {
+    "reason": "Reason",
+    "reasonHint": "At least {{min}} characters. The reason is kept in the removal history.",
+    "errors": {
+      "tooShort": "Write at least {{min}} characters.",
+      "tooLong": "Use at most {{max}} characters."
+    }
+  },
+  "myStore": {
+    "loading": "Loading your store…",
+    "loadingRewards": "Loading the rewards…",
+    "rewards": "Rewards of your store",
+    "empty": "No reward is offered at your store yet.",
+    "hint": "A removal reaches the mobile app within a minute. Vouchers already issued stay valid.",
+    "deactivated": "Your store is deactivated. Contact Traveler Administration.",
+    "offered": "Offered",
+    "removed": "Removed",
+    "reason": "Reason: {{reason}}",
+    "rewardDeactivated": "This reward is deactivated.",
+    "remove": "Remove",
+    "removeFor": "Remove {{title}}",
+    "removeTitle": "Remove this reward from your store?",
+    "removeText": "{{title}} will no longer be offered at your store. Other stores are not affected. Only Traveler Administration can assign it again.",
+    "removeConfirm": "Remove reward",
+    "removedDone": "The reward {{title}} was removed from your store.",
+    "adminNote": "The Partner section shows the store of a partner account, so it is empty for Traveler Administration. Manage stores and rewards in Traveler Administration.",
+    "adminLink": "Go to Partner stores"
   }
 }
