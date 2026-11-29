@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import ro.upb.traveler.tourist.auth.CurrentUser;
 
 @RestController
-class LocationController {
+public class LocationController {
 
   private final LocationService locations;
 
