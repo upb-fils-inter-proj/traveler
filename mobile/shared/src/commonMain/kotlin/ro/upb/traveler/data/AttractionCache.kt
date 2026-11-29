@@ -54,6 +54,8 @@ class AttractionCache(private val database: TravelerDatabase, private val ioDisp
 
     fun attractions(): List<Attraction> = queries.selectAll().executeAsList()
 
+    fun attraction(id: String): Attraction? = queries.selectById(id).executeAsOneOrNull()
+
     fun isEmpty(): Boolean = queries.countAttractions().executeAsOne() == 0L
 
     fun observeAttractions(): Flow<List<Attraction>> = queries.selectAll().asFlow().mapToList(ioDispatcher)
@@ -109,6 +111,13 @@ class AttractionCache(private val database: TravelerDatabase, private val ioDisp
             queries.deleteUnusedPhotos()
         }
     }
+
+    /**
+     * Marks the attraction as claimed by the user, right after a check-in, so that the marker turns green at once
+     * ([observeAttractions] emits). The next catalogue sync confirms it with the version that includes the claim.
+     * An id that is not in the cache changes nothing.
+     */
+    fun markClaimed(id: String) = queries.markClaimed(id)
 
     /** The cached bytes of the photo at [url] (the `photo_key` of an attraction), or null. */
     fun photo(url: String): ByteArray? = queries.selectPhoto(url).executeAsOneOrNull()

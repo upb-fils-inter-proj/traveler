@@ -15,6 +15,8 @@ import ro.upb.traveler.data.TilePrefetcher
 import ro.upb.traveler.data.createDatabase
 import ro.upb.traveler.db.TravelerDatabase
 import ro.upb.traveler.location.LocationTracker
+import ro.upb.traveler.scan.CheckIn
+import ro.upb.traveler.scan.PointsBalance
 
 /** What each platform gives to the map: the SQLite driver and the position of the phone. */
 class MapPlatform(
@@ -38,14 +40,23 @@ class MapModule(
     userId: String,
     scope: CoroutineScope,
     tiles: TilePrefetcher? = SinaiaTilePrefetcher(),
-    language: () -> String = ::apiLanguage,
+    private val language: () -> String = ::apiLanguage,
 ) {
     val cache = AttractionCache(platform.database)
     val tracker: LocationTracker = platform.locationTracker
     val photos = PhotoStore(api, cache)
     val proximity = ProximityMonitor()
 
+    /** The balance after the last check-in of this run, for the profile tab. */
+    val points = PointsBalance()
+
     private val sync = CatalogueSync(api, cache, userId, language)
+
+    /** The check-in of the scan screen: it marks the attraction claimed in [cache] and starts a sync, which redraws the pin. */
+    val checkIn = CheckIn(api, cache, points, scope) { sync.sync() }
+
+    /** An attraction of the cache with its texts in the current language, or null. */
+    fun attraction(id: String): MapAttraction? = cache.attraction(id)?.toMapAttraction(language())
 
     /** True when the app starts without a catalogue of this user (first start, or another user signed in): the progress screen comes first. */
     val firstRunNeeded: Boolean = FirstRunCoordinator.isNeeded(cache, userId)

@@ -5,10 +5,13 @@ import io.ktor.client.call.body
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.request
+import io.ktor.client.request.setBody
 import io.ktor.client.request.url
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
@@ -76,6 +79,29 @@ class TouristApi(private val api: ApiClient, private val http: HttpClient, priva
             response.status.isSuccess() -> response.body<ByteArray>()
             else -> throw ApiException(response.status.value)
         }
+    }
+
+    /**
+     * `POST /claims`: checks in with the scanned QR text and the position. 201 is a claim; 409 (with a `code`),
+     * 403 and 503 are refusals that the caller shows to the user. Other statuses are refusals too
+     * ([ClaimRefusal.Unexpected]), so the screen can always say something. The session errors of [ApiClient] and the
+     * [NetworkException] pass through.
+     */
+    suspend fun claim(request: ClaimRequestDto): ClaimResponse {
+        val response = api.request("/claims") {
+            method = HttpMethod.Post
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        if (response.status.isSuccess()) return ClaimResponse.Claimed(response.body<ClaimDto>())
+        val code = try {
+            response.body<ClaimProblemDto>().code
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        return ClaimResponse.Refused(ClaimRefusal.fromCode(code), response.status.value)
     }
 
     /**
