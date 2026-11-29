@@ -190,6 +190,10 @@ fun ScanScreen(module: MapModule, preselectedId: String?, onBack: () -> Unit, mo
             }
         }
 
+        // A claim of the last stop of the route shows the completion here, without waiting for the way back to the map.
+        val routeState by module.routes.state.collectAsState()
+        RouteCompletionDialog(state = routeState, onDismiss = module.routes::dismissCompletion)
+
         if (access.permission == CameraPermission.Denied) {
             // Without the camera there is nothing to scan: explain, and lead the user to the settings (AC-24).
             AlertDialog(

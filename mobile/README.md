@@ -6,8 +6,8 @@ Its backend is [`tourist-backend/`](../tourist-backend). Tourists sign in
 through the Traveler app OIDC application in authentik.
 
 The app has the sign-in, the bottom bar, the map of Sinaia with the attractions
-(see [Map](#map)), the QR check-in (see [Check-in](#check-in-qr-scan)) and the local
-database. The other screens are empty placeholders.
+(see [Map](#map)), the QR check-in (see [Check-in](#check-in-qr-scan)), the recommended
+route (see [Recommended route](#recommended-route)) and the local database. The other screens are empty placeholders.
 
 ## Stack
 
@@ -64,7 +64,7 @@ xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration Debug \
 | Path | Content |
 | ---- | ------- |
 | `shared/` | Kotlin Multiplatform module with the UI, navigation, map and database |
-| `shared/src/commonMain` | Code for both platforms: `App.kt`, `navigation/`, `ui/`, `map/`, `location/`, `scan/`, `auth/`, `api/`, `data/`, the SQLDelight schema in `sqldelight/` and the texts in `composeResources/` |
+| `shared/src/commonMain` | Code for both platforms: `App.kt`, `navigation/`, `ui/`, `map/`, `location/`, `scan/`, `route/`, `auth/`, `api/`, `data/`, the SQLDelight schema in `sqldelight/` and the texts in `composeResources/` |
 | `shared/src/androidMain`, `iosMain` | Platform code: database drivers, token storage, browser sessions, network checks, location trackers, the QR scanner views and the iOS entry point |
 | `shared/src/commonTest`, `androidHostTest` | Unit tests (the database tests use an in-memory SQLite) |
 | `androidApp/` | Android application: manifest, icons and `MainActivity` |
@@ -176,6 +176,50 @@ decides which attraction is claimed). The logic is in `scan/` and has no UI:
   at once, and a catalogue sync starts. The catalogue version includes the claims of the user,
   so that sync is a 200 with the confirmed data. The new balance is in
   `MapModule.points` (`PointsBalance`) for the profile tab.
+
+### Recommended route
+
+The route button of the map (above the camera button) asks the backend for a route of up to 7
+open, unclaimed attractions near the user. The logic is in `route/` and has no UI; the controls
+are in `ui/RoutePanel.kt` and the map layers in `ui/RouteLayers.kt`.
+
+- **Make a route** (`route/RouteController.kt`): the button opens a panel with the duration
+  choice (30, 60 or 120 minutes, 60 at first) and at once calls `POST /routes?lang=` with
+  `{lat, lon, durationMinutes}` and the latest fix. Without a fix nothing is sent and the
+  panel says so. The refresh button and a new duration make a new route in the same way; the
+  newest request wins. A 200 without stops (`NO_ATTRACTIONS_IN_REACH`) ends the route and
+  shows a message. A network error, a 503 or another answer shows a message and keeps the
+  route that was on screen.
+- **Timing**: the 0.5 s of the draw start when the answer arrives. The route is drawn from
+  the state as soon as the answer is in, with no further work. While the answer is awaited
+  (the time of the network and the backend, which this app does not control) the panel shows
+  a progress indicator.
+- **Drawing** (`map/RouteGeoJson.kt`): a GeoJSON `LineString` (a `LineLayer`) from the position
+  of the user through stop 1 to n in order, and one numbered badge per stop (a circle and a
+  symbol layer with the digits; visited stops are green). It is a straight line, with no
+  turn-by-turn navigation. The line is below the markers and the badges are above them. The
+  digits use the font "Noto Sans Bold" of the map style.
+- **Panel**: "x of n stops left" (a live region for screen readers), the approximate length
+  (the sum of the straight legs between the stops, the backend sends no distance) and the
+  estimated time (`totalMinutes`), and a list of the stops with the points they had when the
+  route was made. The attraction card of a stop also shows those pinned points, not the
+  current ones of the catalogue.
+- **Dismiss**: clears the route from the screen and the database at once, with no question and
+  no penalty, then calls `DELETE /routes/current`. If that call fails, it is repeated before
+  the next read of the route, so that the route does not come back.
+- **Claims**: `CheckIn` tells `RouteController.onClaimed` about every claim, on the route or not.
+  The stop is marked claimed in the database and on the screen at once (the number of stops
+  left drops), and `GET /routes/current` is read again. Claims off the route change nothing
+  else. When the claim answer has `routeCompleted=true`, the route is cleared and a completion
+  dialog shows `bonusPoints` (a live region, also on the scan screen). The balance in
+  `PointsBalance` already includes the bonus.
+- **Storage**: the active route is in the tables `route` and `route_stop` (see
+  [Local database](#local-database)). At start it is restored from the database, so it is drawn
+  at once, and the map then reads `GET /routes/current` each time it comes to the foreground:
+  the answer replaces the local route (204 drops it). A route past its `expiresAt` (the end
+  of the day in Europe/Bucharest) is dropped at start, by a timer while the app is open, and
+  by every read. The route is also deleted on dismiss, on completion and at sign-out, and a
+  route of another user is never restored.
 
 ### Photos
 
@@ -299,9 +343,13 @@ user of the cache. `photo` holds the photos. `AttractionCache` replaces the cata
 in one transaction (`replaceAll`, HTTP 200). The drivers are
 `AndroidDatabaseDriverFactory` (SQLite) and `IosDatabaseDriverFactory`.
 
-The schema has version 2. `1.sqm` migrates the skeleton database (version 1): it adds
+`route` (one row) and `route_stop` hold the active recommended route: its id, user,
+duration, estimated minutes and expiry, and for each stop the order, the pinned points, the
+position, the name and the claimed state (`RouteStore`).
+
+The schema has version 3. `1.sqm` migrates the skeleton database (version 1): it adds
 `claimed`, the language and the user of the cache, and the `photo` table, and keeps
-the rows. When the schema changes, change the `.sq` files and add the next `.sqm`
+the rows. `2.sqm` adds the two route tables. When the schema changes, change the `.sq` files and add the next `.sqm`
 file; `MigrationTest` shows how to test it.
 
 ## Dependency locking

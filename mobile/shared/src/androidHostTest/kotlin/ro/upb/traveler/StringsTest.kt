@@ -37,4 +37,15 @@ class StringsTest {
                 .forEach { assertTrue(it in found, "$it missing in $folder") }
         }
     }
+
+    @Test
+    fun theRouteTextsExistInBothLanguages() {
+        for (folder in listOf("values", "values-en")) {
+            val found = names(folder)
+            listOf(
+                "route_button", "route_stops_left", "route_refresh", "route_dismiss", "route_nothing", "route_loading",
+                "route_done_title", "route_done_bonus", "route_duration_option", "route_problem_network",
+            ).forEach { assertTrue(it in found, "$it missing in $folder") }
+        }
+    }
 }
