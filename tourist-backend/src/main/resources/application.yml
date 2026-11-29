@@ -41,6 +41,11 @@ traveler:
     token-uri: ${TRAVELER_SERVICE_CLIENT_TOKEN_URI:http://authentik-server:9000/application/o/token/}
     client-id: ${TRAVELER_SERVICE_CLIENT_CLIENT_ID:traveler-tourist-backend}
     client-secret: ${TRAVELER_SERVICE_CLIENT_CLIENT_SECRET:}
+  # How one-time codes for phone verification are sent. No default on purpose: the application
+  # does not start without a value. The only provider is "log" (test environment: the code is
+  # written to the log, no SMS is sent). Production needs a real provider.
+  sms:
+    provider: ${TRAVELER_SMS_PROVIDER:}
   admin-backend:
     base-url: ${TRAVELER_ADMIN_BACKEND_BASE_URL:http://admin-backend:8080}
     # Connect plus read stay under 2 s, so that the catalogue and the rewards answer from their

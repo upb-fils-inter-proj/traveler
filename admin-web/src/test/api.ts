@@ -1,5 +1,7 @@
 import { vi } from 'vitest'
 import type { Attraction } from '../api/attractions.ts'
+import type { Partner } from '../api/partners.ts'
+import type { PartnerReward, Reward } from '../api/rewards.ts'
 import type { StaffAccount } from '../api/staff.ts'
 
 type Reply = () => Response | Promise<Response>
@@ -86,6 +88,68 @@ export function makeStaff(overrides: Partial<StaffAccount> = {}): StaffAccount {
     twoFactorRequired: true,
     createdAt: '2026-11-01T10:00:00Z',
     lastLoginAt: null,
+    ...overrides,
+  }
+}
+
+export const PARTNER = { email: 'cafe@example.test', role: 'partner' }
+
+export function makePartner(overrides: Partial<Partner> = {}): Partner {
+  return {
+    id: 'p1',
+    storeName: 'Cafe Central',
+    address: 'Strada Republicii 1, Sinaia',
+    location: { lat: 45.35, lon: 25.55 },
+    contactEmail: 'store@example.test',
+    status: 'active',
+    staffUserId: 's10',
+    staffEmail: 'cafe@example.test',
+    createdAt: '2026-12-14T10:00:00Z',
+    ...overrides,
+  }
+}
+
+export function makeReward(overrides: Partial<Reward> = {}): Reward {
+  return {
+    id: 'r1',
+    title: 'Free coffee',
+    description: 'One coffee of your choice',
+    pointCost: 150,
+    voucherValidDays: 30,
+    availableFrom: null,
+    availableUntil: null,
+    status: 'active',
+    version: 17,
+    createdAt: '2026-12-14T10:00:00Z',
+    updatedAt: '2026-12-14T10:00:00Z',
+    assignments: [
+      {
+        partnerId: 'p1',
+        storeName: 'Cafe Central',
+        partnerStatus: 'active',
+        status: 'active',
+        removalReason: null,
+        removedAt: null,
+        removedBy: null,
+      },
+    ],
+    ...overrides,
+  }
+}
+
+export function makePartnerReward(overrides: Partial<PartnerReward> = {}): PartnerReward {
+  return {
+    rewardId: 'r1',
+    title: 'Free coffee',
+    description: 'One coffee of your choice',
+    pointCost: 150,
+    voucherValidDays: 30,
+    availableFrom: null,
+    availableUntil: null,
+    rewardStatus: 'active',
+    assignmentStatus: 'active',
+    removalReason: null,
+    removedAt: null,
     ...overrides,
   }
 }
