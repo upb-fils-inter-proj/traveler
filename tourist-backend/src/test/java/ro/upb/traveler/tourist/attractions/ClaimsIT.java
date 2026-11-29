@@ -367,6 +367,12 @@ class ClaimsIT {
             + " values (?, 1, ?, 25, 'Peleș')",
         route,
         peles);
+    // A second, unclaimed stop keeps the route open, so only the pinned points are checked here.
+    jdbc.update(
+        "insert into route_stops (route_id, position, attraction_id, pinned_points, pinned_name)"
+            + " values (?, 2, ?, 5, 'Other')",
+        route,
+        UUID.randomUUID());
 
     claimAtPeles(0, 5)
         .andExpect(status().isCreated())

@@ -263,6 +263,14 @@ class RoutesIT {
     return jdbc.queryForObject(sql, Integer.class);
   }
 
+  /** Ledger rows of this test's user only: the database is shared by all tests of the class. */
+  private int ledgerCount(String condition) {
+    return jdbc.queryForObject(
+        "select count(*) from points_ledger where user_id = ? and " + condition,
+        Integer.class,
+        userId);
+  }
+
   private int routesWithStatus(String status) {
     return jdbc.queryForObject(
         "select count(*) from routes where user_id = ? and status = ?",
@@ -337,10 +345,7 @@ class RoutesIT {
     assertThat(bonus.get("delta")).isEqualTo(30);
     assertThat(bonus.get("route_id")).isEqualTo(routeId);
     assertThat(bonus.get("attraction_id")).isNull();
-    assertThat(
-            count(
-                "select count(*) from points_ledger where reason = 'claim' and route_id is not null"))
-        .isEqualTo(3);
+    assertThat(ledgerCount("reason = 'claim' and route_id is not null")).isEqualTo(3);
     Map<String, Object> route = jdbc.queryForMap("select * from routes where id = ?", routeId);
     assertThat(route.get("status")).isEqualTo("completed");
     assertThat(route.get("bonus_points")).isEqualTo(30);
@@ -416,7 +421,7 @@ class RoutesIT {
   void dismissingHasNoPenaltyAndNoConfirmation() throws Exception {
     claim(far, FAR).andExpect(status().isCreated());
     int before = balance();
-    int ledgerBefore = count("select count(*) from points_ledger");
+    int ledgerBefore = ledgerCount("true");
     generate(START, 60).andExpect(status().isCreated());
 
     mvc.perform(delete("/routes/current").header(HttpHeaders.AUTHORIZATION, bearer()))
@@ -425,7 +430,7 @@ class RoutesIT {
         .andExpect(status().isNoContent());
 
     assertThat(balance()).isEqualTo(before);
-    assertThat(count("select count(*) from points_ledger")).isEqualTo(ledgerBefore);
+    assertThat(ledgerCount("true")).isEqualTo(ledgerBefore);
     assertThat(routesWithStatus("dismissed")).isEqualTo(1);
     assertThat(routesWithStatus("active")).isZero();
     current().andExpect(status().isNoContent());
@@ -504,7 +509,7 @@ class RoutesIT {
 
     assertThat(routesWithStatus("expired")).isEqualTo(1);
     assertThat(routesWithStatus("completed")).isZero();
-    assertThat(count("select count(*) from points_ledger where reason = 'route_bonus'")).isZero();
+    assertThat(ledgerCount("reason = 'route_bonus'")).isZero();
     assertThat(count("select count(*) from outbox_events where type = 'route_completed'")).isZero();
   }
 
