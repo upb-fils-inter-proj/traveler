@@ -200,8 +200,8 @@ Add to `/opt/traveler/.env` (see `.env.example` for how to generate each value):
 
 - `AUTHENTIK_PUBLIC_URL`, for example `https://traveller-auth.lucasain.dev`.
 - `TRAVELER_QR_PRIVATE_KEY`, the Ed25519 key that signs the attractions' QR codes.
-- `TRAVELER_QR_PUBLIC_KEY`, its public key for the tourist backend (derivation in `.env.example`).
   Keep it: a new key makes every printed code invalid.
+- `TRAVELER_QR_PUBLIC_KEY`, its public key for the tourist backend (derivation in `.env.example`).
 - `OBJECT_STORAGE_ACCESS_KEY` and `OBJECT_STORAGE_SECRET_KEY` for RustFS. The
   admin backend creates the bucket (`OBJECT_STORAGE_BUCKET`, default `traveler`).
 
