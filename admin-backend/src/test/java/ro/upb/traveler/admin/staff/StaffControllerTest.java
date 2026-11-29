@@ -260,6 +260,7 @@ class StaffControllerTest {
   @Test
   void aProtectedAuthentikAccountAnswers409WithItsCode() throws Exception {
     AuthentikUser root = authentik.seedProtected("akadmin@example.ro", true, "internal");
+    authentik.seedProtected("bot@example.ro", false, "service_account");
     StaffAccount staff =
         accounts.add(
             InMemoryStaffRepository.ISSUER, root.uuid(), "akadmin@example.ro", "partner", "active");
@@ -280,8 +281,7 @@ class StaffControllerTest {
             post("/admin/staff")
                 .with(travelerAdmin())
                 .contentType(JSON)
-                .content(
-                    "{\"email\": \"akadmin@example.ro\", \"name\": \"A\", \"role\": \"partner\"}"))
+                .content("{\"email\": \"bot@example.ro\", \"name\": \"A\", \"role\": \"partner\"}"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("PROTECTED_ACCOUNT"));
     assertThat(authentik.changes()).isEmpty();
