@@ -301,15 +301,18 @@ components:
         attractionId:
           type: string
           format: uuid
-          description: Claim; the attraction that was checked in
+          nullable: true
+          description: Claim; the attraction that was checked in. Null or left out for other types
         points:
           type: integer
           format: int32
-          description: Claim; the points awarded
+          nullable: true
+          description: Claim; the points awarded. Null or left out for other types
         claimedAt:
           type: string
           format: date-time
-          description: Claim; when the check-in happened
+          nullable: true
+          description: Claim; when the check-in happened. Null or left out for other types
     EventBatchResult:
       type: object
       additionalProperties: false

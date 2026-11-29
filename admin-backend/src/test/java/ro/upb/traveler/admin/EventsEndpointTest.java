@@ -136,4 +136,15 @@ class EventsEndpointTest {
 
     assertThat(inbox.eventIds()).isEmpty();
   }
+
+  @Test
+  void nullClaimFieldsOfAnotherTypeAreIgnored() throws Exception {
+    send("""
+    {"events":[{"eventId":"%s","type":"redemption","occurredAt":"2026-11-29T10:15:30Z",
+     "payload":{"attractionId":null,"points":null,"claimedAt":null,"rewardId":"r1"}}]}
+    """
+            .formatted(UUID.randomUUID()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.accepted").value(1));
+  }
 }
