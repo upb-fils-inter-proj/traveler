@@ -21,4 +21,11 @@ public final class ApiErrors {
   public static ErrorResponseException conflict(String detail) {
     return of(HttpStatus.CONFLICT, detail);
   }
+
+  /** A 409 with a machine-readable {@code code} property, e.g. EMAIL_TAKEN. */
+  public static ErrorResponseException conflict(String code, String detail) {
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, detail);
+    problem.setProperty("code", code);
+    return new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
+  }
 }

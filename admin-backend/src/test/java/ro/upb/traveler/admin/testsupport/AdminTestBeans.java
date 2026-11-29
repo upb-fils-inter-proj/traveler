@@ -9,6 +9,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.transaction.support.TransactionOperations;
+import ro.upb.traveler.admin.authentik.AuthentikProperties;
 import ro.upb.traveler.admin.qr.QrCodeService;
 
 /** Fakes for the web slice tests: no database and no object storage. */
@@ -36,6 +37,21 @@ public class AdminTestBeans {
   @Bean
   public InMemoryStaffRepository staffRepository() {
     return new InMemoryStaffRepository();
+  }
+
+  @Bean
+  public InMemoryStaffAccountRepository staffAccountRepository() {
+    return new InMemoryStaffAccountRepository();
+  }
+
+  @Bean
+  public FakeAuthentikClient authentikClient() {
+    return new FakeAuthentikClient();
+  }
+
+  @Bean
+  public AuthentikProperties authentikProperties() {
+    return new AuthentikProperties(null, null, null, null, null, null);
   }
 
   @Bean
