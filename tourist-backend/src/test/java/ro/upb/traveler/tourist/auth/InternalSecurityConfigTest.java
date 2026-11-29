@@ -1,5 +1,7 @@
 package ro.upb.traveler.tourist.auth;
 
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -8,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +26,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import ro.upb.traveler.tourist.account.AccountService;
 import ro.upb.traveler.tourist.internal.AppUsersInternalController;
 import ro.upb.traveler.tourist.internal.StatusInternalController;
 import ro.upb.traveler.tourist.internal.VouchersInternalController;
@@ -73,6 +77,7 @@ class InternalSecurityConfigTest {
   @Autowired private MockMvc mvc;
   @MockitoBean private CurrentUserResolver resolver;
   @MockitoBean private VoucherScanService voucherScans;
+  @MockitoBean private AccountService accountService;
 
   private static String bearer(String token) {
     return "Bearer " + token;
@@ -90,12 +95,22 @@ class InternalSecurityConfigTest {
         .andExpect(jsonPath("$.status").value("UP"));
   }
 
+  /**
+   * No internal operation is a 501 stub any more, so the test reaches a real one: the mocked
+   * service finds no account, which the controller answers as 404. A 401 or 403 would mean the
+   * token was refused.
+   */
   @Test
-  void anOperationNobodyImplementedYetAnswers501ToAValidCaller() throws Exception {
+  void aValidCallerReachesTheOperation() throws Exception {
+    UUID id = UUID.randomUUID();
+    when(accountService.deactivate(id)).thenReturn(Optional.empty());
+
     mvc.perform(
-            post("/internal/v1/app-users/" + UUID.randomUUID() + "/deactivate")
+            post("/internal/v1/app-users/" + id + "/deactivate")
                 .header(HttpHeaders.AUTHORIZATION, SERVICE.bearer()))
-        .andExpect(status().isNotImplemented());
+        .andExpect(status().isNotFound());
+
+    verify(accountService).deactivate(id);
   }
 
   @Test

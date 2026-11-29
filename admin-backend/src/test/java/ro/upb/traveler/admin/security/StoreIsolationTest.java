@@ -33,6 +33,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -44,17 +45,22 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import ro.upb.traveler.admin.attraction.AttractionService;
+import ro.upb.traveler.admin.attraction.DangerService;
+import ro.upb.traveler.admin.features.FeatureAdminService;
 import ro.upb.traveler.admin.inbox.InboxService;
 import ro.upb.traveler.admin.partner.Partner;
 import ro.upb.traveler.admin.partner.PartnerService;
 import ro.upb.traveler.admin.reward.RewardService;
 import ro.upb.traveler.admin.staff.StaffAccountService;
+import ro.upb.traveler.admin.statistics.StatisticsService;
 import ro.upb.traveler.admin.statistics.StoreStatisticsService;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
 import ro.upb.traveler.admin.testsupport.InMemoryAuditLog;
 import ro.upb.traveler.admin.testsupport.InMemoryRewardStore;
 import ro.upb.traveler.admin.testsupport.InMemoryStaffRepository;
 import ro.upb.traveler.admin.testsupport.InMemoryStatisticsRepository;
+import ro.upb.traveler.admin.tourist.TouristService;
+import ro.upb.traveler.admin.touristclient.api.AttractionsApi;
 import ro.upb.traveler.admin.touristclient.api.VouchersApi;
 import ro.upb.traveler.admin.touristclient.model.RedeemRequest;
 import ro.upb.traveler.admin.touristclient.model.RedeemResult;
@@ -75,7 +81,11 @@ import ro.upb.traveler.admin.voucher.VoucherRedemptionService;
   RewardService.class,
   VoucherRedemptionService.class,
   StoreStatisticsService.class,
+  StatisticsService.class,
   InboxService.class,
+  DangerService.class,
+  TouristService.class,
+  FeatureAdminService.class,
   AdminTestBeans.class
 })
 class StoreIsolationTest {
@@ -84,6 +94,9 @@ class StoreIsolationTest {
   private static final String REASON = "{\"reason\": \"The machine is broken\"}";
   private static final String TOKEN_OF_B = "TRVV1.STORE-B.VOUCHER";
   private static final LocalDate DAY = LocalDate.parse("2026-12-10");
+
+  /** The tourist backend client used by the danger flow. */
+  @MockitoBean private AttractionsApi touristAttractions;
 
   @Autowired private MockMvc mvc;
   @Autowired private RequestMappingHandlerMapping handlerMapping;
