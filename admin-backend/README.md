@@ -112,6 +112,7 @@ values ('<issuer URL>', '<authentik user UUID>', '<email>', 'traveler_admin');
 - `/admin/staff`: staff accounts and roles (`traveler_admin`), see below
 - `/admin/partners`, `/admin/rewards`, `/admin/reward-removals`: partner stores, rewards and the removal history (`traveler_admin`), see below
 - `/admin/my-store`: the partner's own store and rewards (`partner`), see below
+- `/admin/tourists`: search, deactivate and reactivate tourist accounts (`traveler_admin`), see below
 - `/admin/features`: the feature flags of this backend (`traveler_admin`), see Resilience and feature flags
 - `/internal/v1/...`: the internal API for the tourist backend
   ([`api/internal-api.yaml`](../api/internal-api.yaml)), private network only
@@ -152,6 +153,7 @@ endpoint that has no decision in its table.
 | `/admin/rewards/**` | no | no | yes |
 | `/admin/reward-removals` | no | no | yes |
 | `/admin/features/**` | no | no | yes |
+| `/admin/tourists/**` | no | no | yes |
 | `/admin/my-store/**` | own store only | no | no |
 
 The role comes from `staff_users`, looked up on every request without a cache, so
@@ -318,6 +320,34 @@ A flag whose reason starts with `manual:` is never changed by the monitor, on or
 
 Only the flags of this backend can be changed here. The tourist app's flags are set with
 SQL, see the README of the tourist backend.
+
+## Tourist accounts
+
+Code: package `ro.upb.traveler.admin.tourist`. The accounts live in the tourist
+backend; these endpoints call its internal API through the generated `AppUsersApi`
+(service token included) and keep nothing of the account.
+
+- `GET /admin/tourists?query=&page=&size=`: `{"items": [{"id", "firstName",
+  "lastName", "phoneMasked", "status", "createdAt", "lastLoginAt"}], "page", "size",
+  "total"}`. `query` is part of the first name, last name or id (at most 100
+  characters); `page` counts from 0, `size` is 1 to 100 (default 20). The names
+  and the phone are null until the tourist completed the profile. The phone is
+  masked by the tourist backend (`+40 7** *** 123`).
+- `POST /admin/tourists/{id}/deactivate` and `.../reactivate`: 200 with the item
+  after the change. Repeating a call changes nothing. The tourist backend sets the
+  status and drops its cached status, so the tourist is refused on the next
+  request and at the latest within 1 minute.
+- An unknown id answers 404 `TOURIST_NOT_FOUND`. If the tourist backend does not
+  answer (down, timeout, refuses the service token) the answer is 502 and nothing
+  is audited.
+- Audit: one `audit_log` row `tourist.status` (entity `tourist`, the account id,
+  `details` = `{"to": "<new status>"}`) for each deactivation or reactivation. No
+  name, phone or token is written to the audit log or the logs.
+
+An account that waits for its deletion (the tourist used `DELETE /me`) stays
+deactivated when reactivated: the erasure goes on. Revoking the refresh tokens in
+authentik is not done; see the tourist backend README, "Refresh tokens after a
+deactivation or deletion".
 
 ## Internal API
 

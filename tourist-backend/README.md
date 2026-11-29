@@ -39,7 +39,9 @@ runs the migrations when it starts.
 | `TRAVELER_SERVICE_CLIENT_TOKEN_URI`, `_CLIENT_ID`, `_CLIENT_SECRET` | This backend as a client of the admin backend: token endpoint of authentik, `traveler-tourist-backend` and its secret. Without a secret calls carry no token |
 | `TRAVELER_S3_ENDPOINT` | Address of the S3-compatible object storage with the attraction photos, e.g. `http://object-storage:9000` |
 | `TRAVELER_S3_REGION` | Region for request signing, default `us-east-1` |
-| `TRAVELER_S3_BUCKET`, `TRAVELER_S3_ACCESS_KEY`, `TRAVELER_S3_SECRET_KEY` | Bucket and key of the storage (same names as in the admin backend) |
+| `TRAVELER_S3_BUCKET`, `TRAVELER_S3_ACCESS_KEY`, `TRAVELER_S3_SECRET_KEY` | Bucket and key of the storage (same names as in the admin backend). The key can read and write: the photos are read, the data exports are written under `exports/` |
+| `TRAVELER_ACCOUNT_DELETION_GRACE_PERIOD` | Days between `DELETE /me` and the erasure of the account, default `7d`; the backend refuses to start with 30 days or more |
+| `TRAVELER_ACCOUNT_EXPORT_RETENTION` | How long a finished data export can be downloaded, default `7d` |
 | `TRAVELER_ADMIN_BACKEND_CONNECT_TIMEOUT`, `_READ_TIMEOUT` | Timeouts of the calls to the admin backend, default `500ms` and `1s` |
 | `TRAVELER_HEALTH_INTERVAL` | How often the health monitor runs, default `5s` |
 | `TRAVELER_FEATURES_CACHE_TTL` | How long the feature flags are kept in memory, default `3s` |
@@ -85,8 +87,9 @@ new token and sends the request once more. Setup of authentik: `infra/test/DEPLO
 (`AttractionsApi`, `VouchersApi`, `AppUsersApi`, `StatusApi` in
 `ro.upb.traveler.tourist.internalapi`) with a default method for each operation
 that answers 501. One controller per interface is in package `internal`; a story
-implements its operations by overriding the methods there. Only `status` is
-implemented. `TouristInternalApiContractTest` (`mvn test -Dgroups=contract`)
+implements its operations by overriding the methods there. `status`, the danger
+operation (see "Danger alerts and push") and the app-users operations (see "Data
+protection and accounts") are implemented. `TouristInternalApiContractTest` (`mvn test -Dgroups=contract`)
 checks that every operation is mapped and that the examples are valid.
 
 ### Session flow
@@ -799,6 +802,119 @@ The push has title "Atenție: <name>" or "Warning: <name>" (language of the prof
 keeps the access token until a minute before it expires and treats 404 `UNREGISTERED` as a dead token (the row is
 deleted). Keys and tokens are never logged. `FcmPushSenderTest` runs it against a fake HTTP server.
 
+## Data protection and accounts
+
+Code: package `ro.upb.traveler.tourist.account` (and `internal` for the admin
+backend's calls). Requirements: AC-43 (deletion within 30 days), AC-44 (data
+export), AC-52 (a deactivated account loses access within 1 minute).
+
+### Data export (`POST /me/export`)
+
+| Call | Answer |
+| --- | --- |
+| `POST /me/export` | 202 `{"exportId", "status": "queued"}`. If an export is already queued or running, that one is returned |
+| `GET /me/exports` | `[{"exportId", "status", "requestedAt", "completedAt", "expiresAt", "downloadUrl"}]`, newest first, without expired ones. `status` is `queued`, `running`, `ready` or `failed`; `downloadUrl` (`/me/exports/{id}/file`) only when `ready` |
+| `GET /me/exports/{id}/file` | Streams the JSON file (`Content-Disposition: attachment`) to its owner. 404 for anyone else, 409 `EXPORT_NOT_READY`, 410 `EXPORT_EXPIRED`, 503 when the storage is down |
+
+The job `ExportJob` (ShedLock `data-export`) runs every 5 seconds, takes up to 5
+queued rows of `data_exports` and writes the package. The AC allows 30 days; it
+finishes within seconds. A failed export is queued again and fails for good after
+3 attempts; one that has been running for more than 10 minutes is queued again.
+The package is JSON only (no PDF): the AC and the spec ask for JSON.
+
+The file is `exports/{userId}/{exportId}.json` in the object storage (the bucket
+of `traveler.s3.*`, written with the same key the photos are read with) and is
+kept for 7 days (`expires_at`). `ExportCleanupJob` (hourly, ShedLock
+`data-export-cleanup`) deletes the files and rows of expired exports, and the
+rows of exports that failed more than 7 days ago.
+
+What the JSON holds (`formatVersion` 1): `account` (id, status, created, last
+login), `profile` (name, phone, age confirmation, language, points balance; null
+without a profile), `pointsLedger`, `claims`, `routes` with their `stops`,
+`vouchers`, `locations` of the last 30 days and `deviceTokens`. Left out on
+purpose: the token hash of a voucher, the sign-in identity at authentik, and the
+full device tokens (only `tokenMasked`, the last 4 characters). The outbox events
+carry no user identity and are not part of it.
+
+### Account deletion (`DELETE /me`)
+
+`DELETE /me` answers 202 `{"deletionScheduledFor": <instant>}`. It deactivates the
+account at once (status `deactivated`, the cached status is dropped, so the app
+is refused on its next request and `POST /auth/session` answers 403) and stores
+the time in `app_users.deletion_requested_at` (migration V8). Asking again keeps
+the first time. The app signs the user out; it should also revoke the refresh
+token itself, like on logout.
+
+`AccountErasureJob` (daily at 03:30 UTC, ShedLock `account-erasure`) deletes the
+accounts whose request is older than `traveler.account.deletion-grace-period`
+(7 days by default, always less than 30):
+
+1. The export files of the account (`exports/{userId}/`) are deleted from the
+   object storage. If the storage cannot be reached the account is kept and the
+   next run tries again, so no file is left behind.
+2. The `app_users` row is deleted; the foreign keys' cascades delete the profile,
+   device tokens, routes and stops, claims, locations, vouchers, points ledger and
+   export requests. A test checks every table that references `app_users`, found
+   in the catalogue, so a table added later is covered as long as it has
+   `on delete cascade`.
+3. An account with an export that is still running is skipped until it finishes.
+
+What stays: the `outbox_events` (the statistics events carry no user identity,
+and a payload with an identity is refused by the sender) and `processed_requests`.
+Backups that contain the data expire within 30 days (spec, section 8).
+
+There is no `POST /me/deletion/cancel`: a deactivated account is refused by
+`AccountStatusFilter` on every path, and an exception for one path would let
+accounts that an administrator deactivated through. The grace period is therefore
+only a safety margin; set `TRAVELER_ACCOUNT_DELETION_GRACE_PERIOD=0d` to erase at
+the next daily run.
+
+### Deactivation by the admin backend
+
+`GET /internal/v1/app-users`, `POST .../{id}/deactivate` and `.../reactivate`
+(see `api/tourist-internal-api.yaml`; service token of the admin backend).
+
+- The list matches `query` (case-insensitive, part of the text) against the first
+  name, last name and account id, newest first. It returns only id, status,
+  dates, names and `phoneMasked`: `+40712345123` is `+40 7** *** 123`, other
+  numbers show the last 3 digits only. No email, points, location or routes.
+- Deactivation sets `app_users.status` to `deactivated` and then drops
+  `user-status:{id}` from Redis (`AuthService.evictStatus`). The next request reads
+  the database and gets 403. If the eviction fails (Redis flaky), the 60 second
+  TTL ends the session at the latest: within 1 minute. Reactivation sets `active`
+  (`profile_pending` without a profile) and drops the cache too. Both are
+  idempotent and change a status only, so the `Idempotency-Key` header is not
+  needed. Reactivation does not undo a deletion request: that account stays
+  `deactivated` and is erased.
+- Logs hold account ids only, never names, phone numbers or tokens.
+
+### Refresh tokens after a deactivation or deletion (design decision)
+
+This backend has no authentik API token, and this branch adds no authentik
+permissions. The AC ("open sessions end within 1 minute") is met without
+revoking: every request is checked against the account status (cache of 60
+seconds), and an access token (15 minutes) or a refresh token of a deactivated
+account is useless, because the refresh only produces a new access token that
+`AccountStatusFilter` refuses with 403, and `POST /auth/session` answers 403.
+Revoking the refresh tokens in authentik is a defence in depth that is **not
+done yet** (TODO in `AccountService`). What it needs:
+
+- The admin backend's service account (US-13) calls authentik, so the revocation
+  belongs there: `AuthentikClient` gets `revokeRefreshTokens(userPk)` (authentik
+  API `/api/v3/oauth2/refresh_tokens/` filtered by user, or `setActive(pk,
+  false)`, which the client already has, because a deactivated authentik user
+  cannot refresh) and the tourist deactivation calls it after the tourist
+  backend answered.
+- The admin backend must know the authentik user of a tourist. The tourist
+  backend stores only `(oidc_issuer, oidc_subject)` and the contract does not
+  return them. Either the "Traveler app" provider uses the user UUID as subject
+  (and the contract returns it), or the contract gets a field for it.
+- For deletion through `DELETE /me` (no admin involved) the tourist backend would
+  need to ask the admin backend, or have its own authentik token with the
+  permission to delete refresh tokens of the tourist provider's users.
+- The authentik service account needs permission on the users of the tourist
+  group (today it manages the staff groups). That is a blueprint change.
+
 ## Resilience and feature flags
 
 NFR-06 and AC-39: when a dependency fails, the feature that needs it is switched
@@ -921,6 +1037,7 @@ The apps see the change within about 3 s (cache) plus their poll.
 - `GET /rewards`, `POST /vouchers`, `GET /me/vouchers`: see Rewards and vouchers
 - `GET /routes/current/alerts`, `PUT` and `DELETE /me/device-token`: see Danger alerts and push
 - `POST /internal/v1/attractions/{id}/danger`: see Danger alerts and push
+- `POST /me/export`, `GET /me/exports`, `GET /me/exports/{id}/file`, `DELETE /me`: see Data protection and accounts
 - `GET /features`: see Resilience and feature flags
 - `/actuator/health`: health, including the database; `/actuator/health/resilience`: circuit breaker states (internal)
 - `/v3/api-docs`: OpenAPI description

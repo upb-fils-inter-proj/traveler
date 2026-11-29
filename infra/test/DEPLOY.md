@@ -346,6 +346,32 @@ Only staff listed in the admin database can use the admin web app. Until staff
 accounts can be managed in the app, give a person a staff role with
 `./seed-staff.sh <authentik-username> <role>` (see "Test users" above).
 
+## Data exports and account deletion (US-10)
+
+The tourist backend writes the personal data exports of tourists to the same
+object storage as the photos: bucket `OBJECT_STORAGE_BUCKET`, key
+`exports/{userId}/{exportId}.json`, with the same `OBJECT_STORAGE_ACCESS_KEY` and
+`OBJECT_STORAGE_SECRET_KEY` (RustFS root key, so it can write). There is nothing
+more to set up, but:
+
+- The bucket must exist: the admin backend creates it when it starts, so start it
+  at least once before tourists request exports.
+- Exports are kept for 7 days (`TRAVELER_ACCOUNT_EXPORT_RETENTION`, default
+  `7d`); an hourly job deletes expired files and rows. If the storage is down,
+  exports fail and are retried 3 times, and the download answers 503.
+- Account deletion: `DELETE /me` deactivates the account at once, and a daily job
+  (03:30 UTC) deletes it after `TRAVELER_ACCOUNT_DELETION_GRACE_PERIOD` (default
+  `7d`, must be less than 30 days) with all its rows, and deletes its export
+  files first. The files of a deleted account must not stay in the bucket: if
+  the storage is down, the account is kept and the job retries the next day.
+- Database backups still hold the data of a deleted account. Keep them no longer
+  than 30 days, so that the data is gone within 30 days (AC-43).
+- The tourist backend's migration V7 adds the columns for this; it runs when the
+  backend starts, like the others.
+
+The test environment's bucket is not public: files are only reachable through the
+tourist backend, which streams a file to its owner after checking the token.
+
 ## Check a deployment
 
 ```bash

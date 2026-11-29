@@ -90,6 +90,14 @@ traveler:
     access-key: ${TRAVELER_S3_ACCESS_KEY:}
     secret-key: ${TRAVELER_S3_SECRET_KEY:}
 
+  # Data protection (US-10). The grace period is how long an account stays, deactivated, after
+  # DELETE /me before the daily erasure job deletes it; it must be less than 30 days (AC-43).
+  # Export files are kept for the retention time (AC-44: 7 days). They are stored in the bucket
+  # of traveler.s3.* under exports/{userId}/{exportId}.json.
+  account:
+    deletion-grace-period: ${TRAVELER_ACCOUNT_DELETION_GRACE_PERIOD:7d}
+    export-retention: ${TRAVELER_ACCOUNT_EXPORT_RETENTION:7d}
+
 # Circuit breakers (Resilience4j) on the calls to the admin backend, the object storage and the
 # SMS provider. After failures the breaker opens and calls fail at once; after 30 s two trial calls
 # decide whether it closes again. The timeouts of the calls are set where the clients are built.

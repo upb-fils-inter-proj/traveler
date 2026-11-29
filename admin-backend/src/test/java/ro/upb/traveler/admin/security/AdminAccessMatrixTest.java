@@ -33,6 +33,7 @@ import ro.upb.traveler.admin.partner.PartnerService;
 import ro.upb.traveler.admin.reward.RewardService;
 import ro.upb.traveler.admin.staff.StaffAccountService;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
+import ro.upb.traveler.admin.tourist.TouristService;
 import ro.upb.traveler.admin.touristclient.api.AttractionsApi;
 
 /**
@@ -49,6 +50,7 @@ import ro.upb.traveler.admin.touristclient.api.AttractionsApi;
   PartnerService.class,
   RewardService.class,
   InboxService.class,
+  TouristService.class,
   FeatureAdminService.class,
   AdminTestBeans.class
 })
@@ -71,7 +73,8 @@ class AdminAccessMatrixTest {
           "/admin/rewards", Set.of(TRAVELER_ADMIN),
           "/admin/reward-removals", Set.of(TRAVELER_ADMIN),
           "/admin/features", Set.of(TRAVELER_ADMIN),
-          "/admin/my-store", Set.of(PARTNER));
+          "/admin/my-store", Set.of(PARTNER),
+          "/admin/tourists", Set.of(TRAVELER_ADMIN));
 
   private static final Map<String, RequestPostProcessor> TOKENS =
       Map.of(PARTNER, partner(), CITY_ADMIN, cityAdmin(), TRAVELER_ADMIN, travelerAdmin());
@@ -174,7 +177,10 @@ class AdminAccessMatrixTest {
             "GET /admin/reward-removals",
             "GET /admin/my-store",
             "GET /admin/my-store/rewards",
-            "POST /admin/my-store/rewards/{rewardId}/removal");
+            "POST /admin/my-store/rewards/{rewardId}/removal",
+            "GET /admin/tourists",
+            "POST /admin/tourists/{id}/deactivate",
+            "POST /admin/tourists/{id}/reactivate");
   }
 
   @Test
