@@ -34,6 +34,18 @@ describe('createApiClient', () => {
     })
   })
 
+  it('keeps the code of a conflict', async () => {
+    mockFetch({
+      'POST /admin/staff': reply.problem(409, 'Email already used', undefined, 'EMAIL_TAKEN'),
+    })
+
+    const error = await createApiClient(() => 'token')
+      .send('/admin/staff', { method: 'POST' })
+      .catch((caught: unknown) => caught)
+
+    expect(error).toMatchObject({ status: 409, code: 'EMAIL_TAKEN' })
+  })
+
   it('reports a server that does not answer as status 0', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
 
