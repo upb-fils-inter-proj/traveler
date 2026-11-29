@@ -1,5 +1,7 @@
 package ro.upb.traveler.auth
 
+import ro.upb.traveler.privacy.FileSaver
+
 /** Opens the provider page in the system browser and waits for the redirect. Android: Custom Tabs, iOS: ASWebAuthenticationSession. */
 interface BrowserSession {
     /**
@@ -20,4 +22,5 @@ class AuthPlatform(
     val tokenStore: TokenStore,
     val connectivity: ConnectivityMonitor,
     val browser: BrowserSession,
+    val fileSaver: FileSaver,
 )

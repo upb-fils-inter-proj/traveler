@@ -49,6 +49,11 @@ val generateBuildConfig = tasks.register("generateBuildConfig") {
 }
 
 kotlin {
+    // PlatformFileSaver is an expect/actual class (the Android one needs an activity, the iOS one a view controller).
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     listOf(iosArm64(), iosSimulatorArm64()).forEach { iosTarget ->
         iosTarget.binaries.framework {
             baseName = "Shared"

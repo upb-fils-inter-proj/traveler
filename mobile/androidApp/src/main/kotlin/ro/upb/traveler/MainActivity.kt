@@ -13,6 +13,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         app.browserSession.attach(this)
+        app.fileSaver.attach(this)
         setContent { App(app.authManager) }
     }
 
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         app.browserSession.detach(this)
+        app.fileSaver.detach(this)
         super.onDestroy()
     }
 }

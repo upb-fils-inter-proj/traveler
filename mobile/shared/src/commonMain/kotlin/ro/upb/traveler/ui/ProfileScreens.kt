@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import ro.upb.traveler.privacy.PrivacyModel
 import ro.upb.traveler.profile.CodeError
 import ro.upb.traveler.profile.NameError
 import ro.upb.traveler.profile.PhoneError
@@ -314,12 +315,18 @@ private fun messageText(message: ProfileMessage, state: ProfileSetupState): Stri
 
 /** The profile tab: name, phone and points from `GET /me/profile`, and the sign-out button. */
 @Composable
-fun ProfileScreen(model: ProfileTabModel, onSignOut: () -> Unit, signingOut: Boolean, modifier: Modifier = Modifier) {
+fun ProfileScreen(
+    model: ProfileTabModel,
+    privacy: PrivacyModel,
+    onSignOut: () -> Unit,
+    signingOut: Boolean,
+    modifier: Modifier = Modifier,
+) {
     LaunchedEffect(model) { model.load() }
     val state by model.state.collectAsState()
     Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -352,6 +359,7 @@ fun ProfileScreen(model: ProfileTabModel, onSignOut: () -> Unit, signingOut: Boo
         Button(onClick = onSignOut, enabled = !signingOut, modifier = Modifier.padding(top = 24.dp).heightIn(min = 48.dp)) {
             Text(stringResource(if (signingOut) Res.string.signing_out else Res.string.sign_out))
         }
+        PrivacySection(privacy, modifier = Modifier.padding(top = 16.dp))
     }
 }
 
