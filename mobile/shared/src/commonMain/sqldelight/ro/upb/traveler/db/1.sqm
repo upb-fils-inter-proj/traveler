@@ -1,0 +1,8 @@
+-- Version 1 to 2: the catalogue of the tourist API (claimed flag, language and user of the cache, photos).
+ALTER TABLE attraction ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE catalogue_state ADD COLUMN lang TEXT;
+ALTER TABLE catalogue_state ADD COLUMN user_id TEXT;
+CREATE TABLE photo (
+    url TEXT NOT NULL PRIMARY KEY,
+    bytes BLOB NOT NULL
+);

@@ -1,0 +1,50 @@
+package ro.upb.traveler.data
+
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import ro.upb.traveler.db.TravelerDatabase
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** The database of the skeleton (version 1) must open with the catalogue of the tourist API (version 2) and keep its rows. */
+class MigrationTest {
+    private val schemaVersion1 = listOf(
+        """CREATE TABLE attraction (
+            id TEXT NOT NULL PRIMARY KEY, status TEXT NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL,
+            point_value INTEGER NOT NULL, visit_minutes INTEGER NOT NULL, danger_radius_m INTEGER NOT NULL,
+            danger_flag INTEGER NOT NULL DEFAULT 0, danger_message TEXT, qr_version INTEGER NOT NULL, photo_key TEXT,
+            version INTEGER NOT NULL, name_ro TEXT NOT NULL DEFAULT '', description_ro TEXT NOT NULL DEFAULT '',
+            history_ro TEXT NOT NULL DEFAULT '', name_en TEXT NOT NULL DEFAULT '', description_en TEXT NOT NULL DEFAULT '',
+            history_en TEXT NOT NULL DEFAULT '')""",
+        "CREATE TABLE catalogue_state (id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)",
+        "INSERT INTO attraction VALUES ('a', 'open', 45.36, 25.54, 50, 30, 0, 0, NULL, 1, NULL, 7, 'Castelul Peleș', '', '', 'Peleș Castle', '', '')",
+        "INSERT INTO catalogue_state VALUES (1, 7)",
+    )
+
+    @Test
+    fun version2IsTheCurrentSchema() {
+        assertEquals(2L, TravelerDatabase.Schema.version)
+    }
+
+    @Test
+    fun migratingKeepsTheRowsAndAddsTheNewColumns() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        schemaVersion1.forEach { driver.execute(null, it, 0) }
+
+        TravelerDatabase.Schema.migrate(driver, 1, TravelerDatabase.Schema.version).value
+        val cache = AttractionCache(TravelerDatabase(driver))
+
+        val stored = cache.attractions().single()
+        assertEquals("Castelul Peleș", stored.name_ro)
+        assertEquals(false, stored.claimed)
+        assertEquals(7L, cache.catalogueVersion())
+        assertEquals(CatalogueState(7, null, null), cache.catalogueState())
+
+        // The new features work on the migrated database.
+        cache.replaceAll(8, "en", "user", listOf(CachedAttraction("b", "open", 45.0, 25.0, 10, 5, 0, false, null, claimed = true)))
+        cache.savePhoto("/p", byteArrayOf(1))
+        assertEquals(true, cache.attractions().single().claimed)
+        assertNull(cache.photo("/q"))
+        driver.close()
+    }
+}

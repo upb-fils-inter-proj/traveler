@@ -75,4 +75,53 @@ class AttractionCacheTest {
         assertNull(stored.danger_message)
         assertEquals(false, stored.danger_flag)
     }
+
+    @Test
+    fun claimedFlagIsStoredAndUpdated() {
+        cache.apply(1, listOf(attraction("a", 1), attraction("b", 1).copy(claimed = true)))
+        assertEquals(listOf(false, true), cache.attractions().sortedBy { it.id }.map { it.claimed })
+
+        cache.apply(2, listOf(attraction("a", 2).copy(claimed = true)))
+        assertEquals(listOf(true, true), cache.attractions().sortedBy { it.id }.map { it.claimed })
+    }
+
+    @Test
+    fun replaceAllDropsWhatTheAnswerDoesNotHaveAndStoresTheOwner() {
+        cache.replaceAll(3, "ro", "user-1", listOf(attraction("a", 1), attraction("b", 2)))
+        cache.replaceAll(4, "ro", "user-1", listOf(attraction("b", 4)))
+
+        assertEquals(listOf("b"), cache.attractions().map { it.id })
+        assertEquals(CatalogueState(4, "ro", "user-1"), cache.catalogueState())
+        assertEquals(false, cache.isEmpty())
+    }
+
+    @Test
+    fun replaceAllDeletesThePhotosOfRemovedAttractions() {
+        cache.replaceAll(1, "ro", "u", listOf(attraction("a", 1).copy(photoKey = "/attractions/a/photo?v=1"), attraction("b", 1).copy(photoKey = "/attractions/b/photo?v=1")))
+        cache.savePhoto("/attractions/a/photo?v=1", byteArrayOf(1, 2))
+        cache.savePhoto("/attractions/b/photo?v=1", byteArrayOf(3))
+
+        cache.replaceAll(2, "ro", "u", listOf(attraction("a", 2).copy(photoKey = "/attractions/a/photo?v=2")))
+
+        assertEquals(emptySet(), cache.cachedPhotoUrls())
+        assertNull(cache.photo("/attractions/b/photo?v=1"))
+    }
+
+    @Test
+    fun photosAreStoredByUrl() {
+        cache.savePhoto("/p?v=1", byteArrayOf(9, 8, 7))
+        assertEquals(listOf<Byte>(9, 8, 7), cache.photo("/p?v=1")?.toList())
+    }
+
+    @Test
+    fun clearEmptiesEverything() {
+        cache.replaceAll(3, "ro", "u", listOf(attraction("a", 1)))
+        cache.savePhoto("/p", byteArrayOf(1))
+        cache.clear()
+
+        assertEquals(true, cache.isEmpty())
+        assertNull(cache.catalogueState())
+        assertEquals(0L, cache.catalogueVersion())
+        assertNull(cache.photo("/p"))
+    }
 }

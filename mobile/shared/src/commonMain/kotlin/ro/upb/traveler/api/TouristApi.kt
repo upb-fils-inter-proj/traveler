@@ -3,6 +3,7 @@ package ro.upb.traveler.api
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.request.request
 import io.ktor.client.request.url
 import io.ktor.http.HttpHeaders
@@ -46,6 +47,33 @@ class TouristApi(private val api: ApiClient, private val http: HttpClient, priva
         return when {
             response.status == HttpStatusCode.Forbidden -> SessionResult.Deactivated
             response.status.isSuccess() -> SessionResult.Started(response.body<SessionDto>())
+            else -> throw ApiException(response.status.value)
+        }
+    }
+
+    /**
+     * `GET /attractions?lang=&version=`. With [version] of the cache, the answer is 304 ([CatalogueResponse.NotModified])
+     * when nothing changed for this user, otherwise the full catalogue. Pass null to get everything.
+     */
+    suspend fun catalogue(lang: String, version: Long?): CatalogueResponse {
+        val response = api.request("/attractions") {
+            method = HttpMethod.Get
+            parameter("lang", lang)
+            if (version != null) parameter("version", version)
+        }
+        return when {
+            response.status == HttpStatusCode.NotModified -> CatalogueResponse.NotModified
+            response.status.isSuccess() -> CatalogueResponse.Updated(response.body<CatalogueDto>())
+            else -> throw ApiException(response.status.value)
+        }
+    }
+
+    /** `GET` of a photo path of the catalogue (`photoUrl`): the bytes of the WebP image, or null for 404. */
+    suspend fun photo(path: String): ByteArray? {
+        val response = api.request(path)
+        return when {
+            response.status == HttpStatusCode.NotFound -> null
+            response.status.isSuccess() -> response.body<ByteArray>()
             else -> throw ApiException(response.status.value)
         }
     }
