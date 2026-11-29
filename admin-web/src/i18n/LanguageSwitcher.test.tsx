@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AppRoutes from '../AppRoutes.tsx'
 import ConfigErrorPage from '../auth/ConfigErrorPage.tsx'
 import { ENV } from '../config.ts'
+import { CITY_ADMIN, mockFetch, reply } from '../test/api.ts'
 import { makeUser, mockAuth } from '../test/auth.ts'
 import { LANGUAGE_STORAGE_KEY, setLanguage } from './index.ts'
 
@@ -25,10 +26,12 @@ describe('language switch', () => {
     vi.mocked(useAuth).mockReturnValue(
       mockAuth({ isAuthenticated: true, user: makeUser({ name: 'Ana Pop' }) }),
     )
+    mockFetch({ 'GET /admin/me': reply.json({ ...CITY_ADMIN, role: 'partner' }) })
   })
 
-  it('offers Romanian and English', () => {
+  it('offers Romanian and English', async () => {
     renderApp()
+    await screen.findByRole('heading', { level: 1 })
 
     const options = screen
       .getAllByRole('option')
@@ -37,13 +40,14 @@ describe('language switch', () => {
   })
 
   it('translates the whole screen to Romanian and back', async () => {
+    mockFetch({ 'GET /admin/me': reply.json({ ...CITY_ADMIN, role: 'traveler_admin' }) })
     renderApp()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Partner')
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Partner')
 
     await userEvent.selectOptions(screen.getByRole('combobox'), 'ro')
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Partener')
-    expect(screen.getByText('Această secțiune este goală deocamdată.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Mergi la Magazine partenere' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Navigare principală' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Administrator de oraș' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Administrare turiști' })).toBeInTheDocument()
@@ -56,12 +60,13 @@ describe('language switch', () => {
     await userEvent.selectOptions(screen.getByRole('combobox'), 'en')
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Partner')
-    expect(screen.getByText('This section is empty for now.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to Partner stores' })).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('en')
   })
 
   it('remembers the chosen language', async () => {
     renderApp()
+    await screen.findByRole('heading', { level: 1 })
 
     await userEvent.selectOptions(screen.getByRole('combobox'), 'ro')
 

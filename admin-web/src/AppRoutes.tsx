@@ -6,10 +6,29 @@ import CallbackPage from './auth/CallbackPage.tsx'
 import LoginPage from './auth/LoginPage.tsx'
 import RequireAttractionAccess from './auth/RequireAttractionAccess.tsx'
 import RequireAuth from './auth/RequireAuth.tsx'
+import RequireSection from './auth/RequireSection.tsx'
+import RequireStaff from './auth/RequireStaff.tsx'
+import { useStaff } from './auth/staff.ts'
 import AppLayout from './layout/AppLayout.tsx'
+import TravelerAdminLayout from './admin/TravelerAdminLayout.tsx'
 import { CALLBACK_PATH, LOGIN_PATH } from './paths.ts'
+import MyStorePage from './partner/MyStorePage.tsx'
+import PartnersPage from './partners/PartnersPage.tsx'
+import RemovalsPage from './rewards/RemovalsPage.tsx'
+import RewardsPage from './rewards/RewardsPage.tsx'
 import SectionPage from './sections/SectionPage.tsx'
-import { CITY_ADMINISTRATOR_PATH, DEFAULT_SECTION_PATH, SECTIONS } from './sections.ts'
+import {
+  CITY_ADMINISTRATOR_PATH,
+  defaultSectionPath,
+  SECTIONS,
+  TRAVELER_ADMINISTRATION_PATH,
+} from './sections.ts'
+import StaffAccountsPage from './staff/StaffAccountsPage.tsx'
+
+/** The root path opens the first section the user's role may use. */
+function StaffHome() {
+  return <Navigate to={defaultSectionPath(useStaff().role)} replace />
+}
 
 export default function AppRoutes() {
   return (
@@ -17,31 +36,51 @@ export default function AppRoutes() {
       <Route path={LOGIN_PATH} element={<LoginPage />} />
       <Route path={CALLBACK_PATH} element={<CallbackPage />} />
       <Route element={<RequireAuth />}>
-        <Route element={<AppLayout />}>
-          <Route index element={<Navigate to={DEFAULT_SECTION_PATH} replace />} />
-          {SECTIONS.map((section) =>
-            section.path === CITY_ADMINISTRATOR_PATH ? (
-              <Route
-                key={section.path}
-                path={section.path}
-                element={
-                  <SectionPage titleKey={section.titleKey}>
-                    <RequireAttractionAccess />
-                  </SectionPage>
-                }
-              >
-                <Route index element={<AttractionListPage />} />
-                <Route path="attractions/new" element={<NewAttractionPage />} />
-                <Route path="attractions/:id" element={<EditAttractionPage />} />
+        <Route element={<RequireStaff />}>
+          <Route element={<AppLayout />}>
+            <Route index element={<StaffHome />} />
+            {SECTIONS.map((section) => (
+              <Route key={section.path} element={<RequireSection path={section.path} />}>
+                {section.path === CITY_ADMINISTRATOR_PATH ? (
+                  <Route
+                    path={section.path}
+                    element={
+                      <SectionPage titleKey={section.titleKey}>
+                        <RequireAttractionAccess />
+                      </SectionPage>
+                    }
+                  >
+                    <Route index element={<AttractionListPage />} />
+                    <Route path="attractions/new" element={<NewAttractionPage />} />
+                    <Route path="attractions/:id" element={<EditAttractionPage />} />
+                  </Route>
+                ) : section.path === TRAVELER_ADMINISTRATION_PATH ? (
+                  <Route
+                    path={section.path}
+                    element={
+                      <SectionPage titleKey={section.titleKey}>
+                        <TravelerAdminLayout />
+                      </SectionPage>
+                    }
+                  >
+                    <Route index element={<StaffAccountsPage />} />
+                    <Route path="partners" element={<PartnersPage />} />
+                    <Route path="rewards" element={<RewardsPage />} />
+                    <Route path="removals" element={<RemovalsPage />} />
+                  </Route>
+                ) : (
+                  <Route
+                    path={section.path}
+                    element={
+                      <SectionPage titleKey={section.titleKey}>
+                        <MyStorePage />
+                      </SectionPage>
+                    }
+                  />
+                )}
               </Route>
-            ) : (
-              <Route
-                key={section.path}
-                path={section.path}
-                element={<SectionPage titleKey={section.titleKey} />}
-              />
-            ),
-          )}
+            ))}
+          </Route>
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

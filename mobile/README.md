@@ -6,9 +6,14 @@ Its backend is [`tourist-backend/`](../tourist-backend). Tourists sign in
 through the Traveler app OIDC application in authentik.
 
 The app has the sign-in, the bottom bar, the map of Sinaia with the attractions
-(see [Map](#map)), the QR check-in (see [Check-in](#check-in-qr-scan)), the recommended
-route (see [Recommended route](#recommended-route)), the danger alerts, the feature flags that disable a failing feature (see
-[Feature flags](#feature-flags)) and the local database. The other screens are empty placeholders.
+(see [Map](#map)), the location tracking with its GPS states (see [Location](#location)),
+the QR check-in (see [Check-in](#check-in-qr-scan)), the recommended route (see
+[Recommended route](#recommended-route)), the danger alerts, the feature flags that
+disable a failing feature (see [Feature flags](#feature-flags)), the profile form, the
+Profile tab with "Your data" (see [Profile](#profile) and
+[Your data (GDPR)](#your-data-gdpr)), the reward marketplace with the vouchers and
+their QR code (see [Marketplace and vouchers](#marketplace-and-vouchers)) and the
+local database.
 
 ## Stack
 
@@ -65,11 +70,47 @@ xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration Debug \
 | Path | Content |
 | ---- | ------- |
 | `shared/` | Kotlin Multiplatform module with the UI, navigation, map and database |
-| `shared/src/commonMain` | Code for both platforms: `App.kt`, `navigation/`, `ui/`, `map/`, `location/`, `scan/`, `route/`, `alerts/`, `features/`, `auth/`, `api/`, `data/`, the SQLDelight schema in `sqldelight/` and the texts in `composeResources/` |
-| `shared/src/androidMain`, `iosMain` | Platform code: database drivers, token storage, browser sessions, network checks, location trackers, the QR scanner views and the iOS entry point |
+| `shared/src/commonMain` | Code for both platforms: `App.kt`, `navigation/`, `ui/`, `map/`, `location/` (GPS state, upload, banners), `scan/`, `route/`, `alerts/`, `features/`, `market/`, `profile/`, `privacy/`, `auth/`, `api/`, `data/`, the SQLDelight schema in `sqldelight/` and the texts in `composeResources/` |
+| `shared/src/androidMain`, `iosMain` | Platform code: database drivers, token storage, browser sessions, network checks, location trackers, the QR scanner views, the file saver and the iOS entry point |
 | `shared/src/commonTest`, `androidHostTest` | Unit tests (the database tests use an in-memory SQLite) |
 | `androidApp/` | Android application: manifest, icons and `MainActivity` |
 | `iosApp/` | Xcode project with the SwiftUI shell that hosts the shared Compose UI |
+
+## Your data (GDPR)
+
+The Profile tab ends with the area "Your data" (`ui/PrivacyScreens.kt`, logic in
+`shared/src/commonMain/kotlin/ro/upb/traveler/privacy`, calls in `api/PrivacyApi.kt`).
+It has a short text on what the app stores (name, surname, phone, age
+confirmation, claims and positions; positions are deleted after 30 days) and two
+actions. Texts are in Romanian and English.
+
+- **Download a copy of my data.** `POST /me/export` starts an export. The app
+  reads `GET /me/exports` and shows the status of the newest one (queued,
+  running, ready, failed, expired) in a live region for screen readers. While one
+  is queued or running and the screen is visible, it asks again every 10 s; it
+  stops when the export is ready or failed, and when the screen is hidden. When
+  ready, the screen says "available until ..." (UTC, from `expiresAt`; the file is
+  kept 7 days) and "Save the file" downloads `GET /me/exports/{id}/file` with the
+  Bearer token (the path is built from the id, the `downloadUrl` is not followed)
+  and gives it to `FileSaver` as `traveler-data-<date>.json`.
+  - Android: `PlatformFileSaver` uses the Storage Access Framework
+    (`ACTION_CREATE_DOCUMENT`). It needs no permission, no `FileProvider` and
+    leaves no copy of the personal data in the cache of the app; the user picks
+    the place.
+  - iOS: `UIActivityViewController` (share sheet with "Save to Files").
+- **Delete my account.** A dialog explains that the account is deactivated at
+  once and that profile, points, claims, vouchers and position history are
+  deleted for good within 30 days (vouchers and points are lost). The delete
+  button stays off until the user types the word `ȘTERGE` (RO) or `DELETE`
+  (EN); case, spaces and diacritics do not matter. Then `DELETE /me` is called
+  and `AuthManager` signs out locally (same code as the Sign out button: token
+  revocation, token wipe, profile and export state cleared). A final screen
+  shows the date from `deletionScheduledFor` and says that the user can sign in
+  again before it. If that sign-in ends with "account deactivated" (403), the
+  login screen offers "Cancel the account deletion", which calls
+  `POST /me/deletion/cancel` with the token of that sign-in (kept in memory for
+  this one call). If the backend answers 404 or 501 (or refuses), the option is
+  hidden and not offered again until the app restarts.
 
 ## Map
 
@@ -119,21 +160,74 @@ it opens, from the local database, then keeps it up to date.
   with the cached attractions that are open, not claimed and not dangerous. Within
   50 m the marker is highlighted and a "Check-in" button opens the scan screen
   (`scan?attractionId=...`) with the attraction preselected. It uses no network, so it
-  works offline. It does not use a fix that is less accurate than 50 m, because a
+  works offline. It uses no position unless check-in is allowed (a fresh fix that is accurate to 50 m, see [Location](#location)), because a
   coarse position can be far from the real one. The scan is described in [Check-in](#check-in-qr-scan).
 
 ### Location
 
-`location/LocationTracker.kt` gives the position while the map is on screen
-(foreground only): a fix at most every 5 s and only after 10 m of movement. Android
-uses `LocationManager`: the app does not depend on Google Play services, which
-`FusedLocationProviderClient` needs, and nothing new has to be locked and
-scanned. iOS uses `CLLocationManager` ("when in use"; it has no minimum interval, the
-distance filter gives about one fix per second while walking). The map explains why
-it needs the location before the system dialog opens; if the user refuses, a card
-points to the settings of the app. The GPS states (OK, weak, lost), their banners and
-the upload of positions are part of US-03: they read `LocationTracker.location`,
-which has the accuracy and the time of each fix.
+The position is tracked by `location/DefaultLocationTracker.kt` for the whole app, not only for the map: `MapModule.runLocation`
+runs from `MainContent` inside `repeatOnLifecycle(STARTED)`, so tracking runs while the app is in the foreground on any tab
+and stops in the background (FR-07, battery). It starts again on resume. The map reads the state:
+`LocationTracker.location` (last fix with accuracy and time), `gpsState`, `gpsIssue`, `checkInAllowed` and `accuracyMode`.
+Everything added by US-03 has a default in the interface, so a fake tracker in another feature's tests still compiles.
+`setScannerOpen(true)` is for the scanner (US-06): it forces the precise mode while the scanner is open, and the scan button
+should read `checkInAllowed`.
+
+The platform part is a `LocationSource` that only gives the permission and raw fixes: `AndroidLocationTracker`
+(`LocationManager`: the app does not depend on Google Play services, which `FusedLocationProviderClient` needs, and nothing
+new has to be locked and scanned) and `IosLocationTracker` (`CLLocationManager`, "when in use").
+
+**GPS state.** `OK`: a fix arrived in the last 5 s with accuracy 50 m or better. `WEAK`: accuracy worse than 50 m. `LOST`: no
+fix for 5 s, noticed by a watchdog that every fix restarts. The last fix is never cleared: the map keeps drawing the last known
+position, dimmed (no halo, faded) while the state is `LOST` or `WEAK`. `checkInAllowed` is true only in `OK` (so only with a
+fresh, accurate fix). The proximity highlight and the check-in shortcut use it. A cached position that the system hands over at
+start is shown, but does not count as a signal.
+
+**"Updates at least every 5 s".** The distance filter can silence the platform for a user who stands still, so the app does not
+count on the platform alone: the state is re-evaluated by every fix and by the watchdog 5 s after the last one, and the platform
+is asked for a fix every 2 s. The point on the map therefore moves with each fix and the app always knows within 5 s whether the
+signal is there.
+
+**Banners** (`ui/LocationBannerView.kt`, accessible live regions, Romanian and English): red "GPS signal lost" within 5 s,
+orange "weak GPS", red "could not send your position" within 5 s of a failed upload (it is cleared on the next success). When the
+last problem ends, every old banner is replaced by a green "location updated" for 2 s. Lost GPS wins over a server error, which
+wins over a weak GPS. No banner shows without the permission or while the app is in the background.
+
+**Upload** (`location/LocationUploader.kt`, `TouristApi.reportLocation`, `POST /me/location`): at most one request every 5 s, and
+only the latest fix (a slow server never builds a queue). A fix is sent after the user moved 10 m from the last sent one, or after
+60 s of standing still (the backend keeps a position for 10 minutes). 5xx or no network (or no answer in 4 s): banner at once,
+the latest fix is tried again on the next 5 s tick. 400 (`recordedAt` more than 2 minutes ahead or more than 10 minutes old): the
+fix is dropped, no banner. 429: nothing is sent for 10 s, no banner.
+
+**Battery strategy (US-03.4, NFR C-03: at most 15 % per hour).** All values are in `LocationSettings` (the 5 s interval, the 10 m
+filter, the 5 s watchdog, the 50 m accuracy, the 200 m radius, the timings); pass another instance to
+`DefaultLocationTracker`/`MapModule` to change them.
+
+- Foreground only. No updates, timers or uploads in the background.
+- Two accuracy modes. The GPS (`High`) runs only within 200 m of an attraction that can be checked in at (open, not claimed, not
+  dangerous) or while the scanner is open. It stays on until 250 m, so walking along the border does not switch every few
+  seconds. Everywhere else the cheap `Balanced` mode runs. Android 12 and later with the system fused provider: one request with
+  quality `BALANCED_POWER_ACCURACY` or `HIGH_ACCURACY`. Before that: the network provider (cell and Wi-Fi) in `Balanced`, the GPS
+  provider in `High`. iOS: `desiredAccuracy` of ten metres in `Balanced`, best in `High`, and automatic pausing off.
+- Few uploads: at most one per 5 s, none while the user has not moved 10 m (and one per minute when standing still).
+- A weak fix is reported to the user only in `High`. The cheap mode gives rough fixes by design, so nothing is flagged and the dot
+  is not dimmed there (check-in is off anyway, the user is far from any attraction).
+- **The 10 m filter is not given to the platform.** A platform filter sends nothing to a user who stands still or walks slowly (10 m
+  takes 7 s at walking speed), and the 5 s watchdog could not tell that from a lost signal: someone who stops at an attraction to
+  scan a code would be "without GPS". The filter is applied to the uploads instead, which is where it saves network and
+  battery. The platform is asked every 2 s with no distance filter. The GPS chip, not the wake-ups of the app, is the large cost.
+
+**The 15 % figure is not verified.** It needs a real mid-range phone. Android: charge to 100 %, install the debug build,
+`adb shell dumpsys batterystats --reset`, walk or replay a route for an hour with the map open, then `adb bugreport` and open
+it in Battery Historian (look at the app's GPS, wake lock and CPU rows, and the battery level over the hour), or read the share of
+the app in Settings > Battery. iOS: run the app from Xcode on a device, open the Energy Impact gauge in the Debug navigator, or
+record the "Energy Log" template in Instruments, for an hour. Run once near an attraction (precise mode) and once away from them
+(cheap mode), because the difference between the two modes is the point of the strategy. If the figure is over 15 %, raise
+`sampleIntervalMs`, `preciseRadiusM` or `minIntervalMs` in `LocationSettings`.
+
+Open points that only a device can answer: whether the network provider (older Android) and iOS in the cheap mode deliver a fix
+at least every 5 s to a user who stands still (otherwise the watchdog shows "lost" there; the cure is a longer `lostAfterMs`),
+and how GPS loss and recovery look in the real world (a tunnel, the forest park).
 
 ### Check-in (QR scan)
 
@@ -364,9 +458,9 @@ Flow:
    `ASWebAuthenticationSession`). The redirect `ro.upb.traveler:/oauth2redirect`
    brings the code back. The `state` is checked, then the code is exchanged.
 3. `POST /auth/session` starts the session on the backend. The answer decides the
-   screen: `profileComplete=true` opens the map, `false` the placeholder "Complete
-   your profile" (route `complete-profile`, built in US-02.4), and 403
-   (deactivated account) the login screen with a message.
+   screen: `profileComplete=true` opens the map, `false` the profile form (route
+   `complete-profile`, see "Profile" below), and 403 (deactivated account) the
+   login screen with a message.
 4. At the next start, a refresh token that is under 30 days old is used to go
    straight to the app (refresh if the access token has expired, then
    `POST /auth/session`). The 30 days count from the login, or from the last
@@ -385,6 +479,37 @@ session is started, which happens at each login and cold start.
 Errors on the login screen are in Romanian (default) and English: cancelled,
 no internet, provider unavailable, account deactivated, session expired and
 unknown.
+
+## Profile
+
+A new account (`profileComplete=false`) lands on the profile form, in
+`shared/src/commonMain/kotlin/ro/upb/traveler/profile` (logic) and `.../ui/ProfileScreens.kt`
+(screens). Texts are in Romanian and English; the language sent with the profile
+is the one of the app (`ro` or `en`).
+
+1. Form: first name, last name, phone and the checkbox "I am at least 16".
+   Names are trimmed and have 1 to 80 characters. The phone follows the backend
+   rules: E.164 (`+40721234567`), `00` instead of `+`, or a Romanian mobile
+   number `07xx xxx xxx` (spaces, dashes, dots and brackets are ignored). The
+   app sends the E.164 form. Errors show under the fields after the first try.
+   Without the checkbox nothing is sent and a warning says the app is for users
+   aged 16 and over (the server's `AGE_NOT_CONFIRMED` shows the same warning).
+2. "Send code" calls `POST /me/phone/send-code` and opens the code step. "Send a
+   new code" is enabled after a 60 s countdown. On 429 the `Retry-After` seconds
+   are counted down on screen (60 s if the header is missing or not a number).
+3. "Confirm and save" calls `PUT /me/profile`. `CODE_INVALID`, `CODE_EXPIRED` and
+   `TOO_MANY_ATTEMPTS` have their own messages (the last two offer a new code at
+   once). `PHONE_ALREADY_USED` and `AGE_NOT_CONFIRMED` send the user back to the
+   form. The typed values are never cleared by an error.
+4. On success `AuthManager` calls `POST /auth/session` again. The state then says
+   `profileComplete=true` and the app starts its navigation again from the map,
+   so the form is not in the back stack. If that call fails, the state is
+   updated locally (the profile is saved on the backend).
+
+`ProfileSetupModel` holds the form and `ProfileTabModel` the Profile tab. Both
+live in `AuthManager`, which lives in the application, so they survive rotation.
+Sign-out clears them. The Profile tab shows name, phone and points from
+`GET /me/profile` (404 shows "profile not completed") and the Sign out button.
 
 ### Why not AppAuth
 
@@ -427,6 +552,60 @@ the redirect URI is also put in the Android manifest.
 Server side: the provider "Traveler app" in authentik reads its redirect URI from
 `TRAVELER_APP_REDIRECT_URI`. It must be `ro.upb.traveler:/oauth2redirect`, the
 same value as the app. If you change one, change the other.
+
+## Marketplace and vouchers
+
+The Marketplace tab (`ui/MarketplaceScreen.kt`) shows the point balance and the
+rewards of `GET /rewards`, cheapest first, with pull to refresh and loading,
+empty and error states. A reward the user cannot afford has a disabled redeem
+button and says how many points are missing. The balance and the missing
+points are computed from the same balance, so they stay right after a
+redemption. Redeeming opens a confirmation with the cost, the balance after
+and, for a reward with several stores, a store picker (the confirm button
+stays disabled until a store is chosen). The Vouchers tab lists
+`GET /me/vouchers`: valid vouchers open the QR screen, used and expired ones
+are greyed out with their dates.
+
+The logic is in `market/` and does not depend on the UI. `MarketModule` holds
+the three states (reward list, voucher list, redeem flow). One instance lives
+for the whole process and per user (`MarketModule.forUser`), so a redemption
+that is running survives the rotation of the screen.
+
+Redeeming sends `POST /vouchers` with an `Idempotency-Key` (a random UUID per
+attempt). If the result is unknown (no answer, 5xx, 429) the key is kept: the
+"Try again" button, and a new confirmation of the same reward and store, send
+the same key, and the backend returns the same voucher and takes the points
+once. A final answer (201, 409, 400, 403) ends the attempt, and the next one
+gets a new key. After a refusal the list is loaded again (a balance that
+changed elsewhere is shown at once). After an unknown result that the user
+closes, the balance and the voucher list are loaded again too.
+
+The key lives in memory only. If the app is killed while a request has no
+answer, the next attempt has a new key: the voucher list then shows whether
+the first one went through. The voucher list is not stored on the phone yet,
+so the QR code of a voucher needs a connection the first time it is opened in
+a session (the spec asks for an offline wallet: see the open points of the
+story).
+
+### QR code
+
+`qr/QrCode.kt` encodes the `qrToken` with
+[`io.github.alexzhirkevich:qrose-encoder-matrix`](https://github.com/alexzhirkevich/qrose)
+(MIT, Kotlin Multiplatform with Android and iOS builds, maintained, on the same
+Compose line as the app). Only the encoder is used: it returns the module
+matrix, so the app draws the code itself (`ui/QrCodeView.kt`) and the tests can
+read it. Settings, chosen for a code that a phone camera reads on a screen:
+
+- error correction level M (about 15 % of the code can be unreadable), version
+  chosen by the length of the token (about 8, 49 modules);
+- the mask with the lowest penalty of ISO 18004 (the library always uses mask 0);
+- black modules on a white square, a quiet zone of 4 modules, a whole number of
+  pixels per module, in light and dark theme alike.
+
+`androidHostTest` decodes the matrix with ZXing (a test dependency only) to
+prove that a reader gets the token back, also at small sizes and with a damaged
+patch. The voucher screen keeps the screen on while the code is shown
+(`KeepScreenOn`: `keepScreenOn` on Android, `idleTimerDisabled` on iOS).
 
 ## Local database
 

@@ -27,7 +27,7 @@ x-authentik-environment: &authentik-environment
 
 services:
   tourist-db:
-    image: postgis/postgis:16-3.6
+    image: postgis/postgis:16-3.7
     environment:
       POSTGRES_DB: tourist
       POSTGRES_USER: tourist
@@ -43,7 +43,7 @@ services:
     restart: unless-stopped
 
   admin-db:
-    image: postgis/postgis:16-3.6
+    image: postgis/postgis:16-3.7
     environment:
       POSTGRES_DB: admin
       POSTGRES_USER: admin
@@ -82,10 +82,17 @@ services:
       SPRING_DATASOURCE_USERNAME: tourist
       SPRING_DATASOURCE_PASSWORD: ${TOURIST_DB_PASSWORD}
       TRAVELER_ADMIN_BACKEND_BASE_URL: http://admin-backend:8080
+      # Sign-in: tokens of the "Traveler app" application in authentik. The issuer is
+      # the public address; the signing keys are read from authentik directly.
+      TRAVELER_SECURITY_ISSUER: ${AUTHENTIK_PUBLIC_URL:?Set AUTHENTIK_PUBLIC_URL in .env}/application/o/traveler-app/
+      TRAVELER_SECURITY_JWK_SET_URI: http://authentik-server:9000/application/o/traveler-app/jwks/
+      # Cache of the account status. The backend works without it, only slower.
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     depends_on:
       tourist-db:
         condition: service_healthy
-    networks: [tourist-edge, tourist-data, backends]
+    networks: [tourist-edge, tourist-data, backends, authentik-edge]
     healthcheck:
       # The runtime image has no curl, so the check talks to the port with bash.
       test:
@@ -108,10 +115,26 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://admin-db:5432/admin
       SPRING_DATASOURCE_USERNAME: admin
       SPRING_DATASOURCE_PASSWORD: ${ADMIN_DB_PASSWORD}
+      # authentik admin API, to create staff users and move them between groups (US-13).
+      # The token belongs to the service account traveler-admin-backend-api.
+      TRAVELER_AUTHENTIK_API_URL: http://authentik-server:9000/api/v3
+      TRAVELER_AUTHENTIK_API_TOKEN: ${AUTHENTIK_ADMIN_API_TOKEN:?Set AUTHENTIK_ADMIN_API_TOKEN in .env}
+      TRAVELER_AUTHENTIK_PUBLIC_URL: ${AUTHENTIK_PUBLIC_URL:?Set AUTHENTIK_PUBLIC_URL in .env}
+      # Sign-in: tokens of the "Traveler admin" application in authentik. The issuer is
+      # the public address; the signing keys are read from authentik directly.
+      TRAVELER_SECURITY_ISSUER: ${AUTHENTIK_PUBLIC_URL:?Set AUTHENTIK_PUBLIC_URL in .env}/application/o/traveler-admin/
+      TRAVELER_SECURITY_JWK_SET_URI: http://authentik-server:9000/application/o/traveler-admin/jwks/
+      # Signs the QR codes of the attractions.
+      TRAVELER_QR_PRIVATE_KEY: ${TRAVELER_QR_PRIVATE_KEY:?Set TRAVELER_QR_PRIVATE_KEY in .env}
+      # Attraction photos.
+      TRAVELER_S3_ENDPOINT: http://object-storage:9000
+      TRAVELER_S3_BUCKET: ${OBJECT_STORAGE_BUCKET:-traveler}
+      TRAVELER_S3_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:?Set OBJECT_STORAGE_ACCESS_KEY in .env}
+      TRAVELER_S3_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:?Set OBJECT_STORAGE_SECRET_KEY in .env}
     depends_on:
       admin-db:
         condition: service_healthy
-    networks: [admin-edge, admin-data, backends]
+    networks: [admin-edge, admin-data, backends, authentik-edge]
     healthcheck:
       test:
         - CMD
@@ -142,8 +165,19 @@ services:
     networks: [tourist-edge]
     restart: unless-stopped
 
+  # Serves the admin web app and forwards the admin API (admin-web/Dockerfile). The
+  # sign-in settings are baked into the app when it is built.
   admin-gateway:
-    image: nginx:1.28-alpine
+    build:
+      context: ../..
+      dockerfile: admin-web/Dockerfile
+      args:
+        VITE_OIDC_AUTHORITY: ${AUTHENTIK_PUBLIC_URL:?Set AUTHENTIK_PUBLIC_URL in .env}/application/o/traveler-admin/
+        VITE_OIDC_CLIENT_ID: traveler-admin
+        VITE_OIDC_REDIRECT_URI: ${ADMIN_WEB_URL:?Set ADMIN_WEB_URL in .env}/auth/callback
+        VITE_OIDC_POST_LOGOUT_REDIRECT_URI: ${ADMIN_WEB_URL:?Set ADMIN_WEB_URL in .env}/login
+        VITE_OIDC_SCOPE: openid profile email
+    image: traveler/admin-gateway:${IMAGE_TAG:-latest}
     environment:
       ADMIN_SERVER_NAME: ${ADMIN_SERVER_NAME:?Set ADMIN_SERVER_NAME in .env}
       ADMIN_RATE_LIMIT: ${ADMIN_RATE_LIMIT:-10r/s}
@@ -156,6 +190,29 @@ services:
       admin-backend:
         condition: service_healthy
     networks: [admin-edge]
+    restart: unless-stopped
+
+  # Object storage for attraction photos (S3 API): RustFS. Only the admin backend
+  # reaches it, and nothing is published. The admin backend creates the bucket.
+  object-storage:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:?Set OBJECT_STORAGE_ACCESS_KEY in .env}
+      RUSTFS_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:?Set OBJECT_STORAGE_SECRET_KEY in .env}
+    volumes:
+      - object-storage-data:/data
+    networks: [admin-data]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
     restart: unless-stopped
 
   # authentik, the identity provider of both applications (OIDC), after the
@@ -184,7 +241,7 @@ services:
   # (ak healthcheck), and deploy.sh waits for it like for the backends.
   # Plain HTTP: the tunnel or a proxy in front of it provides HTTPS.
   authentik-server:
-    image: ghcr.io/goauthentik/server:2026.8.5
+    image: ghcr.io/goauthentik/server:2026.8.7
     command: server
     environment: *authentik-environment
     volumes:
@@ -199,7 +256,7 @@ services:
     restart: unless-stopped
 
   authentik-worker:
-    image: ghcr.io/goauthentik/server:2026.8.5
+    image: ghcr.io/goauthentik/server:2026.8.7
     command: worker
     environment:
       <<: *authentik-environment
@@ -210,6 +267,14 @@ services:
       # blueprint uses placeholders.
       ADMIN_WEB_URL: ${ADMIN_WEB_URL:-}
       TRAVELER_APP_REDIRECT_URI: ${TRAVELER_APP_REDIRECT_URI:-}
+      # Secrets of the service clients (traveler.yaml) and passwords of the
+      # test users (test-users.yaml, test environment only).
+      TOURIST_BACKEND_CLIENT_SECRET: ${TOURIST_BACKEND_CLIENT_SECRET:?Set TOURIST_BACKEND_CLIENT_SECRET in .env}
+      ADMIN_BACKEND_CLIENT_SECRET: ${ADMIN_BACKEND_CLIENT_SECRET:?Set ADMIN_BACKEND_CLIENT_SECRET in .env}
+      TEST_TOURIST_PASSWORD: ${TEST_TOURIST_PASSWORD:?Set TEST_TOURIST_PASSWORD in .env}
+      TEST_PARTNER_PASSWORD: ${TEST_PARTNER_PASSWORD:?Set TEST_PARTNER_PASSWORD in .env}
+      TEST_CITY_ADMIN_PASSWORD: ${TEST_CITY_ADMIN_PASSWORD:?Set TEST_CITY_ADMIN_PASSWORD in .env}
+      TEST_TRAVELER_ADMIN_PASSWORD: ${TEST_TRAVELER_ADMIN_PASSWORD:?Set TEST_TRAVELER_ADMIN_PASSWORD in .env}
     volumes:
       - authentik-data:/data
       # authentik applies every blueprint under /blueprints by itself.
@@ -235,6 +300,7 @@ networks:
     internal: true
 
 volumes:
+  object-storage-data:
   tourist-db-data:
   admin-db-data:
   authentik-db-data:

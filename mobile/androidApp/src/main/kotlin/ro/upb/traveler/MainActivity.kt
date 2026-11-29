@@ -13,7 +13,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         app.browserSession.attach(this)
-        app.locationTracker.attach(this)
+        app.locationSource.attach(this)
+        app.fileSaver.attach(this)
         setContent { App(app.authManager, app.mapPlatform) }
     }
 
@@ -32,12 +33,13 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         app.browserSession.onActivityResumed()
         // The user may have changed the location permission in the settings.
-        app.locationTracker.refreshPermission()
+        app.locationSource.refreshPermission()
     }
 
     override fun onDestroy() {
         app.browserSession.detach(this)
-        app.locationTracker.detach()
+        app.locationSource.detach()
+        app.fileSaver.detach(this)
         super.onDestroy()
     }
 }

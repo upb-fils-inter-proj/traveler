@@ -1,0 +1,36 @@
+package ro.upb.traveler.admin.staff;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** A staff account as the admin web app sees it. {@code name} is null when authentik has none. */
+public record StaffAccountResponse(
+    UUID id,
+    String email,
+    String name,
+    String role,
+    String status,
+    boolean twoFactorRequired,
+    Instant createdAt,
+    Instant lastLoginAt) {
+
+  static StaffAccountResponse of(StaffAccount account, String name) {
+    return new StaffAccountResponse(
+        account.id(),
+        account.email(),
+        name,
+        account.role(),
+        account.status(),
+        account.twoFactorRequired(),
+        account.createdAt(),
+        account.lastLoginAt());
+  }
+
+  record Page(List<StaffAccountResponse> items) {}
+
+  /** The setup link is shown once; it is never stored or logged. */
+  record Created(StaffAccountResponse account, String setupLink) {}
+
+  record SetupLink(String setupLink) {}
+}

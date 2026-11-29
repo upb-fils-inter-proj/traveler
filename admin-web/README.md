@@ -58,16 +58,19 @@ In production the web server or gateway that serves the app has to route
 defaults to `http://localhost:8080`. Set it in `.env` when the backend runs
 elsewhere and restart the dev server.
 
-The backend decides the role: the City Administrator section asks `GET
-/admin/me` first and shows a "no access" message instead of the attraction
-screens when the answer is 403 or a role other than `city_admin` or
-`traveler_admin`.
+The backend decides who is staff and which role they have. Right after
+sign-in the app asks `GET /admin/me` once (`src/auth/RequireStaff.tsx`) and
+shares the answer with the whole app (`useStaff`). On a 403, or a role the app
+does not know, a full-page "No access" screen replaces the app: no header, no
+menu and no section pages, only the signed-in account and a sign-out button.
+Any other failure (network, 5xx) shows an error screen with a retry button.
 
 ## Sections
 
 After signing in, a header shows the signed-in user with a sign-out button, and
-a side menu links to three sections. City Administrator holds the attraction
-screens; the other two are empty for now:
+a side menu links to the sections the user's role may use. City Administrator
+holds the attraction screens, Partner holds the partner's own store, and
+Traveler Administration holds the staff accounts, partner stores and rewards:
 
 | Section                 | Route                      |
 | ----------------------- | -------------------------- |
@@ -75,8 +78,16 @@ screens; the other two are empty for now:
 | Partner                 | `/partner`                 |
 | Traveler Administration | `/traveler-administration` |
 
-The sections are listed in `src/sections.ts`, which drives both the menu and the
-routes.
+| Role             | Sections                                                |
+| ---------------- | ------------------------------------------------------- |
+| `city_admin`     | City Administrator                                      |
+| `partner`        | Partner ("My store")                                     |
+| `traveler_admin` | City Administrator, Partner and Traveler Administration |
+
+The sections and the roles that may use them are listed in `src/sections.ts`,
+which drives both the menu and the routes. Opening a section the role may not
+use redirects to the first section it may use. Only `city_admin` and
+`traveler_admin` can manage attractions.
 
 ## Attractions
 
@@ -99,6 +110,66 @@ In the City Administrator section:
   current photo is downloaded with the access token and shown from memory.
 - "Print QR code" downloads the PDF with the QR code. "Generate new QR code"
   asks first, because the codes already printed stop working.
+
+## Staff accounts
+
+In the Traveler Administration section (Traveler administrators only, the
+backend checks the role on every `/admin/staff` call too):
+
+- The list shows email, name, role, status, whether two-factor authentication
+  is required, the creation date and the last sign-in. A checkbox also shows
+  deactivated accounts (`includeDeactivated=true`).
+- "New staff account" asks for email, name (1 to 120 characters) and role. The
+  checks match the API contract. The server's field errors are shown next to
+  the fields, and an email that is already used (`EMAIL_TAKEN`) is shown on the
+  email field. A partner role shows a note: the partner's store is created
+  separately.
+- After a successful create, and after "New setup link", the one-time setup
+  link is shown in the dialog with a Copy button and a warning. The link is
+  only kept in the dialog: it is gone when the dialog closes and is never
+  stored or logged.
+- Per row: change role, deactivate or reactivate (each asks first;
+  deactivating explains that the person loses access within a minute) and new
+  setup link (not for deactivated accounts). Change role and deactivate are
+  disabled on your own row (compared by the email from `GET /admin/me`). If
+  the server refuses anyway (`SELF_CHANGE`), its message is shown. The row is
+  updated from the server's answer.
+- The dialogs move the focus inside, keep it there, close with Escape and give
+  the focus back to the button that opened them.
+
+## Partner stores and rewards
+
+Traveler Administration has a second-level menu (`/traveler-administration`
+staff accounts, `/partners`, `/rewards`, `/removals`). Only `traveler_admin` can
+open these pages. The backend contract is `US12_API.md`; the screens need the
+US-12 backend to work live.
+
+- **Partner stores**: list with a checkbox for deactivated stores. "New partner
+  store" takes the name, address, a map location (the same pin picker as the
+  attractions, starting in Sinaia) and an optional contact email, and either a
+  new partner account (email and name; the one-time setup link is then shown
+  with the same panel as the staff accounts) or an existing partner account
+  chosen from `GET /admin/staff` (accounts that already have a store are left
+  out). Stores can be edited, deactivated and reactivated; the dialog says that
+  the login account is separate.
+- **Rewards**: list with points, voucher validity, the number of active stores
+  and the status. Create and edit take title, description, point cost, voucher
+  validity (default 30 days) and an optional availability window; a new reward
+  can be assigned to stores at once. The "Stores" dialog adds stores, takes a
+  store away with a reason of at least 10 characters and assigns a store that
+  removed the reward again. Deactivating explains that issued vouchers stay
+  valid. A hint says that changes reach the mobile app within a minute.
+- **Reward removals**: every removed assignment with its reason, store, date
+  and who removed it, filtered by store and reward.
+- **Partner section** (role `partner`): the partner's own store and its
+  rewards. "Remove" asks for a reason (the button stays disabled below 10
+  characters after trimming). Removed rewards stay in the list with the reason.
+  A traveler administrator sees an explanation and a link to Partner stores,
+  because the backend only serves `/admin/my-store` to partners.
+- Every conflict code of the contract (`NOT_A_PARTNER`, `STORE_EXISTS`,
+  `PARTNER_DEACTIVATED`, `ALREADY_REMOVED`, `STORE_DEACTIVATED`, `NO_STORE`, as
+  well as `EMAIL_TAKEN` and `ACCOUNT_DEACTIVATED`) has a Romanian and English
+  message in `ApiErrorMessage`.
 
 ## Languages
 
