@@ -49,9 +49,19 @@ public class FakeAuthentikClient implements AuthentikClient {
     return user;
   }
 
+  /** A user authentik protects: superuser or service account (type "service_account"). */
+  public AuthentikUser seedProtected(String email, boolean superuser, String type) {
+    AuthentikUser user =
+        new AuthentikUser(
+            nextPk++, UUID.randomUUID().toString(), email, email, email, true, superuser, type);
+    users.put(user.pk(), user);
+    return user;
+  }
+
   private AuthentikUser newUser(String email, String name) {
     AuthentikUser user =
-        new AuthentikUser(nextPk++, UUID.randomUUID().toString(), email, name, email, true);
+        new AuthentikUser(
+            nextPk++, UUID.randomUUID().toString(), email, name, email, true, false, "internal");
     users.put(user.pk(), user);
     return user;
   }
@@ -111,7 +121,10 @@ public class FakeAuthentikClient implements AuthentikClient {
   public void setActive(int pk, boolean active) {
     check("setActive");
     AuthentikUser u = users.get(pk);
-    users.put(pk, new AuthentikUser(pk, u.uuid(), u.username(), u.name(), u.email(), active));
+    users.put(
+        pk,
+        new AuthentikUser(
+            pk, u.uuid(), u.username(), u.name(), u.email(), active, u.superuser(), u.type()));
     changes.add("setActive " + pk + " " + active);
   }
 

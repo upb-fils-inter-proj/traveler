@@ -258,6 +258,37 @@ class StaffControllerTest {
   }
 
   @Test
+  void aProtectedAuthentikAccountAnswers409WithItsCode() throws Exception {
+    AuthentikUser root = authentik.seedProtected("akadmin@example.ro", true, "internal");
+    authentik.seedProtected("bot@example.ro", false, "service_account");
+    StaffAccount staff =
+        accounts.add(
+            InMemoryStaffRepository.ISSUER, root.uuid(), "akadmin@example.ro", "partner", "active");
+    String base = "/admin/staff/" + staff.id();
+
+    mvc.perform(
+            put(base + "/status")
+                .with(travelerAdmin())
+                .contentType(JSON)
+                .content(statusBody("deactivated")))
+        .andExpect(status().isConflict())
+        .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.code").value("PROTECTED_ACCOUNT"));
+    mvc.perform(post(base + "/setup-link").with(travelerAdmin()))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("PROTECTED_ACCOUNT"));
+    mvc.perform(
+            post("/admin/staff")
+                .with(travelerAdmin())
+                .contentType(JSON)
+                .content("{\"email\": \"bot@example.ro\", \"name\": \"A\", \"role\": \"partner\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("PROTECTED_ACCOUNT"));
+    assertThat(authentik.changes()).isEmpty();
+    assertThat(audit.entries()).isEmpty();
+  }
+
+  @Test
   void aSetupLinkIsAnsweredOnce() throws Exception {
     StaffAccount shop = shop();
 
