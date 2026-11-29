@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Traveler</string>
+    <string name="nav_map">Map</string>
+    <string name="nav_marketplace">Marketplace</string>
+    <string name="nav_vouchers">Vouchers</string>
+    <string name="nav_profile">Profile</string>
+    <string name="map_attribution">© OpenStreetMap contributors</string>
+    <string name="map_scan_button">Scan a QR code</string>
+    <string name="scan_title">Scan QR code</string>
+    <string name="scan_placeholder">QR code scanning will be available soon.</string>
+    <string name="back">Back</string>
+    <string name="marketplace_title">Reward marketplace</string>
+    <string name="vouchers_title">My vouchers</string>
+    <string name="profile_title">My profile</string>
+    <string name="coming_soon">This screen will be available soon.</string>
+</resources>
