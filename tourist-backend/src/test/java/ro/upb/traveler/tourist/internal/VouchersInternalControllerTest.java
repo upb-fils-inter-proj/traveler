@@ -31,6 +31,7 @@ class VouchersInternalControllerTest {
 
   private static final UUID PARTNER = UUID.randomUUID();
   private static final UUID VOUCHER = UUID.randomUUID();
+  private static final UUID REWARD = UUID.randomUUID();
   private static final String TOKEN = "TRVV1.AAAA.BBBB";
 
   @Autowired private MockMvc mvc;
@@ -56,6 +57,7 @@ class VouchersInternalControllerTest {
         .willReturn(
             new ScanResult(
                 VOUCHER,
+                REWARD,
                 "Free coffee",
                 150,
                 Instant.parse("2026-12-01T09:30:00Z"),
@@ -64,6 +66,7 @@ class VouchersInternalControllerTest {
     redeem(body(), "k1")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.voucherId").value(VOUCHER.toString()))
+        .andExpect(jsonPath("$.rewardId").value(REWARD.toString()))
         .andExpect(jsonPath("$.rewardTitle").value("Free coffee"))
         .andExpect(jsonPath("$.pointsSpent").value(150))
         .andExpect(jsonPath("$.issuedAt").value("2026-12-01T09:30:00Z"))

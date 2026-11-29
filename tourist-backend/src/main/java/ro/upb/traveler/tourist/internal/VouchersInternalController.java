@@ -31,6 +31,7 @@ public class VouchersInternalController implements VouchersApi {
     return ResponseEntity.ok(
         new RedeemResult(
             result.voucherId(),
+            result.rewardId(),
             result.rewardTitle(),
             result.pointsSpent(),
             result.issuedAt().atOffset(ZoneOffset.UTC),

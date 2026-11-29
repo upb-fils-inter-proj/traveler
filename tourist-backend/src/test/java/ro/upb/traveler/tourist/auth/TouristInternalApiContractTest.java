@@ -186,7 +186,8 @@ class TouristInternalApiContractTest {
         post,
         200,
         """
-        {"voucherId":"4d3f1c2e-8f5a-4c1b-9a64-2f0f6a7b5e10","rewardTitle":"Free coffee",
+        {"voucherId":"4d3f1c2e-8f5a-4c1b-9a64-2f0f6a7b5e10",
+        "rewardId":"9b2c7d3e-1f40-4a58-8c6d-3e5f7a9b1c20","rewardTitle":"Free coffee",
         "pointsSpent":150,"issuedAt":"2026-12-01T09:30:00Z","usedAt":"2026-12-05T14:02:11Z"}
         """);
     for (String code :

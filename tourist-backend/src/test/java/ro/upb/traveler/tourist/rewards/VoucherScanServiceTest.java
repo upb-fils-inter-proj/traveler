@@ -61,12 +61,22 @@ class VoucherScanServiceTest {
 
     ScanResult result = service.redeem(token, store, null);
 
+    assertThat(result.rewardId()).isEqualTo(db.vouchers.get(result.voucherId()).rewardId());
     assertThat(result.rewardTitle()).isEqualTo("Free coffee");
     assertThat(result.pointsSpent()).isEqualTo(150);
     assertThat(result.issuedAt()).isEqualTo(issuedAt);
     assertThat(result.usedAt()).isEqualTo(NOW_SECOND);
     assertThat(db.vouchers.get(result.voucherId()).usedAt()).isEqualTo(NOW_SECOND);
     assertThat(db.writes).containsExactly("lock-voucher", "used");
+  }
+
+  @Test
+  void aVoucherStaysValidWhenItsRewardIsGone() {
+    // The scan reads only the voucher row: the reward may have been deactivated or removed from the
+    // store since (the title is a copy), and the voucher still works.
+    String token = issue(store, NOW.plusSeconds(3600), null);
+
+    assertThat(service.redeem(token, store, null).rewardTitle()).isEqualTo("Free coffee");
   }
 
   @Test

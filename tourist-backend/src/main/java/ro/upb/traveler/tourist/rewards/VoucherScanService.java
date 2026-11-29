@@ -102,7 +102,12 @@ public class VoucherScanService {
 
   private static ScanResult result(Voucher voucher, Instant usedAt) {
     return new ScanResult(
-        voucher.id(), voucher.rewardTitle(), voucher.pointsSpent(), voucher.issuedAt(), usedAt);
+        voucher.id(),
+        voucher.rewardId(),
+        voucher.rewardTitle(),
+        voucher.pointsSpent(),
+        voucher.issuedAt(),
+        usedAt);
   }
 
   /** Scan keys are kept apart from the keys of the redemptions. */

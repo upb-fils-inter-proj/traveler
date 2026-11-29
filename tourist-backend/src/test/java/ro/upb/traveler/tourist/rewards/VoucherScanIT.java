@@ -167,6 +167,7 @@ class VoucherScanIT {
     result
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.voucherId").value(voucherId(token).toString()))
+        .andExpect(jsonPath("$.rewardId").exists())
         .andExpect(jsonPath("$.rewardTitle").value("Free coffee"))
         .andExpect(jsonPath("$.pointsSpent").value(150))
         .andExpect(jsonPath("$.issuedAt").exists())
@@ -175,7 +176,7 @@ class VoucherScanIT {
     assertThat(usedAt(voucherId(token))).isNotNull();
     JsonNode body = JSON.readTree(result.andReturn().getResponse().getContentAsString());
     // No tourist identity in the answer.
-    assertThat(body.size()).isEqualTo(5);
+    assertThat(body.size()).isEqualTo(6);
     assertThat(result.andReturn().getResponse().getContentAsString())
         .doesNotContain(userId.toString());
   }
