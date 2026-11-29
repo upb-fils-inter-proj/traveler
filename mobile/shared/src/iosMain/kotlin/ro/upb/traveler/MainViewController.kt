@@ -10,6 +10,7 @@ import ro.upb.traveler.data.IosDatabaseDriverFactory
 import ro.upb.traveler.location.createLocationTracker
 import ro.upb.traveler.location.IosLocationTracker
 import ro.upb.traveler.map.MapPlatform
+import ro.upb.traveler.privacy.PlatformFileSaver
 
 /** One sign-in for the whole process, so that it survives the recreation of the view controller. */
 private val authManager by lazy {
@@ -18,6 +19,7 @@ private val authManager by lazy {
             tokenStore = KeychainTokenStore(),
             connectivity = IosConnectivityMonitor(),
             browser = WebAuthenticationBrowserSession(),
+            fileSaver = PlatformFileSaver(),
         ),
     )
 }

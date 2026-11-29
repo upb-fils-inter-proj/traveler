@@ -2,12 +2,14 @@ package ro.upb.traveler.api
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.request.url
 import io.ktor.http.ContentType
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -53,6 +55,22 @@ class TouristApi(private val api: ApiClient, private val http: HttpClient, priva
             else -> throw ApiException(response.status.value)
         }
     }
+
+    /** A call to the backend with the Bearer token. The profile calls in `ProfileApi.kt` are built on it. */
+    internal suspend fun request(path: String, block: HttpRequestBuilder.() -> Unit = {}): HttpResponse = api.request(path, block)
+
+    /** A call with the headers of [block] only (the caller sets the token); it does not refresh. Network errors are [NetworkException]. */
+    internal suspend fun rawRequest(path: String, block: HttpRequestBuilder.() -> Unit): HttpResponse =
+        try {
+            http.request {
+                url(baseUrl.trimEnd('/') + path)
+                block()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            throw NetworkException(e)
+        }
 
     /**
      * `GET /attractions?lang=&version=`. With [version] of the cache, the answer is 304 ([CatalogueResponse.NotModified])

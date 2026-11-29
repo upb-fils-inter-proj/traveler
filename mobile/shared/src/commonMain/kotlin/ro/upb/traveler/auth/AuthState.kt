@@ -28,6 +28,9 @@ sealed interface AuthState {
     /** The login screen with a progress indicator. */
     data object SigningIn : AuthState
 
+    /** `DELETE /me` succeeded and the local data is wiped: the final screen shows [scheduledFor] (an ISO 8601 instant). */
+    data class AccountDeleted(val scheduledFor: String) : AuthState
+
     /** The session is started on the backend. [signingOut] is true while the logout runs. */
     data class SignedIn(val session: SessionDto, val signingOut: Boolean = false) : AuthState
 }
@@ -56,3 +59,17 @@ fun routeFor(session: SessionDto): SessionRoute =
         !session.profileComplete -> SessionRoute.CompleteProfile
         else -> SessionRoute.Map
     }
+
+/** The option "cancel the deletion of my account" on the login screen. */
+enum class CancelDeletionOffer {
+    /** Hidden: the account was not deactivated, or the backend has no cancellation. */
+    None,
+    Available,
+    Working,
+
+    /** The call failed because of the network: the option stays and can be tried again. */
+    NoInternet,
+
+    /** The deletion was cancelled: the user signs in again. */
+    Done,
+}

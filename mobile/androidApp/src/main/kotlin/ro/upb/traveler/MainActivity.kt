@@ -14,6 +14,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         app.browserSession.attach(this)
         app.locationSource.attach(this)
+        app.fileSaver.attach(this)
         setContent { App(app.authManager, app.mapPlatform) }
     }
 
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         app.browserSession.detach(this)
         app.locationSource.detach()
+        app.fileSaver.detach(this)
         super.onDestroy()
     }
 }

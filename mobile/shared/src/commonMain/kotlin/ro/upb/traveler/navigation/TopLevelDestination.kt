@@ -22,8 +22,8 @@ fun scanRoute(attractionId: String? = null): String =
 
 /**
  * Route of the "Complete your profile" screen, where a new account lands after the first sign-in
- * (`profileComplete=false`). It is a placeholder: the profile form is built in US-02.4, which replaces
- * the content of the screen and keeps this route.
+ * (`profileComplete=false`) to fill in the profile form. When the profile is saved, the session state changes
+ * and the app starts again from the map.
  */
 const val COMPLETE_PROFILE_ROUTE = "complete-profile"
 

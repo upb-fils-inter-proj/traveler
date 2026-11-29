@@ -6,8 +6,10 @@ Its backend is [`tourist-backend/`](../tourist-backend). Tourists sign in
 through the Traveler app OIDC application in authentik.
 
 The app has the sign-in, the bottom bar, the map of Sinaia with the attractions
-(see [Map](#map)), the location tracking with its GPS states (see [Location](#location)) and the local database. The other screens are empty
-placeholders.
+(see [Map](#map)), the location tracking with its GPS states (see [Location](#location)),
+the profile form, the Profile tab with "Your data" (see [Profile](#profile) and
+[Your data (GDPR)](#your-data-gdpr)) and the local database. The other screens are
+empty placeholders.
 
 ## Stack
 
@@ -68,6 +70,42 @@ xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration Debug \
 | `shared/src/commonTest`, `androidHostTest` | Unit tests (the database tests use an in-memory SQLite) |
 | `androidApp/` | Android application: manifest, icons and `MainActivity` |
 | `iosApp/` | Xcode project with the SwiftUI shell that hosts the shared Compose UI |
+
+## Your data (GDPR)
+
+The Profile tab ends with the area "Your data" (`ui/PrivacyScreens.kt`, logic in
+`shared/src/commonMain/kotlin/ro/upb/traveler/privacy`, calls in `api/PrivacyApi.kt`).
+It has a short text on what the app stores (name, surname, phone, age
+confirmation, claims and positions; positions are deleted after 30 days) and two
+actions. Texts are in Romanian and English.
+
+- **Download a copy of my data.** `POST /me/export` starts an export. The app
+  reads `GET /me/exports` and shows the status of the newest one (queued,
+  running, ready, failed, expired) in a live region for screen readers. While one
+  is queued or running and the screen is visible, it asks again every 10 s; it
+  stops when the export is ready or failed, and when the screen is hidden. When
+  ready, the screen says "available until ..." (UTC, from `expiresAt`; the file is
+  kept 7 days) and "Save the file" downloads `GET /me/exports/{id}/file` with the
+  Bearer token (the path is built from the id, the `downloadUrl` is not followed)
+  and gives it to `FileSaver` as `traveler-data-<date>.json`.
+  - Android: `PlatformFileSaver` uses the Storage Access Framework
+    (`ACTION_CREATE_DOCUMENT`). It needs no permission, no `FileProvider` and
+    leaves no copy of the personal data in the cache of the app; the user picks
+    the place.
+  - iOS: `UIActivityViewController` (share sheet with "Save to Files").
+- **Delete my account.** A dialog explains that the account is deactivated at
+  once and that profile, points, claims, vouchers and position history are
+  deleted for good within 30 days (vouchers and points are lost). The delete
+  button stays off until the user types the word `ȘTERGE` (RO) or `DELETE`
+  (EN); case, spaces and diacritics do not matter. Then `DELETE /me` is called
+  and `AuthManager` signs out locally (same code as the Sign out button: token
+  revocation, token wipe, profile and export state cleared). A final screen
+  shows the date from `deletionScheduledFor` and says that the user can sign in
+  again before it. If that sign-in ends with "account deactivated" (403), the
+  login screen offers "Cancel the account deletion", which calls
+  `POST /me/deletion/cancel` with the token of that sign-in (kept in memory for
+  this one call). If the backend answers 404 or 501 (or refuses), the option is
+  hidden and not offered again until the app restarts.
 
 ## Map
 
@@ -233,9 +271,9 @@ Flow:
    `ASWebAuthenticationSession`). The redirect `ro.upb.traveler:/oauth2redirect`
    brings the code back. The `state` is checked, then the code is exchanged.
 3. `POST /auth/session` starts the session on the backend. The answer decides the
-   screen: `profileComplete=true` opens the map, `false` the placeholder "Complete
-   your profile" (route `complete-profile`, built in US-02.4), and 403
-   (deactivated account) the login screen with a message.
+   screen: `profileComplete=true` opens the map, `false` the profile form (route
+   `complete-profile`, see "Profile" below), and 403 (deactivated account) the
+   login screen with a message.
 4. At the next start, a refresh token that is under 30 days old is used to go
    straight to the app (refresh if the access token has expired, then
    `POST /auth/session`). The 30 days count from the login, or from the last
@@ -254,6 +292,37 @@ session is started, which happens at each login and cold start.
 Errors on the login screen are in Romanian (default) and English: cancelled,
 no internet, provider unavailable, account deactivated, session expired and
 unknown.
+
+## Profile
+
+A new account (`profileComplete=false`) lands on the profile form, in
+`shared/src/commonMain/kotlin/ro/upb/traveler/profile` (logic) and `.../ui/ProfileScreens.kt`
+(screens). Texts are in Romanian and English; the language sent with the profile
+is the one of the app (`ro` or `en`).
+
+1. Form: first name, last name, phone and the checkbox "I am at least 16".
+   Names are trimmed and have 1 to 80 characters. The phone follows the backend
+   rules: E.164 (`+40721234567`), `00` instead of `+`, or a Romanian mobile
+   number `07xx xxx xxx` (spaces, dashes, dots and brackets are ignored). The
+   app sends the E.164 form. Errors show under the fields after the first try.
+   Without the checkbox nothing is sent and a warning says the app is for users
+   aged 16 and over (the server's `AGE_NOT_CONFIRMED` shows the same warning).
+2. "Send code" calls `POST /me/phone/send-code` and opens the code step. "Send a
+   new code" is enabled after a 60 s countdown. On 429 the `Retry-After` seconds
+   are counted down on screen (60 s if the header is missing or not a number).
+3. "Confirm and save" calls `PUT /me/profile`. `CODE_INVALID`, `CODE_EXPIRED` and
+   `TOO_MANY_ATTEMPTS` have their own messages (the last two offer a new code at
+   once). `PHONE_ALREADY_USED` and `AGE_NOT_CONFIRMED` send the user back to the
+   form. The typed values are never cleared by an error.
+4. On success `AuthManager` calls `POST /auth/session` again. The state then says
+   `profileComplete=true` and the app starts its navigation again from the map,
+   so the form is not in the back stack. If that call fails, the state is
+   updated locally (the profile is saved on the backend).
+
+`ProfileSetupModel` holds the form and `ProfileTabModel` the Profile tab. Both
+live in `AuthManager`, which lives in the application, so they survive rotation.
+Sign-out clears them. The Profile tab shows name, phone and points from
+`GET /me/profile` (404 shows "profile not completed") and the Sign out button.
 
 ### Why not AppAuth
 

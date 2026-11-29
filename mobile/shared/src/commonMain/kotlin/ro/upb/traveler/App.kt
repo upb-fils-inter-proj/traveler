@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -39,6 +41,7 @@ import ro.upb.traveler.navigation.SCAN_ROUTE
 import ro.upb.traveler.navigation.SCAN_ROUTE_PATTERN
 import ro.upb.traveler.navigation.TopLevelDestination
 import ro.upb.traveler.navigation.scanRoute
+import ro.upb.traveler.ui.AccountDeletedScreen
 import ro.upb.traveler.ui.CompleteProfileScreen
 import ro.upb.traveler.ui.LoginScreen
 import ro.upb.traveler.ui.MapScreen
@@ -57,18 +60,33 @@ fun App(auth: AuthManager, map: MapPlatform) {
         when (val current = state) {
             AuthState.Restoring -> SplashScreen()
             AuthState.SigningIn -> LoginScreen(signingIn = true, error = null, onSignIn = {})
-            is AuthState.SignedOut -> LoginScreen(signingIn = false, error = current.error, onSignIn = auth::login)
-            is AuthState.SignedIn -> {
+            is AuthState.SignedOut -> {
+                val cancelOffer by auth.cancelOffer.collectAsState()
+                LoginScreen(
+                    signingIn = false,
+                    error = current.error,
+                    onSignIn = auth::login,
+                    cancelOffer = cancelOffer,
+                    onCancelDeletion = auth::cancelDeletion,
+                )
+            }
+            is AuthState.AccountDeleted -> AccountDeletedScreen(current.scheduledFor, onContinue = auth::finishDeletion)
+            // The key starts a new navigation when the profile gets saved: the map opens and the back stack is empty.
+            is AuthState.SignedIn -> key(current.session.profileComplete) {
                 val scope = rememberCoroutineScope()
                 val module = remember(current.session.userId) { MapModule(auth.api, map, current.session.userId, scope) }
+                // The claims of this user must not stay on the phone for the next one: the cache is cleared when the
+                // user leaves (sign-out, expired session, deleted account), but not when the activity is recreated.
+                DisposableEffect(module) {
+                    onDispose {
+                        val now = auth.state.value
+                        if (now !is AuthState.SignedIn || now.signingOut) module.cache.clear()
+                    }
+                }
                 MainContent(
+                    auth = auth,
                     startRoute = if (current.session.profileComplete) TopLevelDestination.start.route else COMPLETE_PROFILE_ROUTE,
                     signingOut = current.signingOut,
-                    // The claims of this user must not stay on the phone for the next one.
-                    onSignOut = {
-                        module.cache.clear()
-                        auth.logout()
-                    },
                     map = module,
                 )
             }
@@ -78,7 +96,7 @@ fun App(auth: AuthManager, map: MapPlatform) {
 
 /** The app after the sign-in: the bottom bar and its screens, or the profile form for a new account. */
 @Composable
-private fun MainContent(startRoute: String, signingOut: Boolean, onSignOut: () -> Unit, map: MapModule) {
+private fun MainContent(auth: AuthManager, startRoute: String, signingOut: Boolean, map: MapModule) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -128,8 +146,10 @@ private fun MainContent(startRoute: String, signingOut: Boolean, onSignOut: () -
             }
             composable(TopLevelDestination.Marketplace.route) { MarketplaceScreen() }
             composable(TopLevelDestination.Vouchers.route) { VouchersScreen() }
-            composable(TopLevelDestination.Profile.route) { ProfileScreen(onSignOut = onSignOut, signingOut = signingOut) }
-            composable(COMPLETE_PROFILE_ROUTE) { CompleteProfileScreen() }
+            composable(TopLevelDestination.Profile.route) {
+                ProfileScreen(model = auth.profileTab, privacy = auth.privacy, onSignOut = auth::logout, signingOut = signingOut)
+            }
+            composable(COMPLETE_PROFILE_ROUTE) { CompleteProfileScreen(auth.profileSetup) }
             composable(
                 route = SCAN_ROUTE_PATTERN,
                 arguments = listOf(
