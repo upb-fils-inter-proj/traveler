@@ -89,6 +89,9 @@ services:
       # Cache of the account status. The backend works without it, only slower.
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      # The test stack has no real SMS: phone verification codes are written to the log.
+      # Find them with: docker compose logs tourist-backend | grep "SMS code"
+      TRAVELER_SMS_PROVIDER: log
     depends_on:
       tourist-db:
         condition: service_healthy
