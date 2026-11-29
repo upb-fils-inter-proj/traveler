@@ -36,6 +36,13 @@ allprojects {
     // The Android lint tool (build time only, not part of the app) comes with old Bouncy Castle
     // and Guava releases that have security advisories. Newer releases replace them.
     configurations.configureEach {
+        // Guava 33.3.1 (ML Kit and CameraX of the QR scanner bring it) is affected by GHSA-xxph-c9ww-hj94
+        // (CVE-2026-102554, high). 33.7.2 is the first fixed release. The app never deserializes Guava collections.
+        if (name != "androidLintTool") {
+            resolutionStrategy.eachDependency {
+                if (requested.group == "com.google.guava" && requested.name == "guava") useVersion("33.7.2-android")
+            }
+        }
         if (name == "androidLintTool") {
             resolutionStrategy.eachDependency {
                 when (requested.group) {
