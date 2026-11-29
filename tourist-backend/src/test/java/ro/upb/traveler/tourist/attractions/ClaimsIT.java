@@ -80,6 +80,9 @@ class ClaimsIT {
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) {
     registry.add("traveler.admin-backend.base-url", ADMIN::url);
+    // The tests make the admin backend fail on purpose; the circuit breaker has its own tests.
+    registry.add(
+        "resilience4j.circuitbreaker.instances.adminBackend.minimumNumberOfCalls", () -> "100000");
     registry.add("traveler.attractions.retry-backoff", () -> "0s");
     registry.add(
         "traveler.qr.public-key",
