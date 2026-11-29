@@ -105,6 +105,45 @@ class TouristApi(private val api: ApiClient, private val http: HttpClient, priva
     }
 
     /**
+     * `POST /routes?lang=`: makes a route of up to 7 stops for the given position and duration. It replaces the active
+     * route. 201 is a route, 200 without stops is [RouteGeneration.NothingInReach]; any other status is an
+     * [ApiException] (400, 503, ...). The session errors of [ApiClient] and the [NetworkException] pass through.
+     */
+    suspend fun generateRoute(request: RouteRequestDto, lang: String): RouteGeneration {
+        val response = api.request("/routes") {
+            method = HttpMethod.Post
+            parameter("lang", lang)
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        if (!response.status.isSuccess()) throw ApiException(response.status.value)
+        val route = response.body<RouteDto>()
+        return if (route.stops.isEmpty()) RouteGeneration.NothingInReach(route.reason) else RouteGeneration.Created(route)
+    }
+
+    /** `GET /routes/current?lang=`: the active route with the claimed state of each stop, or [CurrentRoute.None] for 204. */
+    suspend fun currentRoute(lang: String): CurrentRoute {
+        val response = api.request("/routes/current") {
+            method = HttpMethod.Get
+            parameter("lang", lang)
+        }
+        return when {
+            response.status == HttpStatusCode.NoContent -> CurrentRoute.None
+            response.status.isSuccess() -> {
+                val route = response.body<RouteDto>()
+                if (route.stops.isEmpty()) CurrentRoute.None else CurrentRoute.Active(route)
+            }
+            else -> throw ApiException(response.status.value)
+        }
+    }
+
+    /** `DELETE /routes/current`: ends the active route without penalty (204, also when there was none). */
+    suspend fun dismissRoute() {
+        val response = api.request("/routes/current") { method = HttpMethod.Delete }
+        if (!response.status.isSuccess()) throw ApiException(response.status.value)
+    }
+
+    /**
      * `POST /auth/logout` (204) with the given access token. It does not refresh: the logout is best effort,
      * and an expired token only means that the server session ends by itself.
      */
