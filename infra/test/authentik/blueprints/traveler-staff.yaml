@@ -127,3 +127,84 @@ entries:
       enabled: true
       timeout: 30
       failure_result: false
+
+  # ------------------------------------------------------------ recovery flow
+  # The link authentik returns for POST /api/v3/core/users/{pk}/recovery/
+  # opens this flow with the user already identified: the person only chooses a
+  # password. An administrator enrols the second factor at the next Traveler
+  # admin sign-in (the flow above).
+  - model: authentik_policies_password.passwordpolicy
+    id: staff-password-policy
+    identifiers:
+      name: traveler-staff-password-policy
+    attrs:
+      password_field: password
+      length_min: 12
+      error_message: The password must have at least 12 characters.
+      check_static_rules: true
+      check_have_i_been_pwned: false
+      check_zxcvbn: true
+      zxcvbn_score_threshold: 2
+  - model: authentik_stages_prompt.prompt
+    id: password-prompt
+    identifiers:
+      name: traveler-staff-setup-password
+    attrs:
+      field_key: password
+      label: Password
+      type: password
+      required: true
+      placeholder: Password
+      order: 0
+  - model: authentik_stages_prompt.prompt
+    id: password-repeat-prompt
+    identifiers:
+      name: traveler-staff-setup-password-repeat
+    attrs:
+      field_key: password_repeat
+      label: Password (repeat)
+      type: password
+      required: true
+      placeholder: Password (repeat)
+      order: 1
+  - model: authentik_stages_prompt.promptstage
+    id: setup-prompt-stage
+    identifiers:
+      name: traveler-staff-setup-prompt
+    attrs:
+      fields:
+        - !KeyOf password-prompt
+        - !KeyOf password-repeat-prompt
+      validation_policies:
+        - !KeyOf staff-password-policy
+  - model: authentik_stages_user_write.userwritestage
+    id: setup-write-stage
+    identifiers:
+      name: traveler-staff-setup-write
+    attrs:
+      user_creation_mode: never_create
+  - model: authentik_flows.flow
+    id: staff-setup-flow
+    identifiers:
+      slug: traveler-staff-setup
+    attrs:
+      name: Traveler staff setup
+      title: Choose your Traveler password
+      designation: recovery
+      authentication: none
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf staff-setup-flow
+      stage: !KeyOf setup-prompt-stage
+      order: 10
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf staff-setup-flow
+      stage: !KeyOf setup-write-stage
+      order: 20
+  # The recovery flow of the default brand, which is what the recovery API uses.
+  - model: authentik_brands.brand
+    identifiers:
+      default: true
+    attrs:
+      flow_recovery: !KeyOf staff-setup-flow
