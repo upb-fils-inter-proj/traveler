@@ -114,12 +114,14 @@ class RouteRepository {
       int minutes,
       int totalMinutes,
       LocalDate day,
+      java.time.Instant createdAt,
       List<RouteStop> stops) {
     jdbc.sql(
             """
-            insert into routes (id, user_id, target_minutes, total_minutes, route_date)
-            values (:id, :user, :minutes, :total, :day)
+            insert into routes (id, user_id, target_minutes, total_minutes, route_date, created_at)
+            values (:id, :user, :minutes, :total, :day, :createdAt)
             """)
+        .param("createdAt", java.sql.Timestamp.from(createdAt))
         .param("id", routeId)
         .param("user", userId)
         .param("minutes", minutes)

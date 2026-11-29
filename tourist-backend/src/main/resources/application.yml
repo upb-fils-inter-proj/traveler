@@ -67,6 +67,14 @@ traveler:
   # it POST /vouchers answers 503.
   voucher:
     signing-key: ${TRAVELER_VOUCHER_SIGNING_KEY:}
+  # How tourists are notified of danger alerts. log (the default; test environment): one INFO line
+  # per push with the user id and the masked token, nothing is sent. fcm: Firebase Cloud Messaging
+  # (HTTP v1), needs the service account key file as JSON in TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON.
+  # An unknown value stops the startup.
+  push:
+    provider: ${TRAVELER_PUSH_PROVIDER:log}
+    fcm:
+      service-account-json: ${TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON:}
   rewards:
     # After a failed call the admin backend is not asked again for this long.
     retry-backoff: 10s

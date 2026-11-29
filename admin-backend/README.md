@@ -108,7 +108,7 @@ values ('<issuer URL>', '<authentik user UUID>', '<email>', 'traveler_admin');
 - `/v3/api-docs`: OpenAPI description
 - `/swagger-ui.html`: browsable OpenAPI description
 - `/admin/me`: the signed-in staff member (any role)
-- `/admin/attractions`: attraction management (`city_admin` and `traveler_admin`)
+- `/admin/attractions`: attraction management (`city_admin` and `traveler_admin`), danger flags see below
 - `/admin/staff`: staff accounts and roles (`traveler_admin`), see below
 - `/admin/partners`, `/admin/rewards`, `/admin/reward-removals`: partner stores, rewards and the removal history (`traveler_admin`), see below
 - `/admin/my-store`: the partner's own store and rewards (`partner`), see below
@@ -339,6 +339,17 @@ timeouts), kept until 30 seconds before it expires and replaced once after a 401
 authentik cannot be reached the call fails with `ServiceTokenException`. Every call goes
 through the `touristBackend` circuit breaker (see Resilience and feature flags).
 `TouristBackendClientContractTest` checks every operation against the YAML.
+
+### Danger flags: `PUT /admin/attractions/{id}/danger`
+
+Body `{"dangerFlag", "dangerMessage", "dangerRadiusM"}` (`city_admin`, `traveler_admin`). The message is required
+(1 to 500 characters) when flagging and dropped when clearing; the radius is 10 to 2000 and a missing one keeps the
+current value; a removed attraction answers 409. `DangerService` saves the flag (new version, audit row
+`attraction.danger` with the changed fields) in one transaction, then calls `applyDangerFlag` of the tourist backend
+through `AttractionsApi` OUTSIDE the transaction, with `Idempotency-Key: danger-<id>-<version>`. The answer is
+`{"attraction": {...}, "propagation": {"status": "immediate"|"pending", "affectedTourists", "pointsAwarded"}}`.
+If the tourist backend is down or answers an error the request still succeeds with `pending` and null counts; the
+tourist backend then applies the flag from the catalogue within about a minute. Tests: `DangerEndpointTest`.
 
 ### Tourists to admin: rewards and attractions
 

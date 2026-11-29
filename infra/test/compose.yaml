@@ -106,6 +106,9 @@ services:
       TRAVELER_QR_PUBLIC_KEY: ${TRAVELER_QR_PUBLIC_KEY:?Set TRAVELER_QR_PUBLIC_KEY in .env}
       # Signs the QR codes of the vouchers (see .env.example).
       TRAVELER_VOUCHER_SIGNING_KEY: ${TRAVELER_VOUCHER_SIGNING_KEY:?Set TRAVELER_VOUCHER_SIGNING_KEY in .env}
+      # Danger alert pushes: log (no push is sent) or fcm, see DEPLOY.md.
+      TRAVELER_PUSH_PROVIDER: ${TRAVELER_PUSH_PROVIDER:-log}
+      TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON: ${TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON:-}
       # The test stack has no real SMS: phone verification codes are written to the log.
       # Find them with: docker compose logs tourist-backend | grep "SMS code"
       TRAVELER_SMS_PROVIDER: log

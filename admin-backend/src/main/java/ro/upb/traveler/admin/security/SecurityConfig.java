@@ -66,7 +66,7 @@ public class SecurityConfig {
    * <pre>
    * path                      partner  city_admin  traveler_admin
    * /admin/me                 yes      yes         yes
-   * /admin/attractions/**     no       yes         yes
+   * /admin/attractions/**     no       yes         yes  (includes PUT /{id}/danger, US-09)
    * /admin/staff/**           no       no          yes
    * /admin/partners/**        no       no          yes
    * /admin/rewards/**         no       no          yes

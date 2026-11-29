@@ -334,6 +334,11 @@ Add to `/opt/traveler/.env` (see `.env.example` for how to generate each value):
 - `TRAVELER_QR_PUBLIC_KEY`, its public key for the tourist backend (derivation in `.env.example`).
 - `TRAVELER_VOUCHER_SIGNING_KEY`, the Ed25519 key that signs the QR codes of vouchers, for the
   tourist backend only (generation in `.env.example`). Keep it: a new key changes every voucher's code.
+- Push notifications: the compose file sets `TRAVELER_PUSH_PROVIDER=log` for the tourist backend, so a danger alert
+  writes one log line per device (user id and the masked token) and sends nothing. To switch to Firebase later:
+  create a Firebase project, download a service account key, add its JSON on ONE line to `/opt/traveler/.env` as
+  `TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON`, set `TRAVELER_PUSH_PROVIDER=fcm` (in `.env`; compose reads it) and
+  redeploy. With `fcm` and no key the tourist backend does not start; an unknown provider does not start either.
 - `OBJECT_STORAGE_ACCESS_KEY` and `OBJECT_STORAGE_SECRET_KEY` for RustFS. The
   admin backend creates the bucket (`OBJECT_STORAGE_BUCKET`, default `traveler`).
 

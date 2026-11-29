@@ -110,4 +110,21 @@ class AttractionCatalogServiceTest {
 
     verify(admin, times(1)).getAttractions(null);
   }
+
+  @Test
+  void evictDropsTheFreshCopyAndForgetsAFailedCall() {
+    when(cache.fresh(Language.RO)).thenReturn(Optional.empty());
+    when(cache.last(Language.RO)).thenReturn(Optional.of(last));
+    when(admin.getAttractions(null)).thenThrow(new ResourceAccessException("down"));
+    AttractionCatalogService backingOff =
+        new AttractionCatalogService(admin, cache, Duration.ofMinutes(5));
+    backingOff.get(Language.RO);
+
+    backingOff.evict();
+    org.mockito.Mockito.reset(admin);
+    when(admin.getAttractions(null)).thenReturn(adminAnswer());
+
+    assertThat(backingOff.get(Language.RO).version()).isEqualTo(9);
+    verify(cache).evictFresh();
+  }
 }

@@ -56,6 +56,23 @@ public record Attraction(
         en);
   }
 
+  Attraction withDanger(boolean dangerFlag, String dangerMessage, int dangerRadiusM) {
+    return new Attraction(
+        id,
+        status,
+        location,
+        pointValue,
+        visitMinutes,
+        dangerRadiusM,
+        dangerFlag,
+        dangerMessage,
+        qrVersion,
+        photoKey,
+        version,
+        ro,
+        en);
+  }
+
   Attraction withPhotoKey(String photoKey) {
     return new Attraction(
         id,

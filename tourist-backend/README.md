@@ -731,6 +731,74 @@ One `redemption` row in `outbox_events` per voucher, anonymous: `{"rewardId": "<
 "points": 150}`. No user id and no voucher id. The sender delivers it like the claim events; the admin backend records
 it (statistics come with its later aggregation task).
 
+## Danger alerts and push (US-09)
+
+Code: package `danger` (the flow and the alert check), `push` (providers and device tokens). Migration `V7`
+adds the table `danger_alerts` and `routes.created_at`.
+
+### `POST /internal/v1/attractions/{id}/danger` (admin backend only, service token)
+
+Body `{"dangerFlag", "dangerMessage", "dangerRadiusM"}`, answer `{"affectedTourists", "pointsAwarded"}`
+(`400 INVALID_REQUEST`, `404 ATTRACTION_NOT_FOUND`; contract in `api/tourist-internal-api.yaml`).
+
+1. The cached catalogue is evicted (the last copy stays as the fallback) and read again from the admin backend, so the
+   next `GET /attractions` shows the flag. If the admin backend does not answer, the old copy is patched with the
+   requested state and cached again. Check-ins are refused for a flagged attraction (`DANGEROUS`) and new routes leave
+   it out, both from this copy.
+2. `DangerRecorder` runs ONE transaction: it stores the alert (`danger_alerts`), then for every active route of today
+   that has the attraction as a stop the user has not claimed it inserts a `progress` row (source `danger_award`), a
+   `points_ledger` row (reason `danger_award`, the points pinned in the route), updates the balance (profile row
+   locked, like a claim) and calls `RouteTracker.onClaimed`, which completes the route with the 50% bonus when it was
+   the last stop. `route_completed` goes to the outbox; no `claim` event is written, because a danger award is not a
+   visit. Routes of an earlier day are expired and get nothing.
+3. After the commit the tourists who got points are notified (below). A failed push is logged and never fails the call.
+4. `pointsAwarded` is the total of the stop points; the route bonus is not counted in it.
+
+Clearing the flag evicts the cache again, marks the alert cleared and takes no points back. The call is idempotent by
+state: the same state again awards nothing and sends nothing (the `Idempotency-Key` is not stored). Changing only
+the message or the radius updates the alert and its `flaggedAt`.
+
+`DangerReconciler` (every 30 s, ShedLock, `traveler.danger.reconcile-interval`) compares the catalogue with
+`danger_alerts` and applies every difference the same way. So a flag the admin backend could not deliver (status
+`pending` there) is applied within about a minute, with the points and the pushes.
+
+### `GET /routes/current/alerts?since=<ISO instant>`
+
+The app polls it every 15 s during an active route. `200 {"alerts": [...], "serverTime"}`, `204` when there is no
+active route of today, `400` for a bad `since`. An alert is returned while its attraction is flagged and is a stop of
+the active route, with `attractionId`, `name` (language of the profile), `dangerMessage`, `dangerRadiusM`, `location`,
+`flaggedAt` and `pointsAwarded` (0 when the stop was already claimed).
+
+- With `since`: alerts with `flaggedAt` after it.
+- **Without `since`** (the first poll): only alerts flagged after the active route was made (`routes.created_at`),
+  never a warning from before the route.
+- `serverTime` is five seconds in the past on purpose: an alert is stamped when its transaction starts and shows up
+  when it commits, so a poll in between must not miss it. The app can see an alert twice and shows it once per
+  `attractionId` and `flaggedAt`.
+- If a danger award completes the route, the route is no longer active and the check answers 204; the tourist still
+  gets the push, and the red area comes from the catalogue.
+
+### `PUT /me/device-token`, `DELETE /me/device-token?token=`
+
+`PUT` body `{"platform": "android"|"ios", "token": "<up to 4096 characters>"}` answers 204 (upsert by token; a token
+registered for another account moves to this one). `DELETE` removes the token of the caller (204 also when unknown).
+Tokens go with the account (cascade).
+
+### Push providers
+
+`traveler.push.provider` (env `TRAVELER_PUSH_PROVIDER`, default `log`) picks the `PushSender`; an unknown or blank
+value stops the startup, like the SMS provider.
+
+| Provider | What it does |
+| --- | --- |
+| `log` | Test environment. One INFO line per push: user id, platform and the masked token (`****` and the last 4 characters). Nothing is sent. |
+| `fcm` | Firebase Cloud Messaging HTTP v1 (reaches iOS through APNs). Needs `TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON`, the content of the service account key file; without it the startup fails. |
+
+The push has title "Atenție: <name>" or "Warning: <name>" (language of the profile), body the warning and data
+`{"type": "danger", "attractionId": "..."}`, high priority. `FcmPushSender` signs the service account JWT with the JDK,
+keeps the access token until a minute before it expires and treats 404 `UNREGISTERED` as a dead token (the row is
+deleted). Keys and tokens are never logged. `FcmPushSenderTest` runs it against a fake HTTP server.
+
 ## Resilience and feature flags
 
 NFR-06 and AC-39: when a dependency fails, the feature that needs it is switched
@@ -851,6 +919,8 @@ The apps see the change within about 3 s (cache) plus their poll.
 - `POST /claims`: see QR check-in
 - `POST /routes`, `GET /routes/current`, `DELETE /routes/current`: see Routes
 - `GET /rewards`, `POST /vouchers`, `GET /me/vouchers`: see Rewards and vouchers
+- `GET /routes/current/alerts`, `PUT` and `DELETE /me/device-token`: see Danger alerts and push
+- `POST /internal/v1/attractions/{id}/danger`: see Danger alerts and push
 - `GET /features`: see Resilience and feature flags
 - `/actuator/health`: health, including the database; `/actuator/health/resilience`: circuit breaker states (internal)
 - `/v3/api-docs`: OpenAPI description
