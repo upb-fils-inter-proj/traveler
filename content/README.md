@@ -12,6 +12,7 @@ Owner of this folder: see [`.github/CODEOWNERS`](../.github/CODEOWNERS).
 | --- | --- |
 | [`attractions/README.md`](attractions/README.md) | The list of 10 attractions (proposed until the team agrees on it) |
 | `attractions/<NN>-<slug>.md` | One file per researched attraction, for example `01-peles-castle.md` |
+| [`tools/README.md`](tools/README.md) | The import tool that loads the attractions into the admin backend and downloads the QR PDFs |
 
 `NN` is the position in the agreed list (two digits) and `slug` is the English
 name in lower case with hyphens.

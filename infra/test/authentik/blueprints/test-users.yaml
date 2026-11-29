@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+#
+# TEST ENVIRONMENT ONLY. One user per Traveler role, so every role can be tried
+# without creating accounts by hand. Leave this file out of a production
+# deployment. Passwords come from the worker's environment (see ../../.env.example):
+# they are set every time the blueprint is applied, so changing a variable and
+# applying again changes the password. Roles are not stored in authentik:
+# ../../seed-staff.sh writes them to the admin database. See ../../DEPLOY.md.
+version: 1
+metadata:
+  name: Traveler - Test users
+entries:
+  - model: authentik_core.user
+    identifiers:
+      username: traveler-test-tourist
+    attrs:
+      name: Test Tourist
+      email: traveler-test-tourist@test.traveller.invalid
+      is_active: true
+      path: users/traveler-test
+      password: !Env TEST_TOURIST_PASSWORD
+  - model: authentik_core.user
+    identifiers:
+      username: traveler-test-partner
+    attrs:
+      name: Test Partner
+      email: traveler-test-partner@test.traveller.invalid
+      is_active: true
+      path: users/traveler-test
+      password: !Env TEST_PARTNER_PASSWORD
+  - model: authentik_core.user
+    identifiers:
+      username: traveler-test-city-admin
+    attrs:
+      name: Test City Admin
+      email: traveler-test-city-admin@test.traveller.invalid
+      is_active: true
+      path: users/traveler-test
+      password: !Env TEST_CITY_ADMIN_PASSWORD
+  - model: authentik_core.user
+    identifiers:
+      username: traveler-test-traveler-admin
+    attrs:
+      name: Test Traveler Admin
+      email: traveler-test-traveler-admin@test.traveller.invalid
+      is_active: true
+      path: users/traveler-test
+      password: !Env TEST_TRAVELER_ADMIN_PASSWORD

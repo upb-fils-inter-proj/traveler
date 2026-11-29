@@ -42,12 +42,34 @@ browser's Web Crypto API.
 
 Tokens stay in `sessionStorage`, nothing auth-related is written to
 `localStorage`. Silent token renewal is not set up yet: when the session
-expires, the user signs in again. Role checks are not part of this skeleton.
+expires, the user signs in again.
+
+## Admin API
+
+The app calls the admin backend on its own origin, with relative URLs under
+`/admin/...` and the user's access token in an `Authorization: Bearer` header
+(`src/api/`). Errors come back as Spring ProblemDetail: the app shows a
+translated summary, the server's `detail`, and each field error from `errors`
+next to the matching form field.
+
+In production the web server or gateway that serves the app has to route
+`/admin/` to the admin backend. During development `npm run dev` (and
+`npm run preview`) forward `/admin/` to `VITE_ADMIN_API_PROXY_TARGET`, which
+defaults to `http://localhost:8080`. Set it in `.env` when the backend runs
+elsewhere and restart the dev server.
+
+The backend decides who is staff and which role they have. Right after
+sign-in the app asks `GET /admin/me` once (`src/auth/RequireStaff.tsx`) and
+shares the answer with the whole app (`useStaff`). On a 403, or a role the app
+does not know, a full-page "No access" screen replaces the app: no header, no
+menu and no section pages, only the signed-in account and a sign-out button.
+Any other failure (network, 5xx) shows an error screen with a retry button.
 
 ## Sections
 
 After signing in, a header shows the signed-in user with a sign-out button, and
-a side menu links to three sections that are empty for now:
+a side menu links to the sections the user's role may use. City Administrator
+holds the attraction screens; the other two are empty for now:
 
 | Section                 | Route                      |
 | ----------------------- | -------------------------- |
@@ -55,8 +77,64 @@ a side menu links to three sections that are empty for now:
 | Partner                 | `/partner`                 |
 | Traveler Administration | `/traveler-administration` |
 
-The sections are listed in `src/sections.ts`, which drives both the menu and the
-routes.
+| Role             | Sections                                                |
+| ---------------- | ------------------------------------------------------- |
+| `city_admin`     | City Administrator                                      |
+| `partner`        | Partner                                                 |
+| `traveler_admin` | City Administrator, Partner and Traveler Administration |
+
+The sections and the roles that may use them are listed in `src/sections.ts`,
+which drives both the menu and the routes. Opening a section the role may not
+use redirects to the first section it may use. Only `city_admin` and
+`traveler_admin` can manage attractions.
+
+## Attractions
+
+In the City Administrator section:
+
+- The list shows the Romanian and English name, status, points and version of
+  each attraction, sorted by the backend. A checkbox also shows removed ones.
+- The form for a new or existing attraction has the name, description and the
+  optional history and sources in Romanian and English side by side, the
+  points, the visit duration and the location. The checks match the API
+  contract, so most mistakes are shown before anything is sent.
+- The location is set on an OpenStreetMap map (Leaflet with `react-leaflet`,
+  with the OpenStreetMap attribution) by clicking or dragging the pin, or by
+  typing the latitude and longitude. The map starts at Sinaia. Leaflet is only
+  downloaded when a form opens.
+- A saved attraction can be closed, reopened or removed. Removing asks first
+  and is final.
+- Photos: any image file is scaled down to at most 1600 pixels on the longer
+  side and converted to WebP (quality 0.85) in the browser, then uploaded. The
+  current photo is downloaded with the access token and shown from memory.
+- "Print QR code" downloads the PDF with the QR code. "Generate new QR code"
+  asks first, because the codes already printed stop working.
+
+## Staff accounts
+
+In the Traveler Administration section (Traveler administrators only, the
+backend checks the role on every `/admin/staff` call too):
+
+- The list shows email, name, role, status, whether two-factor authentication
+  is required, the creation date and the last sign-in. A checkbox also shows
+  deactivated accounts (`includeDeactivated=true`).
+- "New staff account" asks for email, name (1 to 120 characters) and role. The
+  checks match the API contract. The server's field errors are shown next to
+  the fields, and an email that is already used (`EMAIL_TAKEN`) is shown on the
+  email field. A partner role shows a note: the partner's store is created
+  separately.
+- After a successful create, and after "New setup link", the one-time setup
+  link is shown in the dialog with a Copy button and a warning. The link is
+  only kept in the dialog: it is gone when the dialog closes and is never
+  stored or logged.
+- Per row: change role, deactivate or reactivate (each asks first;
+  deactivating explains that the person loses access within a minute) and new
+  setup link (not for deactivated accounts). Change role and deactivate are
+  disabled on your own row (compared by the email from `GET /admin/me`). If
+  the server refuses anyway (`SELF_CHANGE`), its message is shown. The row is
+  updated from the server's answer.
+- The dialogs move the focus inside, keep it there, close with Escape and give
+  the focus back to the button that opened them.
 
 ## Languages
 

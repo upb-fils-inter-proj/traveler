@@ -28,7 +28,8 @@ export IMAGE_TAG="$tag"
 compose() { docker compose --env-file "$ENV_FILE" "$@"; }
 
 if docker image inspect "traveler/tourist-backend:$tag" >/dev/null 2>&1 \
-  && docker image inspect "traveler/admin-backend:$tag" >/dev/null 2>&1; then
+  && docker image inspect "traveler/admin-backend:$tag" >/dev/null 2>&1 \
+  && docker image inspect "traveler/admin-gateway:$tag" >/dev/null 2>&1; then
   echo "Images for $tag are already on this host: starting them without a build."
   build_flag="--no-build"
 else
@@ -36,7 +37,7 @@ else
   build_flag="--build"
 fi
 
-if ! compose up -d "$build_flag" --wait --wait-timeout 300 --remove-orphans; then
+if ! compose up -d "$build_flag" --wait --wait-timeout 600 --remove-orphans; then
   echo "The deployment of $tag did not become healthy." >&2
   compose ps >&2 || true
   compose logs --tail 50 tourist-backend admin-backend >&2 || true
