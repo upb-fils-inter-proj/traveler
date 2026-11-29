@@ -1,6 +1,7 @@
 package ro.upb.traveler.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.awaitCancellation
 import org.jetbrains.compose.resources.stringResource
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.map.MaplibreMap
@@ -74,23 +74,13 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val tracker = module.tracker
 
-    // Foreground only: the catalogue is polled and the position is read while the app is on screen.
+    // Foreground only: the catalogue is polled while the map is on screen. The position is read by the app (MapModule.runLocation).
     LaunchedEffect(module, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { module.pollCatalogue() }
     }
     // The active route is read from the backend when the map comes to the foreground (it was restored from the database).
     LaunchedEffect(module, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { module.routes.sync() }
-    }
-    LaunchedEffect(tracker, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            tracker.start()
-            try {
-                awaitCancellation()
-            } finally {
-                tracker.stop()
-            }
-        }
     }
 
     val lang = if (Locale.current.language == "en") "en" else "ro"
@@ -100,8 +90,13 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
     val location by tracker.location.collectAsState()
     val permission by tracker.permission.collectAsState()
     val userPosition = location?.let { GeoPoint(it.latitude, it.longitude) }
-    // A fix that is not accurate enough is drawn, but it must not highlight an attraction.
-    val usablePosition = location?.takeIf { (it.accuracyM ?: 0f) <= MAX_USABLE_ACCURACY_M }?.let { GeoPoint(it.latitude, it.longitude) }
+    val checkInAllowed by tracker.checkInAllowed.collectAsState()
+    val banner by module.feedback.banner.collectAsState()
+    val dimmed by module.feedback.dimmed.collectAsState()
+    // The last known position is drawn, but it must not highlight an attraction: that needs a fresh, accurate fix.
+    val usablePosition = location
+        ?.takeIf { checkInAllowed && (it.accuracyM ?: 0f) <= MAX_USABLE_ACCURACY_M }
+        ?.let { GeoPoint(it.latitude, it.longitude) }
 
     LaunchedEffect(usablePosition, attractions) { module.proximity.update(usablePosition, attractions) }
     val nearby by module.proximity.nearby.collectAsState()
@@ -128,6 +123,7 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
             highlightedId = nearby?.attraction?.id,
             userPosition = userPosition,
             accent = accent,
+            userDimmed = dimmed,
             onMarkerClick = { selectedId = it },
         )
         RouteBadgeLayers(route = activeRoute)
@@ -150,14 +146,19 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
             )
         }
 
-        if (!promptDismissed) {
-            LocationPrompt(
-                permission = permission,
-                onAllow = tracker::requestPermission,
-                onOpenSettings = tracker::openSettings,
-                onDismiss = { promptDismissed = true },
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 40.dp, start = 16.dp, end = 16.dp),
-            )
+        Column(
+            modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 40.dp, start = 16.dp, end = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LocationBannerView(banner = banner)
+            if (!promptDismissed) {
+                LocationPrompt(
+                    permission = permission,
+                    onAllow = tracker::requestPermission,
+                    onOpenSettings = tracker::openSettings,
+                    onDismiss = { promptDismissed = true },
+                )
+            }
         }
 
         Column(

@@ -1,7 +1,20 @@
 import { useTranslation } from 'react-i18next'
 import type { ApiError, FieldError } from './client.ts'
 
-function summaryKey(status: number) {
+const CODE_KEYS = {
+  EMAIL_TAKEN: 'api.errors.emailTaken',
+  ACCOUNT_DEACTIVATED: 'api.errors.accountDeactivated',
+  SELF_CHANGE: 'api.errors.selfChange',
+  NOT_A_PARTNER: 'api.errors.notAPartner',
+  STORE_EXISTS: 'api.errors.storeExists',
+  PARTNER_DEACTIVATED: 'api.errors.partnerDeactivated',
+  ALREADY_REMOVED: 'api.errors.alreadyRemoved',
+  STORE_DEACTIVATED: 'api.errors.storeDeactivated',
+  NO_STORE: 'api.errors.noStore',
+} as const
+
+function summaryKey(status: number, code: string | null) {
+  if (code !== null && code in CODE_KEYS) return CODE_KEYS[code as keyof typeof CODE_KEYS]
   switch (status) {
     case 0:
       return 'api.errors.network'
@@ -17,6 +30,8 @@ function summaryKey(status: number) {
       return 'api.errors.conflict'
     case 413:
       return 'api.errors.tooLarge'
+    case 502:
+      return 'api.errors.badGateway'
     case 415:
       return 'api.errors.unsupportedType'
     default:
@@ -38,7 +53,7 @@ export default function ApiErrorMessage({ error, fieldErrors, onRetry }: ApiErro
 
   return (
     <div className="error-box" role="alert">
-      <p>{t(summaryKey(error.status), { status: error.status })}</p>
+      <p>{t(summaryKey(error.status, error.code), { status: error.status })}</p>
       {error.detail !== null && <p>{t('api.detail', { detail: error.detail })}</p>}
       {listed.length > 0 && (
         <ul>

@@ -50,6 +50,7 @@ fun AttractionLayers(
     highlightedId: String?,
     userPosition: GeoPoint?,
     accent: Color,
+    userDimmed: Boolean = false,
     onMarkerClick: (String) -> Unit,
 ) {
     val dangerSource = rememberGeoJsonSource(GeoJsonData.JsonString(MapGeoJson.dangerAreas(attractions)))
@@ -98,6 +99,18 @@ fun AttractionLayers(
         },
     )
 
-    CircleLayer(id = "user-halo", source = userSource, color = const(accent), opacity = const(0.25f), radius = const(16.dp))
-    CircleLayer(id = "user-dot", source = userSource, color = const(accent), radius = const(7.dp), strokeColor = const(MapColors.White), strokeWidth = const(2.dp))
+    // The last known position (GPS lost or weak) is drawn dimmed: no halo, a faded dot with a grey rim.
+    if (userDimmed) {
+        CircleLayer(
+            id = "user-dot-dimmed",
+            source = userSource,
+            color = const(accent.copy(alpha = 0.4f)),
+            radius = const(7.dp),
+            strokeColor = const(MapColors.Closed),
+            strokeWidth = const(2.dp),
+        )
+    } else {
+        CircleLayer(id = "user-halo", source = userSource, color = const(accent), opacity = const(0.25f), radius = const(16.dp))
+        CircleLayer(id = "user-dot", source = userSource, color = const(accent), radius = const(7.dp), strokeColor = const(MapColors.White), strokeWidth = const(2.dp))
+    }
 }

@@ -49,6 +49,11 @@ val generateBuildConfig = tasks.register("generateBuildConfig") {
 }
 
 kotlin {
+    // PlatformFileSaver is an expect/actual class (the Android one needs an activity, the iOS one a view controller).
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     listOf(iosArm64(), iosSimulatorArm64()).forEach { iosTarget ->
         iosTarget.binaries.framework {
             baseName = "Shared"
@@ -91,6 +96,8 @@ kotlin {
                 implementation(libs.ktor.client.content.negotiation)
                 implementation(libs.ktor.serialization.kotlinx.json)
                 implementation(libs.kotlinx.serialization.json)
+                implementation(libs.kotlinx.datetime)
+                implementation(libs.qrose.encoder.matrix)
             }
         }
         commonTest.dependencies {
@@ -120,6 +127,8 @@ kotlin {
         }
         getByName("androidHostTest").dependencies {
             implementation(libs.sqldelight.sqlite.driver)
+            // Test only: decodes the generated QR matrix, to prove that a scanner can read it.
+            implementation(libs.zxing.core)
         }
     }
 }

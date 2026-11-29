@@ -8,7 +8,9 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.provider.Settings
@@ -21,35 +23,39 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * [LocationTracker] on the LocationManager of Android: the GPS and the network provider, a fix at most every
- * 5 s and only after 10 m of movement. The play-services-location library (FusedLocationProviderClient) is not
- * used: it needs Google Play services, adds a dependency to check and to lock, and the platform API is enough
- * for one position every few seconds. US-03 can switch to it if it needs better accuracy.
+ * [LocationSource] on the LocationManager of Android. [DefaultLocationTracker] adds the GPS state on top of it.
+ * The play-services-location library (FusedLocationProviderClient) is not used: it needs Google Play services, adds a
+ * dependency to check and to lock, and the platform API is enough.
+ *
+ * What it asks for depends on the [AccuracyMode]:
+ * - Android 12 and later with the system fused provider: one request with the quality `HIGH_ACCURACY` or
+ *   `BALANCED_POWER_ACCURACY`. The system chooses GPS, Wi-Fi and cell by itself.
+ * - Otherwise [AccuracyMode.High] listens to the GPS provider, and [AccuracyMode.Balanced] to the network provider
+ *   (cell and Wi-Fi, a fraction of the power of the GPS). A provider that is off or missing is replaced by the other one.
  *
  * The permission dialog needs an activity: [attach] it in `onCreate`, before the activity is started, and
  * [detach] it in `onDestroy`. Call [refreshPermission] in `onResume`, because the user may have changed the
  * permission in the settings.
  */
-class AndroidLocationTracker(private val context: Context) : LocationTracker {
+class AndroidLocationTracker(private val context: Context) : LocationSource {
     private val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     private val mutablePermission = MutableStateFlow(if (hasPermission()) LocationPermission.Granted else LocationPermission.NotAsked)
-    private val mutableLocation = MutableStateFlow<UserLocation?>(null)
     private var launcher: ActivityResultLauncher<Array<String>>? = null
-    private var wanted = false
-    private var listening = false
+    private var request: SamplingRequest? = null
+    private var fixes: FixListener? = null
+    private var registered = false
 
     override val permission: StateFlow<LocationPermission> = mutablePermission.asStateFlow()
-    override val location: StateFlow<UserLocation?> = mutableLocation.asStateFlow()
 
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            mutableLocation.value = location.toUserLocation()
+            fixes?.onFix(location.toUserLocation())
         }
 
-        // The other callbacks are implemented because they are abstract before Android 11.
-        override fun onProviderEnabled(provider: String) = Unit
+        // A provider that the user switches on or off changes what can be listened to.
+        override fun onProviderEnabled(provider: String) = reapply()
 
-        override fun onProviderDisabled(provider: String) = Unit
+        override fun onProviderDisabled(provider: String) = reapply()
 
         @Deprecated("Not called since Android 10")
         @Suppress("OVERRIDE_DEPRECATION")
@@ -73,7 +79,6 @@ class AndroidLocationTracker(private val context: Context) : LocationTracker {
             askedNow || mutablePermission.value == LocationPermission.Denied -> LocationPermission.Denied
             else -> LocationPermission.NotAsked
         }
-        if (wanted) updateListening()
     }
 
     override fun requestPermission() {
@@ -91,44 +96,66 @@ class AndroidLocationTracker(private val context: Context) : LocationTracker {
         context.startActivity(intent)
     }
 
-    override fun start() {
-        wanted = true
-        updateListening()
+    override fun start(request: SamplingRequest, listener: FixListener) {
+        this.request = request
+        fixes = listener
+        reapply()
     }
 
     override fun stop() {
-        wanted = false
-        updateListening()
+        request = null
+        fixes = null
+        unregister()
     }
 
-    private fun updateListening() {
-        val shouldListen = wanted && hasPermission()
-        if (shouldListen == listening) return
-        if (shouldListen) startUpdates() else {
-            manager.removeUpdates(listener)
-            listening = false
-        }
+    private fun unregister() {
+        if (registered) manager.removeUpdates(listener)
+        registered = false
     }
 
-    @SuppressLint("MissingPermission") // hasPermission() was checked by the caller; SecurityException is caught as well.
-    private fun startUpdates() {
-        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
-            try {
-                if (!manager.isProviderEnabled(provider)) continue
-                manager.requestLocationUpdates(provider, LOCATION_INTERVAL_MS, LOCATION_MIN_DISTANCE_M, listener, Looper.getMainLooper())
-                listening = true
-                // A recent fix of the system shows the position at once, before the first update arrives.
-                if (mutableLocation.value == null) {
-                    manager.getLastKnownLocation(provider)
-                        ?.takeIf { System.currentTimeMillis() - it.time <= RECENT_FIX_MS }
-                        ?.let { mutableLocation.value = it.toUserLocation() }
-                }
-            } catch (_: SecurityException) {
-                // The permission was taken away while the app runs: refreshPermission() sees it on the next resume.
-            } catch (_: IllegalArgumentException) {
-                // The device has no such provider.
+    /** Registers for the current request, replacing an older registration. */
+    @SuppressLint("MissingPermission") // The tracker starts the source only with the permission; SecurityException is caught as well.
+    private fun reapply() {
+        val request = request ?: return
+        unregister()
+        try {
+            val provider = chooseProvider(request.mode) ?: return
+            if (provider == LocationManager.FUSED_PROVIDER && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val quality = if (request.mode == AccuracyMode.High) LocationRequest.QUALITY_HIGH_ACCURACY else LocationRequest.QUALITY_BALANCED_POWER_ACCURACY
+                val fused = LocationRequest.Builder(request.intervalMs)
+                    .setQuality(quality)
+                    .setMinUpdateDistanceMeters(request.distanceM)
+                    .build()
+                manager.requestLocationUpdates(provider, fused, ContextCompat.getMainExecutor(context), listener)
+            } else {
+                manager.requestLocationUpdates(provider, request.intervalMs, request.distanceM, listener, Looper.getMainLooper())
             }
+            registered = true
+            // A recent fix of the system shows the position at once, before the first update arrives.
+            manager.getLastKnownLocation(provider)
+                ?.takeIf { System.currentTimeMillis() - it.time <= RECENT_FIX_MS }
+                ?.let { fixes?.onCachedFix(it.toUserLocation()) }
+        } catch (_: SecurityException) {
+            // The permission was taken away while the app runs: refreshPermission() sees it on the next resume.
+        } catch (_: IllegalArgumentException) {
+            // The device has no such provider.
         }
+    }
+
+    private fun chooseProvider(mode: AccuracyMode): String? {
+        fun enabled(provider: String) = try {
+            manager.isProviderEnabled(provider)
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+        val fused = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && enabled(LocationManager.FUSED_PROVIDER)
+        if (fused) return LocationManager.FUSED_PROVIDER
+        val order = if (mode == AccuracyMode.High) {
+            listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        } else {
+            listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+        }
+        return order.firstOrNull { enabled(it) }
     }
 
     private fun hasPermission(): Boolean =
