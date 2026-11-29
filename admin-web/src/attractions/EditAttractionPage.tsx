@@ -43,6 +43,7 @@ export default function EditAttractionPage() {
               attraction={attraction.data}
               submitLabel={t('attractions.form.save')}
               readOnly={attraction.data.status === 'removed'}
+              dangerRadiusM={attraction.data.dangerFlag ? attraction.data.dangerRadiusM : null}
               onSave={async (input) => {
                 setSaved(false)
                 setAttraction(await updateAttraction(api, id, input))

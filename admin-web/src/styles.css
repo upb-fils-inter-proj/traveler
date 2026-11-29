@@ -535,3 +535,43 @@ tr.status-removed td {
 .app-content .notice p {
   margin: 0.25rem 0;
 }
+
+.badge-danger {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0 0.5rem;
+  border-radius: 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #fff;
+  background: #b42318;
+}
+
+.location-map-preview {
+  height: 16rem;
+}
+
+.radius-inputs {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.radius-inputs input[type='number'] {
+  width: 7rem;
+}
+
+.radius-inputs input[type='range'] {
+  flex: 1;
+}
+
+.safety-panel .success {
+  color: #1a5f2d;
+  font-weight: 600;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}

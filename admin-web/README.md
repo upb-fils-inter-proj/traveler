@@ -111,6 +111,24 @@ In the City Administrator section:
 - "Print QR code" downloads the PDF with the QR code. "Generate new QR code"
   asks first, because the codes already printed stop working.
 
+### Danger flag
+
+Contract: `PUT /admin/attractions/{id}/danger` (`S5_API.md`, US-09).
+
+- The list shows a red "Dangerous" badge on flagged attractions (the warning
+  text is its tooltip) and a "Dangerous only" filter (`?dangerousOnly=true`).
+- The edit page has a "Safety" panel with the current state. "Flag as
+  dangerous" opens a dialog with the warning text (1 to 500 characters, one
+  field), the radius (10 to 2000 m, a number input and a slider, starting at
+  the current radius or 100 m) and a map preview with a red circle around the
+  pin. The result is announced in a live region: how many tourists received the
+  points (`immediate`), or that the flag reaches the app within a minute
+  (`pending`).
+- "Remove flag" asks first and sends `dangerFlag: false`. A 409 means the
+  attraction was removed. The edit page map shows the red circle while the
+  attraction is flagged. Partners never see it: the attractions section is
+  only for `city_admin` and `traveler_admin`.
+
 ## Staff accounts
 
 In the Traveler Administration section (Traveler administrators only, the
@@ -170,6 +188,45 @@ US-12 backend to work live.
   `PARTNER_DEACTIVATED`, `ALREADY_REMOVED`, `STORE_DEACTIVATED`, `NO_STORE`, as
   well as `EMAIL_TAKEN` and `ACCOUNT_DEACTIVATED`) has a Romanian and English
   message in `ApiErrorMessage`.
+
+## Voucher scanner and store statistics
+
+In the Partner section, for the `partner` role only (a Traveler administrator is sent back to "My store"):
+
+- **Scan voucher** (large button, `/partner/scan`) opens a full-screen page for the partner's device. It asks for the
+  rear camera with `getUserMedia` and reads QR codes with the browser's native `BarcodeDetector` where it exists, and
+  with [`jsQR`](https://github.com/cozmo/jsQR) 1.4.0 otherwise. jsQR was chosen because it is small, has no
+  dependencies, runs in the browser only and is Apache-2.0 licensed; `@zxing/browser` needs `@zxing/library` and is
+  several times larger. It is loaded only when the page opens, and `npm audit` reports no vulnerabilities. The camera
+  needs HTTPS (or `localhost`). Every camera track is stopped when the page is left.
+- If the camera is denied, missing or unsupported, the page explains how to allow it and the code can be typed in
+  the text field instead. That field is always shown.
+- Only codes starting with `TRVV1.` are sent to `POST /admin/my-store/vouchers/redeem`. Any other code shows "Not a
+  Traveler voucher" without a request. The same code seen again within 3 seconds is ignored.
+- The answer fills the screen and is announced to screen readers (`role="alert"`, assertive): green "Accepted" with
+  the reward and points, red "Already used" with the time, red "Expired" with the date, "Wrong store", "Not a Traveler
+  voucher", "No store". "Scan next" goes back to the camera. While waiting the page shows progress, says it is still
+  checking after 2 seconds and gives up after 10 seconds. A timeout or a 502 shows "Try again" and nothing is
+  changed. Each new code gets a fresh `Idempotency-Key`; "Try again" reuses it, so a retry after a lost answer shows
+  the first answer instead of "Already used".
+- **My statistics** (`/partner/statistics`) shows redemptions and points per reward in a table and redemptions per
+  day as a bar list, for the last 30 days by default. Both dates can be changed (at most 366 days). Only aggregated
+  numbers of the partner's own store are shown.
+
+In tests the camera component (`src/partner/QrScanner.tsx`) is replaced by a stub, the same way the map is.
+
+## Statistics and tourist accounts
+
+- **Statistics** (`/city-administrator/statistics`, roles `city_admin` and
+  `traveler_admin`): filters for the attraction and a date range (last 30 days
+  at first, at most 366), totals, a per-day chart (Recharts, loaded on demand)
+  with the same numbers as a table, and a per-attraction table. Traveler
+  Administration also gets a Rewards tab with redemptions per reward and store.
+  Only aggregated numbers are shown, never names, accounts or positions.
+- **Tourist accounts** (`/traveler-administration/tourists`, `traveler_admin`):
+  search by name or id, a paged table with the masked phone, and Deactivate or
+  Reactivate with a confirmation. A 502 shows that the tourist service did not
+  answer, with a retry. The list accepts the count as `total` or `totalItems`.
 
 ## Languages
 

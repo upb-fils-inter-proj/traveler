@@ -38,6 +38,11 @@
     "travelerAdministration": "Traveler Administration",
     "empty": "This section is empty for now."
   },
+  "cityAdmin": {
+    "menu": "City Administrator pages",
+    "attractions": "Attractions",
+    "statistics": "Statistics"
+  },
   "access": {
     "checking": "Checking your access…",
     "deniedTitle": "No access",
@@ -268,7 +273,8 @@
     "staff": "Staff accounts",
     "partners": "Partner stores",
     "rewards": "Rewards",
-    "removals": "Reward removals"
+    "removals": "Reward removals",
+    "tourists": "Tourist accounts"
   },
   "partners": {
     "title": "Partner stores",
@@ -462,6 +468,110 @@
       "tooLong": "Use at most {{max}} characters."
     }
   },
+  "stats": {
+    "title": "Statistics",
+    "intro": "Aggregated numbers about the attractions. No names, accounts or positions of tourists are shown.",
+    "filters": "Filters",
+    "attraction": "Attraction",
+    "allAttractions": "All attractions",
+    "from": "From",
+    "to": "To",
+    "rangeHint": "The last 30 days are shown first. The range can be at most 366 days.",
+    "range": {
+      "missing": "Enter both dates.",
+      "order": "The start date must not be after the end date.",
+      "tooLong": "The range can be at most 366 days."
+    },
+    "tabs": {
+      "label": "Statistics views",
+      "overview": "Overview",
+      "rewards": "Rewards"
+    },
+    "loading": "Loading the statistics…",
+    "updated": "Statistics for {{from}} to {{to}} loaded.",
+    "totals": {
+      "title": "Totals",
+      "claims": "Claims",
+      "routeInclusions": "Route inclusions",
+      "redemptions": "Redemptions",
+      "pointsSpent": "Points spent"
+    },
+    "chart": {
+      "title": "Per day",
+      "loading": "Loading the chart…",
+      "alt": "Line chart of claims, route inclusions and redemptions per day from {{from}} to {{to}}. The same numbers are in the table below.",
+      "failed": "The chart could not be loaded. The numbers are in the table below.",
+      "tableToggle": "Show the daily numbers as a table",
+      "tableCaption": "Claims, route inclusions and redemptions per day",
+      "day": "Day"
+    },
+    "attractions": {
+      "title": "Per attraction",
+      "caption": "Claims and route inclusions per attraction",
+      "name": "Attraction",
+      "empty": "There are no numbers for this period."
+    },
+    "empty": "There is no activity in this period.",
+    "rewards": {
+      "title": "Redemptions per reward and store",
+      "caption": "Redemptions per reward and store",
+      "reward": "Reward",
+      "store": "Store",
+      "redemptions": "Redemptions",
+      "pointsSpent": "Points spent",
+      "loading": "Loading the reward statistics…",
+      "empty": "No reward was redeemed in this period.",
+      "total": "Total"
+    }
+  },
+  "tourists": {
+    "title": "Tourist accounts",
+    "intro": "Tourist accounts of the mobile app, with the minimum of personal data needed to find and manage an account.",
+    "search": "Search by name or account id",
+    "searchButton": "Search",
+    "clear": "Clear search",
+    "loading": "Loading the tourist accounts…",
+    "empty": "There are no tourist accounts to show.",
+    "noMatch": "No tourist account matches “{{query}}”.",
+    "unavailable": "The tourist service did not answer. Nothing was changed. Try again in a moment.",
+    "columns": {
+      "name": "Name",
+      "phone": "Phone (masked)",
+      "status": "Status",
+      "created": "Created",
+      "lastLogin": "Last sign-in",
+      "actions": "Actions"
+    },
+    "noProfile": "Profile not completed",
+    "neverSignedIn": "Never",
+    "status": {
+      "active": "Active",
+      "deactivated": "Deactivated",
+      "profile_pending": "Profile pending"
+    },
+    "paging": {
+      "label": "Pages of tourist accounts",
+      "previous": "Previous",
+      "next": "Next",
+      "position": "Page {{page}} of {{pages}}"
+    },
+    "actions": {
+      "deactivate": "Deactivate",
+      "reactivate": "Reactivate",
+      "deactivateFor": "Deactivate the account of {{name}}",
+      "reactivateFor": "Reactivate the account of {{name}}",
+      "deactivateTitle": "Deactivate this account?",
+      "deactivateText": "The account of {{name}} will be deactivated. The person loses access within 1 minute and is signed out of the app.",
+      "reactivateTitle": "Reactivate this account?",
+      "reactivateText": "The account of {{name}} will be active again. The person can sign in to the app again.",
+      "deactivateConfirm": "Deactivate account",
+      "reactivateConfirm": "Reactivate account",
+      "cancel": "Cancel",
+      "deactivateDone": "The account of {{name}} was deactivated. Access ends within 1 minute.",
+      "reactivateDone": "The account of {{name}} was reactivated."
+    },
+    "unnamed": "Account {{id}}"
+  },
   "myStore": {
     "loading": "Loading your store…",
     "loadingRewards": "Loading the rewards…",
@@ -481,5 +591,114 @@
     "removedDone": "The reward {{title}} was removed from your store.",
     "adminNote": "The Partner section shows the store of a partner account, so it is empty for Traveler Administration. Manage stores and rewards in Traveler Administration.",
     "adminLink": "Go to Partner stores"
+  },
+  "scan": {
+    "button": "Scan voucher",
+    "title": "Scan voucher",
+    "close": "Back to My store",
+    "cameraLabel": "Camera view. Point the camera at the QR code of the voucher.",
+    "starting": "Starting the camera…",
+    "hint": "Hold the voucher QR code inside the picture.",
+    "camera": {
+      "denied": "The camera is blocked, so vouchers cannot be scanned. You can still enter the code by hand below.",
+      "allowHow": "To allow the camera, tap the lock or camera icon next to the web address, set Camera to Allow and reload this page.",
+      "unsupported": "This browser or connection cannot use the camera. The page must be opened over HTTPS. Enter the code by hand below.",
+      "notFound": "No camera was found on this device. Enter the code by hand below.",
+      "error": "The camera could not be started. Reload the page or enter the code by hand below."
+    },
+    "manualLabel": "Voucher code (without the camera)",
+    "manualHint": "Type or paste the code shown under the QR code. It starts with {{prefix}}",
+    "manualSubmit": "Check code",
+    "checking": "Checking the voucher…",
+    "slow": "Still checking, please wait.",
+    "next": "Scan next",
+    "retry": "Try again",
+    "result": {
+      "accepted": "Accepted",
+      "points": "Points spent: {{points}}",
+      "used": "Already used",
+      "usedAt": "Used on {{time}}",
+      "usedNoTime": "This voucher was used before.",
+      "expired": "Expired",
+      "expiredOn": "Expired on {{date}}",
+      "expiredNoDate": "This voucher has expired.",
+      "wrongStore": "Wrong store",
+      "wrongStoreText": "This voucher belongs to another store.",
+      "invalid": "Not a Traveler voucher",
+      "invalidText": "This code is not a Traveler voucher. Nothing was checked.",
+      "noStore": "No store",
+      "noStoreText": "Your account has no store yet. Contact Traveler Administration.",
+      "unavailable": "Could not check the voucher",
+      "unavailableText": "The voucher service did not answer. Nothing was changed.",
+      "timedOutText": "The check took too long.",
+      "failed": "Could not check the voucher",
+      "failedText": "Something went wrong (error {{status}}). Nothing was changed."
+    }
+  },
+  "partnerStats": {
+    "menu": "Partner pages",
+    "myStore": "My store",
+    "title": "My statistics",
+    "hint": "Aggregated numbers for your store only. No tourist is shown.",
+    "range": "Period",
+    "from": "From",
+    "to": "To",
+    "errors": {
+      "missing": "Choose both dates.",
+      "order": "The start date cannot be after the end date.",
+      "tooLong": "The period can be at most {{max}} days."
+    },
+    "loading": "Loading the statistics…",
+    "empty": "No voucher was used at your store in this period.",
+    "perReward": "Redemptions per reward",
+    "perDay": "Redemptions per day",
+    "columns": {
+      "reward": "Reward",
+      "redemptions": "Redemptions",
+      "points": "Points spent"
+    },
+    "total": "Total"
+  },
+  "danger": {
+    "badge": "Dangerous",
+    "badgeTitle": "Danger warning: {{message}}",
+    "filter": "Dangerous only",
+    "title": "Safety",
+    "stateSafe": "No danger warning is active for this attraction.",
+    "stateDangerous": "Flagged as dangerous. Tourists near it are warned.",
+    "stateMessage": "Warning text: {{message}}",
+    "stateRadius": "Warning radius: {{radius}} m",
+    "flag": "Flag as dangerous",
+    "edit": "Change the warning",
+    "remove": "Remove flag",
+    "removeConfirmTitle": "Remove the danger flag?",
+    "removeConfirmText": "The warning stops for tourists. You can flag the attraction again at any time.",
+    "removeConfirm": "Remove flag",
+    "dialogTitle": "Flag {{name}} as dangerous",
+    "dialogIntro": "Tourists on a route within the radius receive the warning and the points of this attraction.",
+    "message": "Warning text",
+    "messageHint": "Shown to tourists in the app, up to {{max}} characters. Romanian is typical.",
+    "radius": "Danger radius (meters)",
+    "radiusHint": "Between {{min}} and {{max}} meters.",
+    "radiusSlider": "Danger radius, slider",
+    "preview": "The red circle on the map shows the area of the warning.",
+    "mapLoading": "Loading the map…",
+    "submit": "Flag as dangerous",
+    "saving": "Sending…",
+    "cancel": "Cancel",
+    "errors": {
+      "messageRequired": "Write the warning text.",
+      "messageTooLong": "Use at most {{max}} characters.",
+      "radiusInvalid": "Enter a whole number of meters between {{min}} and {{max}}.",
+      "removed": "This attraction was removed, so its danger flag can no longer be changed."
+    },
+    "result": {
+      "immediate": "Tourists were warned. Tourists who received the points: {{count}}.",
+      "immediateNoCount": "Tourists were warned.",
+      "pending": "The flag is saved and will reach the app within a minute.",
+      "removed": "The danger flag was removed.",
+      "removedPending": "The flag was removed. The change will reach the app within a minute."
+    },
+    "noneFlagged": "No attraction is flagged as dangerous."
   }
 }

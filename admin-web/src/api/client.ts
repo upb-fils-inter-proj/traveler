@@ -9,6 +9,7 @@ interface Problem {
   detail?: string | null
   code?: string | null
   fieldErrors?: FieldError[]
+  properties?: Record<string, unknown>
 }
 
 /**
@@ -22,6 +23,8 @@ export class ApiError extends Error {
   /** Machine-readable reason of a conflict, such as EMAIL_TAKEN. */
   readonly code: string | null
   readonly fieldErrors: readonly FieldError[]
+  /** Extra members of the problem, such as the `usedAt` of a used voucher. */
+  readonly properties: Readonly<Record<string, unknown>>
 
   constructor(status: number, problem: Problem = {}) {
     super(problem.detail ?? problem.title ?? `Request failed with status ${status}`)
@@ -31,6 +34,7 @@ export class ApiError extends Error {
     this.detail = problem.detail ?? null
     this.code = problem.code ?? null
     this.fieldErrors = problem.fieldErrors ?? []
+    this.properties = problem.properties ?? {}
   }
 }
 
@@ -41,6 +45,8 @@ export function toApiError(error: unknown): ApiError {
 function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value : null
 }
+
+const STANDARD_MEMBERS = ['type', 'title', 'status', 'detail', 'instance', 'code', 'errors']
 
 /** Reads a Spring ProblemDetail body, ignoring whatever does not fit. */
 export function problemToError(status: number, body: unknown): ApiError {
@@ -54,7 +60,11 @@ export function problemToError(status: number, body: unknown): ApiError {
       ? [{ field, message }]
       : []
   })
+  const properties = Object.fromEntries(
+    Object.entries(problem).filter(([name]) => !STANDARD_MEMBERS.includes(name)),
+  )
   return new ApiError(status, {
+    properties,
     title: text(problem.title),
     detail: text(problem.detail),
     code: text(problem.code),

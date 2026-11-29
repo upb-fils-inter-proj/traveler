@@ -10,9 +10,14 @@ import RequireSection from './auth/RequireSection.tsx'
 import RequireStaff from './auth/RequireStaff.tsx'
 import { useStaff } from './auth/staff.ts'
 import AppLayout from './layout/AppLayout.tsx'
+import CityAdminLayout from './admin/CityAdminLayout.tsx'
 import TravelerAdminLayout from './admin/TravelerAdminLayout.tsx'
 import { CALLBACK_PATH, LOGIN_PATH } from './paths.ts'
+import MyStatisticsPage from './partner/MyStatisticsPage.tsx'
 import MyStorePage from './partner/MyStorePage.tsx'
+import PartnerLayout from './partner/PartnerLayout.tsx'
+import RequirePartner from './partner/RequirePartner.tsx'
+import ScanVoucherPage from './partner/ScanVoucherPage.tsx'
 import PartnersPage from './partners/PartnersPage.tsx'
 import RemovalsPage from './rewards/RemovalsPage.tsx'
 import RewardsPage from './rewards/RewardsPage.tsx'
@@ -24,6 +29,8 @@ import {
   TRAVELER_ADMINISTRATION_PATH,
 } from './sections.ts'
 import StaffAccountsPage from './staff/StaffAccountsPage.tsx'
+import StatisticsPage from './stats/StatisticsPage.tsx'
+import TouristsPage from './tourists/TouristsPage.tsx'
 
 /** The root path opens the first section the user's role may use. */
 function StaffHome() {
@@ -50,7 +57,10 @@ export default function AppRoutes() {
                       </SectionPage>
                     }
                   >
-                    <Route index element={<AttractionListPage />} />
+                    <Route element={<CityAdminLayout />}>
+                      <Route index element={<AttractionListPage />} />
+                      <Route path="statistics" element={<StatisticsPage />} />
+                    </Route>
                     <Route path="attractions/new" element={<NewAttractionPage />} />
                     <Route path="attractions/:id" element={<EditAttractionPage />} />
                   </Route>
@@ -67,16 +77,23 @@ export default function AppRoutes() {
                     <Route path="partners" element={<PartnersPage />} />
                     <Route path="rewards" element={<RewardsPage />} />
                     <Route path="removals" element={<RemovalsPage />} />
+                    <Route path="tourists" element={<TouristsPage />} />
                   </Route>
                 ) : (
                   <Route
                     path={section.path}
                     element={
                       <SectionPage titleKey={section.titleKey}>
-                        <MyStorePage />
+                        <PartnerLayout />
                       </SectionPage>
                     }
-                  />
+                  >
+                    <Route index element={<MyStorePage />} />
+                    <Route element={<RequirePartner />}>
+                      <Route path="scan" element={<ScanVoucherPage />} />
+                      <Route path="statistics" element={<MyStatisticsPage />} />
+                    </Route>
+                  </Route>
                 )}
               </Route>
             ))}

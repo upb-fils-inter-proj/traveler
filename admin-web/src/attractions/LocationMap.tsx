@@ -1,10 +1,10 @@
-import { icon, type LeafletEventHandlerFnMap, type Marker as LeafletMarker } from 'leaflet'
+import { icon, latLng, type LeafletEventHandlerFnMap, type Marker as LeafletMarker } from 'leaflet'
 import markerIcon2xUrl from 'leaflet/dist/images/marker-icon-2x.png'
 import markerIconUrl from 'leaflet/dist/images/marker-icon.png'
 import markerShadowUrl from 'leaflet/dist/images/marker-shadow.png'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useMemo } from 'react'
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
+import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import type { LatLon } from '../api/attractions.ts'
 
 /** Sinaia, where the map starts when there is no pin yet. */
@@ -30,7 +30,13 @@ export interface LocationMapProps {
   position: LatLon | null
   onChange: (position: LatLon) => void
   disabled?: boolean
+  /** Draws a red circle of this radius (meters) around the pin: the danger area. */
+  dangerRadiusM?: number | null
+  /** CSS class of the map, to size it. */
+  className?: string
 }
+
+const DANGER_STYLE = { color: '#b42318', fillColor: '#b42318', fillOpacity: 0.2, weight: 2 }
 
 function ClickToPlace({ onChange }: Pick<LocationMapProps, 'onChange'>) {
   useMapEvents({
@@ -52,8 +58,23 @@ function KeepInView({ position }: { position: LatLon }) {
   return null
 }
 
+/** Zooms out until the whole danger circle is visible. */
+function FitDanger({ position, radiusM }: { position: LatLon; radiusM: number }) {
+  const map = useMap()
+  useEffect(() => {
+    map.fitBounds(latLng(position.lat, position.lon).toBounds(radiusM * 2.4))
+  }, [map, position.lat, position.lon, radiusM])
+  return null
+}
+
 /** OpenStreetMap map to place the attraction's pin, by clicking or dragging. */
-export default function LocationMap({ position, onChange, disabled = false }: LocationMapProps) {
+export default function LocationMap({
+  position,
+  onChange,
+  disabled = false,
+  dangerRadiusM = null,
+  className = 'location-map',
+}: LocationMapProps) {
   const eventHandlers = useMemo<LeafletEventHandlerFnMap>(
     () => ({
       dragend(event) {
@@ -66,7 +87,7 @@ export default function LocationMap({ position, onChange, disabled = false }: Lo
 
   return (
     <MapContainer
-      className="location-map"
+      className={className}
       center={position ? [position.lat, position.lon] : DEFAULT_CENTER}
       zoom={position ? PIN_ZOOM : DEFAULT_ZOOM}
       scrollWheelZoom={false}
@@ -81,7 +102,18 @@ export default function LocationMap({ position, onChange, disabled = false }: Lo
             draggable={!disabled}
             eventHandlers={eventHandlers}
           />
-          <KeepInView position={position} />
+          {dangerRadiusM === null ? (
+            <KeepInView position={position} />
+          ) : (
+            <>
+              <Circle
+                center={[position.lat, position.lon]}
+                radius={dangerRadiusM}
+                pathOptions={DANGER_STYLE}
+              />
+              <FitDanger position={position} radiusM={dangerRadiusM} />
+            </>
+          )}
         </>
       )}
     </MapContainer>
