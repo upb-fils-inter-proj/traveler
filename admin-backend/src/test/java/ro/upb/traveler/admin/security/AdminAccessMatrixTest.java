@@ -30,6 +30,7 @@ import ro.upb.traveler.admin.partner.PartnerService;
 import ro.upb.traveler.admin.reward.RewardService;
 import ro.upb.traveler.admin.staff.StaffAccountService;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
+import ro.upb.traveler.admin.tourist.TouristService;
 
 /**
  * Walks every mapped /admin endpoint and checks who may call it. The table below is the decision: a
@@ -44,6 +45,7 @@ import ro.upb.traveler.admin.testsupport.AdminTestBeans;
   PartnerService.class,
   RewardService.class,
   InboxService.class,
+  TouristService.class,
   AdminTestBeans.class
 })
 class AdminAccessMatrixTest {
@@ -61,7 +63,8 @@ class AdminAccessMatrixTest {
           "/admin/partners", Set.of(TRAVELER_ADMIN),
           "/admin/rewards", Set.of(TRAVELER_ADMIN),
           "/admin/reward-removals", Set.of(TRAVELER_ADMIN),
-          "/admin/my-store", Set.of(PARTNER));
+          "/admin/my-store", Set.of(PARTNER),
+          "/admin/tourists", Set.of(TRAVELER_ADMIN));
 
   private static final Map<String, RequestPostProcessor> TOKENS =
       Map.of(PARTNER, partner(), CITY_ADMIN, cityAdmin(), TRAVELER_ADMIN, travelerAdmin());
@@ -163,7 +166,10 @@ class AdminAccessMatrixTest {
             "GET /admin/reward-removals",
             "GET /admin/my-store",
             "GET /admin/my-store/rewards",
-            "POST /admin/my-store/rewards/{rewardId}/removal");
+            "POST /admin/my-store/rewards/{rewardId}/removal",
+            "GET /admin/tourists",
+            "POST /admin/tourists/{id}/deactivate",
+            "POST /admin/tourists/{id}/reactivate");
   }
 
   @Test

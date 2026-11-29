@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import org.mockito.Mockito;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
@@ -13,6 +14,7 @@ import ro.upb.traveler.admin.authentik.AuthentikProperties;
 import ro.upb.traveler.admin.partner.PartnerRepository;
 import ro.upb.traveler.admin.qr.QrCodeService;
 import ro.upb.traveler.admin.reward.RewardRepository;
+import ro.upb.traveler.admin.touristclient.api.AppUsersApi;
 
 /** Fakes for the web slice tests: no database and no object storage. */
 @TestConfiguration
@@ -74,6 +76,12 @@ public class AdminTestBeans {
   @Bean
   public AuthentikProperties authentikProperties() {
     return new AuthentikProperties(null, null, null, null, null, null);
+  }
+
+  /** The tourist backend's account operations; tests set what the mock answers. */
+  @Bean
+  public AppUsersApi appUsersApi() {
+    return Mockito.mock(AppUsersApi.class);
   }
 
   @Bean
