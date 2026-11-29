@@ -22,6 +22,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <springdoc.version>2.10.0</springdoc.version>
     <resilience4j.version>2.4.0</resilience4j.version>
+    <shedlock.version>6.11.0</shedlock.version>
     <spotless.version>3.11.0</spotless.version>
 
     <!--
@@ -137,6 +138,17 @@
           <artifactId>commons-logging</artifactId>
         </exclusion>
       </exclusions>
+    </dependency>
+    <!-- Runs each scheduled job on one instance only (table shedlock, created in V4). -->
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-spring</artifactId>
+      <version>${shedlock.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-provider-jdbc-template</artifactId>
+      <version>${shedlock.version}</version>
     </dependency>
     <dependency>
       <groupId>org.flywaydb</groupId>
