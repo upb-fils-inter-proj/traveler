@@ -29,6 +29,7 @@ import ro.upb.traveler.admin.inbox.InboxService;
 import ro.upb.traveler.admin.partner.PartnerService;
 import ro.upb.traveler.admin.reward.RewardService;
 import ro.upb.traveler.admin.staff.StaffAccountService;
+import ro.upb.traveler.admin.statistics.StatisticsService;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
 
 /**
@@ -44,6 +45,7 @@ import ro.upb.traveler.admin.testsupport.AdminTestBeans;
   PartnerService.class,
   RewardService.class,
   InboxService.class,
+  StatisticsService.class,
   AdminTestBeans.class
 })
 class AdminAccessMatrixTest {
@@ -52,7 +54,10 @@ class AdminAccessMatrixTest {
   private static final String CITY_ADMIN = "city_admin";
   private static final String TRAVELER_ADMIN = "traveler_admin";
 
-  /** Path prefix to the roles that may call everything below it. */
+  /**
+   * Path prefix to the roles that may call everything below it; the longest matching prefix
+   * decides.
+   */
   private static final Map<String, Set<String>> ALLOWED =
       Map.of(
           "/admin/me", Set.of(PARTNER, CITY_ADMIN, TRAVELER_ADMIN),
@@ -61,7 +66,9 @@ class AdminAccessMatrixTest {
           "/admin/partners", Set.of(TRAVELER_ADMIN),
           "/admin/rewards", Set.of(TRAVELER_ADMIN),
           "/admin/reward-removals", Set.of(TRAVELER_ADMIN),
-          "/admin/my-store", Set.of(PARTNER));
+          "/admin/my-store", Set.of(PARTNER),
+          "/admin/statistics", Set.of(CITY_ADMIN, TRAVELER_ADMIN),
+          "/admin/statistics/rewards", Set.of(TRAVELER_ADMIN));
 
   private static final Map<String, RequestPostProcessor> TOKENS =
       Map.of(PARTNER, partner(), CITY_ADMIN, cityAdmin(), TRAVELER_ADMIN, travelerAdmin());
@@ -106,8 +113,8 @@ class AdminAccessMatrixTest {
         .filter(rule ->
             endpoint.pattern().equals(rule.getKey())
                 || endpoint.pattern().startsWith(rule.getKey() + "/"))
+        .max(java.util.Comparator.comparingInt(rule -> rule.getKey().length()))
         .map(Map.Entry::getValue)
-        .findFirst()
         .orElse(null);
   }
 
@@ -163,7 +170,9 @@ class AdminAccessMatrixTest {
             "GET /admin/reward-removals",
             "GET /admin/my-store",
             "GET /admin/my-store/rewards",
-            "POST /admin/my-store/rewards/{rewardId}/removal");
+            "POST /admin/my-store/rewards/{rewardId}/removal",
+            "GET /admin/statistics",
+            "GET /admin/statistics/rewards");
   }
 
   @Test
