@@ -29,6 +29,17 @@ traveler:
     audience: ${TRAVELER_SECURITY_AUDIENCE:traveler-app}
   admin-backend:
     base-url: ${TRAVELER_ADMIN_BACKEND_BASE_URL:http://admin-backend:8080}
+  attractions:
+    # After a failed call the admin backend is not asked again for this long.
+    retry-backoff: 10s
+  # Object storage of the attraction photos (S3 API), read only. While it is not configured
+  # or cannot be reached, the photo endpoint answers 503 and the rest keeps working.
+  s3:
+    endpoint: ${TRAVELER_S3_ENDPOINT:}
+    region: ${TRAVELER_S3_REGION:us-east-1}
+    bucket: ${TRAVELER_S3_BUCKET:}
+    access-key: ${TRAVELER_S3_ACCESS_KEY:}
+    secret-key: ${TRAVELER_S3_SECRET_KEY:}
 
 management:
   endpoints:

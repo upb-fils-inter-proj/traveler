@@ -1,0 +1,18 @@
+package ro.upb.traveler.tourist.attractions;
+
+import java.io.InputStream;
+import java.util.Optional;
+
+/** Where the photos are kept (S3-compatible object storage). This backend only reads them. */
+interface PhotoStorage {
+
+  /**
+   * Opens a photo. The caller must close the stream.
+   *
+   * @return empty when there is no object with this key
+   * @throws StorageUnavailableException when the storage is not configured or cannot be reached
+   */
+  Optional<Photo> open(String key);
+
+  record Photo(InputStream content, long length) {}
+}
