@@ -48,4 +48,15 @@ class StringsTest {
             ).forEach { assertTrue(it in found, "$it missing in $folder") }
         }
     }
+
+    @Test
+    fun theAlertTextsExistInBothLanguagesAndTakeTheirArguments() {
+        for (folder in listOf("values", "values-en")) {
+            val text = File(resources, "$folder/strings.xml").readText()
+            listOf("alert_title" to "%1\$s", "alert_points" to "%1\$d", "alert_dismiss" to "").forEach { (name, argument) ->
+                val line = Regex("""<string name="$name">(.*)</string>""").find(text)?.groupValues?.get(1)
+                assertTrue(line != null && argument in line, "$name missing or without $argument in $folder")
+            }
+        }
+    }
 }

@@ -102,4 +102,7 @@
     <string name="route_done_message">You visited every stop on your route.</string>
     <string name="route_done_bonus">Bonus: +%1$d points</string>
     <string name="route_done_ok">Continue</string>
+    <string name="alert_title">Warning: %1$s</string>
+    <string name="alert_points">You received %1$d points</string>
+    <string name="alert_dismiss">Got it</string>
 </resources>

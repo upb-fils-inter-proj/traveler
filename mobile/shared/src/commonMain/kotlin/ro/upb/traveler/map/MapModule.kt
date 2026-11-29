@@ -4,7 +4,17 @@ import androidx.compose.ui.text.intl.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import ro.upb.traveler.alerts.AlertCenter
+import ro.upb.traveler.alerts.AlertPoller
+import ro.upb.traveler.alerts.PushMessageHandler
+import ro.upb.traveler.alerts.alertBackend
 import ro.upb.traveler.api.TouristApi
+import ro.upb.traveler.data.AlertCursorStore
+import ro.upb.traveler.push.PushRegistrar
+import ro.upb.traveler.push.PushTokens
+import ro.upb.traveler.push.TouristDeviceTokenBackend
+import ro.upb.traveler.push.createPushRegistrar
 import ro.upb.traveler.data.AttractionCache
 import ro.upb.traveler.data.CatalogueSync
 import ro.upb.traveler.data.DatabaseDriverFactory
@@ -22,10 +32,14 @@ import ro.upb.traveler.route.TouristRouteBackend
 import ro.upb.traveler.scan.CheckIn
 import ro.upb.traveler.scan.PointsBalance
 
-/** What each platform gives to the map: the SQLite driver and the position of the phone. */
+/**
+ * What each platform gives to the map: the SQLite driver, the position of the phone and the push provider (none
+ * until Firebase and APNs are switched on, see [PushRegistrar]).
+ */
 class MapPlatform(
     val databaseDriverFactory: DatabaseDriverFactory,
     val locationTracker: LocationTracker,
+    val push: PushRegistrar = createPushRegistrar(),
 ) {
     /** One database for the whole process. */
     val database: TravelerDatabase by lazy { createDatabase(databaseDriverFactory) }
@@ -68,10 +82,38 @@ class MapModule(
     )
 
     /**
+     * The danger alerts: the poll every 15 seconds during a route, and the push messages, end in [alerts]. A new alert
+     * shows a warning, syncs the catalogue (the cache gets the `dangerFlag`, so the map draws the red area) and reads
+     * the route again (the stop shows as done or awarded).
+     */
+    val alerts = AlertCenter(sync = { sync.sync() }, refreshRoute = { routes.sync() })
+
+    val alertPoller = AlertPoller(
+        backend = api.alertBackend(),
+        cursor = AlertCursorStore(platform.database),
+        userId = userId,
+        center = alerts,
+        routeKey = routes.state.map { it.route?.id },
+        onNoRoute = { routes.sync() },
+    )
+
+    /** For the push service of the platform, through [ro.upb.traveler.alerts.PushDispatcher]. */
+    val pushHandler = PushMessageHandler(alertPoller, alerts)
+
+    /** The push token of this phone on the backend (it does nothing while there is no push provider). */
+    val pushTokens = PushTokens(TouristDeviceTokenBackend(api), platform.push, scope)
+
+    /**
      * The check-in of the scan screen: it marks the attraction claimed in [cache] and starts a sync, which redraws the
      * pin. The claim also goes to [routes], which counts the stops left and shows the completion.
      */
     val checkIn = CheckIn(api, cache, points, scope, sync = { sync.sync() }, onClaimed = routes::onClaimed)
+
+    /** Sign-out: nothing of the alerts stays for the next user. */
+    fun clearAlerts() {
+        alerts.clear()
+        alertPoller.clear()
+    }
 
     /** An attraction of the cache with its texts in the current language, or null. */
     fun attraction(id: String): MapAttraction? = cache.attraction(id)?.toMapAttraction(language())

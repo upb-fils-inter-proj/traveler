@@ -221,6 +221,53 @@ are in `ui/RoutePanel.kt` and the map layers in `ui/RouteLayers.kt`.
   by every read. The route is also deleted on dismiss, on completion and at sign-out, and a
   route of another user is never restored.
 
+### Danger alerts and push notifications
+
+When the administrators flag an attraction as dangerous, the user hears about it in three ways.
+
+- **Red area on the map.** The catalogue sync brings `dangerFlag` into the cache and the
+  map draws the red circle. Without a route this is the 60 second catalogue sync. During a
+  route an alert also starts a sync at once, so the red area is on the map within 30 seconds
+  (at most 15 s until the next poll, then the sync).
+- **Poll during a route (works without push).** `AlertPoller` calls
+  `GET /routes/current/alerts?since=` every 15 seconds while a route is active and the app
+  is in the foreground (the app cancels it in the background, and it starts again for a new
+  route). `since` is the `serverTime` of the last good answer, kept in the database. 204
+  stops the polling and the app reads its route again. For a new alert the app shows a
+  red warning over every screen (an assertive live region, so TalkBack and VoiceOver read
+  it) with the name, the message and, when `pointsAwarded > 0`, "You received N points". It
+  then syncs the catalogue and reads the route again, so the stop shows as done or awarded.
+  An alert is never shown twice (`AlertCenter`). A flagged attraction is already left out
+  of the check-in shortcut and refused by the server, and its card shows the message.
+- **Push (not switched on yet).** `PushRegistrar` (`expect fun createPushRegistrar()`) is
+  a no-op on Android and iOS: the backend writes pushes to a log on the test environment, and
+  there is no Firebase project or Apple push key yet. `PushTokens` is ready: it calls
+  `PUT /me/device-token` when a registrar gives a token (at start and when the token
+  changes; a failed call is repeated when the app comes to the foreground) and
+  `DELETE /me/device-token?token=` at sign-out, before the session ends.
+  `PushMessageHandler` treats `{type: danger, attractionId}` like a polled alert, and
+  `PushDispatcher.dispatch(data)` is where a provider's service hands over the message.
+
+To switch Firebase Cloud Messaging on (Android):
+
+1. Add a Firebase project and put its `google-services.json` in `androidApp/` (it is not
+   in the repository), add the `com.google.gms.google-services` plugin to `androidApp` and
+   `firebase-messaging` to the dependencies, then re-lock (see "Dependency locking")
+   and run the OSV check.
+2. Implement `FcmPushRegistrar(context)` in `androidMain` (`FirebaseMessaging.getInstance().token`
+   for `currentToken()`, and `onNewToken` of a `FirebaseMessagingService` for `start`) and pass it
+   as `MapPlatform(push = ...)` in `TravelerApplication`. The `actual` in
+   `PushRegistrar.android.kt` has a TODO for this.
+3. In the `FirebaseMessagingService`, call `PushDispatcher.dispatch(message.data)`. The
+   backend sends a data message with `type` and `attractionId`; show the notification
+   (title "Atenție: <name>" / "Warning: <name>", body = the message) when the app is in the
+   background, and on Android 13 and newer ask for `POST_NOTIFICATIONS`.
+
+iOS APNs: enable the Push Notifications capability and an APNs key in the Apple developer
+account, call `UIApplication.registerForRemoteNotifications()` from the app delegate, pass
+the device token (hex) to the registrar and the notification `userInfo` to
+`PushDispatcher.dispatch`. The `actual` in `PushRegistrar.ios.kt` has a TODO for this.
+
 ### Photos
 
 `GET /attractions/{id}/photo` needs the Bearer token, so the photo is loaded by
@@ -347,9 +394,11 @@ in one transaction (`replaceAll`, HTTP 200). The drivers are
 duration, estimated minutes and expiry, and for each stop the order, the pinned points, the
 position, the name and the claimed state (`RouteStore`).
 
-The schema has version 3. `1.sqm` migrates the skeleton database (version 1): it adds
+`alert_cursor` (one row) holds the `since` of the danger alert poll (`AlertCursorStore`).
+
+The schema has version 4. `1.sqm` migrates the skeleton database (version 1): it adds
 `claimed`, the language and the user of the cache, and the `photo` table, and keeps
-the rows. `2.sqm` adds the two route tables. When the schema changes, change the `.sq` files and add the next `.sqm`
+the rows. `2.sqm` adds the two route tables, `3.sqm` the alert cursor. When the schema changes, change the `.sq` files and add the next `.sqm`
 file; `MigrationTest` shows how to test it.
 
 ## Dependency locking

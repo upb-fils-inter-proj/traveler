@@ -103,4 +103,7 @@
     <string name="route_done_message">Ai vizitat toate opririle traseului.</string>
     <string name="route_done_bonus">Bonus: +%1$d puncte</string>
     <string name="route_done_ok">Continuă</string>
+    <string name="alert_title">Atenție: %1$s</string>
+    <string name="alert_points">Ai primit %1$d puncte</string>
+    <string name="alert_dismiss">Am înțeles</string>
 </resources>
