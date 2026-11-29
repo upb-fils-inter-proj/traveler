@@ -31,7 +31,11 @@ runs the migrations when it starts.
 | `TRAVELER_SECURITY_ISSUER` | Exact issuer of the access tokens, `<authentik>/application/o/traveler-app/` |
 | `TRAVELER_SECURITY_JWK_SET_URI` | JWKS of the same provider, `.../application/o/traveler-app/jwks/` |
 | `TRAVELER_SECURITY_AUDIENCE` | Required `aud`, default `traveler-app` (the client ID of the "Traveler app" provider) |
-| `SPRING_DATA_REDIS_HOST`, `_PORT`, `_PASSWORD` | Redis of the account status cache, the one-time codes and the rate limits (default `localhost:6379`, no password) |
+| `SPRING_DATA_REDIS_HOST`, `_PORT`, `_PASSWORD` | Redis of the account status and attraction caches, the one-time codes and the rate limits (default `localhost:6379`, no password) |
+| `TRAVELER_QR_PUBLIC_KEY` | Ed25519 public key that checks the QR tokens, base64 of the X.509 SubjectPublicKeyInfo DER (44 bytes). Without it `POST /claims` answers 503 |
+| `TRAVELER_S3_ENDPOINT` | Address of the S3-compatible object storage with the attraction photos, e.g. `http://object-storage:9000` |
+| `TRAVELER_S3_REGION` | Region for request signing, default `us-east-1` |
+| `TRAVELER_S3_BUCKET`, `TRAVELER_S3_ACCESS_KEY`, `TRAVELER_S3_SECRET_KEY` | Bucket and key of the storage (same names as in the admin backend) |
 | `TRAVELER_SMS_PROVIDER` | How phone verification codes are sent. Required, no default. The only value is `log` (test environment) |
 
 Without an issuer and a JWKS URL every token is rejected (401). In the test
@@ -262,11 +266,202 @@ most 10,000 rows, until nothing is left to delete. ShedLock (table `shedlock`, l
 | `traveler.location.cleanup.batch-size` | `10000` |
 | `traveler.scheduling.enabled` | `true`; `false` turns off all scheduled jobs (tests call the job methods directly) |
 
+## Attractions
+
+Code: package `ro.upb.traveler.tourist.attractions`. All endpoints need an access
+token of any tourist account. Errors are `application/problem+json`.
+
+### `GET /attractions?lang=ro|en&version=N&lat=&lon=`
+
+The attraction catalogue for the map. `lang` is `ro` (default) or `en`.
+
+```json
+{
+  "version": 42000003,
+  "attractions": [
+    {
+      "id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+      "status": "open",
+      "location": {"lat": 45.36009, "lon": 25.54273},
+      "pointValue": 10, "visitMinutes": 15,
+      "dangerFlag": false, "dangerMessage": null, "dangerRadiusM": 100,
+      "name": "Peleș Castle", "description": "...", "history": null,
+      "photoUrl": "/attractions/0f8fad5b-.../photo?v=9a1c5e0b2f3d4c11",
+      "claimed": false,
+      "distanceM": 775.2
+    }
+  ]
+}
+```
+
+- Removed attractions are left out. Closed ones stay with `status: "closed"`, so
+  the app can show them as closed.
+- `claimed` is true when the tourist has a row in `progress` for the attraction
+  (a scan or a danger award; neither can be claimed again). It is read with one
+  query per request.
+- `photoUrl` is the photo endpoint below (relative to the backend), or `null`.
+  The `v` parameter changes when the photo is replaced.
+- `lat` and `lon` (both or none; latitude -90 to 90, longitude -180 to 180,
+  otherwise 400) add `distanceM`, in meters, and sort the list by it. Without
+  them the list is sorted by name and has no `distanceM`.
+
+**Version and 304.** `version` in the answer is an opaque number. The app stores
+it and sends it back as `version`. If it is still the current one the answer is
+`304 Not Modified` with no body, and the app keeps what it has. The number
+combines the catalogue version of the admin backend with the number of claims of
+the tourist (`catalogue version * 1,000,000 + claims`), because `claimed` is part
+of the answer: a claim made on another device must not be hidden by a 304. Both
+numbers only grow, so the combined number changes whenever one of them does. With
+`lat` and `lon` the answer is always complete (a 200), because distances change
+with every step. To get everything, or after a change of language, leave `version`
+out.
+
+### `GET /attractions/nearby?lat=&lon=&radiusM=&lang=`
+
+For the highlight and the check-in shortcut: the attractions within `radiusM`
+meters (default 50, 1 to 1000, otherwise 400) that are open, not claimed by the
+tourist and not flagged as dangerous (a check-in there is refused), nearest first:
+
+```json
+{"radiusM": 50, "attractions": [{"id": "...", "distanceM": 12.3, "claimed": false, "...": "..."}]}
+```
+
+The items have the same fields as above. `lat` and `lon` are required.
+
+### Distances
+
+Distances come from PostGIS in the tourist database: `ST_Distance` on `geography`
+(meters on the WGS 84 spheroid), one query for all attractions. The check-in uses
+the same function for its 50 m rule (`DistanceRepository`).
+
+### `GET /attractions/{id}/photo`
+
+Streams the photo of the attraction from the object storage: `image/webp`,
+`Cache-Control: public, max-age=86400`, and an `ETag` made from the photo key,
+which changes when the photo is replaced (`If-None-Match` gets a 304 without
+reading the object). 404 when the attraction is unknown, removed or has no photo,
+or the object is missing; 503 when the storage is not configured or cannot be
+reached (the rest of the backend keeps working).
+
+The key of the photo comes from the cached catalogue. The photos are read with the
+AWS SDK v2 S3 client (path-style requests, URL connection HTTP client, request and
+response checksums only when required, like in the admin backend). The tourist
+backend never writes or creates the bucket: the admin backend does.
+
+### Caching and the admin backend
+
+The catalogue comes from `GET /internal/v1/attractions` of the admin backend
+(client generated from `api/internal-api.yaml`; no token yet, service tokens come
+with EN-04). Redis keys, one per language (`ro` and `en`, texts already chosen):
+
+| Key | Expiry | Use |
+| --- | --- | --- |
+| `cache:attractions:{lang}` | 60 seconds | Served while it exists |
+| `cache:attractions:last:{lang}` | none | Last copy ever received, served when the admin backend fails |
+
+- When the fresh copy is missing, the **whole** catalogue is fetched (without
+  `since`: with 10 to 100 attractions it is small, and a full copy needs no
+  merging) and both languages are cached. A change made by an administrator
+  reaches the app within about a minute.
+- Timeouts of the call: 1 s to connect, 2 s to read. After a failure the admin
+  backend is not asked again for 10 seconds (`traveler.attractions.retry-backoff`).
+- **Fallback.** If the admin backend cannot be reached or answers with an error,
+  the last copy is served and a warning is logged. Only when there is no copy at
+  all, the answer is `503` (ProblemDetail). If Redis is down, the admin backend is
+  called on every request.
+- Removing a cached attraction at once for a danger flag (`cache:attractions` is
+  "cleared by a danger flag" in the spec) comes with the danger-flag work, not here.
+
+## QR check-in
+
+### `POST /claims`
+
+Claims an attraction with the token of its QR code and the current GPS fix. Needs an access token of an
+account with a complete profile.
+
+```json
+{"qrToken": "TRV1.<payload>.<signature>", "lat": 45.3599, "lon": 25.5427, "accuracyM": 8}
+```
+
+Answer `201`: `{"attractionId": "...", "pointsAwarded": 10, "pointsBalance": 120, "claimedAt": "2026-12-01T10:15:00Z"}`.
+`pointsBalance` is the balance after the claim, so the app shows it at once.
+
+Errors are `application/problem+json`. A refused check-in has a `code` property:
+
+| Status | `code` | When |
+| --- | --- | --- |
+| 409 | `INVALID_CODE` | Bad format or signature, unknown or removed attraction, or a QR version that is not the attraction's current one (old printed codes) |
+| 409 | `ALREADY_CLAIMED` | The account already has a claim for the attraction (a scan or a danger award), also when two scans race |
+| 409 | `CLOSED` | The attraction is closed |
+| 409 | `DANGEROUS` | The attraction has a danger flag |
+| 409 | `WEAK_GPS` | `accuracyM` is above 50. The spec names no code for this case |
+| 409 | `TOO_FAR` | The PostGIS distance (`ST_Distance` on geography) is above 50 m |
+| 403 | `PROFILE_INCOMPLETE` | The account is `profile_pending`: the profile must be finished first |
+| 503 | `QR_NOT_CONFIGURED` | `TRAVELER_QR_PUBLIC_KEY` is not set |
+
+A bad body (missing field, `lat` or `lon` out of range, negative accuracy) is 400. A deactivated account gets 403
+from the account filter before the controller runs.
+
+Checks run in this order and the first failure decides: token and version, account, already claimed, closed,
+dangerous, accuracy, distance. Accuracy and distance of exactly 50 are accepted.
+
+There is no `Idempotency-Key`: the spec uses idempotency keys for the calls between the backends only. A retry of
+a claim that went through answers `ALREADY_CLAIMED` and never awards twice; the app treats that answer after a
+timeout as a success and reads the balance from `GET /attractions`.
+
+### What one claim writes
+
+In **one transaction** (the profile row is locked first, so scans of one account run one after the other):
+
+1. `progress`: the claim, with the distance. The primary key (user, attraction) is the last guard against a race.
+2. `points_ledger`: `+points`, reason `claim`.
+3. `user_profiles.points_balance += points`.
+4. `outbox_events`: the `claim` event (below).
+
+Points are the attraction's `pointValue`, or the `pinned_points` when the attraction is a stop of the account's
+active route of today (Europe/Bucharest); the route id is then stored in `progress` and the ledger. Route
+completion and its bonus come with the route work (TODO in `ClaimRecorder`).
+
+### Balance
+
+The balance is read from the database, which is the source of truth: it changes in the claim transaction and the
+answer of the claim carries it. The spec describes no cache for balances, so there is none (a cache would only
+risk a wrong number). The claim count is part of the `version` of `GET /attractions`, so `claimed` is true
+right after a claim and a client with the old version gets no 304.
+
+### Outbox event
+
+One row per claim in `outbox_events`, anonymous (no user id, no route, nothing that identifies the tourist):
+
+| Column | Value |
+| --- | --- |
+| `event_id` | random UUID, the id the admin backend uses to count the event once |
+| `type` | `claim` |
+| `payload` | `{"attractionId": "<uuid>", "points": 10, "claimedAt": "<ISO-8601 UTC>"}` |
+| `created_at`, `sent_at` | time of the claim, null until the sender job delivers it |
+
+The batch sender job and the admin inbox are separate tasks of EN-12.
+
+### QR key
+
+The admin backend signs with `TRAVELER_QR_PRIVATE_KEY` (Ed25519, PKCS#8 DER in base64). This backend needs the
+matching public key. Derive it with:
+
+```bash
+echo "$TRAVELER_QR_PRIVATE_KEY" | base64 -d | openssl pkey -inform DER -pubout -outform DER | base64 -w0
+```
+
+Set the output as `TRAVELER_QR_PUBLIC_KEY`. The code is `QrTokenVerifier`; the token format is
+`TRV1.<payload>.<signature>` (16 bytes attraction id + 4 bytes big-endian QR version, base64url without padding;
+signature over the ASCII string `TRV1.<payload>`).
+
 ## Endpoints
 
 - `POST /auth/session`, `POST /auth/logout`: see Authentication
 - `POST /me/phone/send-code`, `PUT /me/profile`, `GET /me/profile`: see Profile and phone verification
 - `POST /me/location`: see Location reports
+- `GET /attractions`, `GET /attractions/nearby`, `GET /attractions/{id}/photo`: see Attractions
+- `POST /claims`: see QR check-in
 - `/actuator/health`: health, including the database
 - `/v3/api-docs`: OpenAPI description
 - `/swagger-ui.html`: browsable OpenAPI description
