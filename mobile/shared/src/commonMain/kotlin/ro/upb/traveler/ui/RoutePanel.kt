@@ -73,6 +73,28 @@ import ro.upb.traveler.route.RouteDuration
 import ro.upb.traveler.route.RouteProblem
 import ro.upb.traveler.route.RouteUiState
 
+/** What the route controls show. */
+enum class RouteEntry {
+    /** The route button. */
+    Button,
+
+    /** The panel, with all its actions. */
+    Panel,
+
+    /** The panel of a route that is already on screen, with the duration choice and the refresh disabled (the routes are off). */
+    FrozenPanel,
+
+    /** A disabled control with its explanation: the routes are off and there is no route to show. */
+    Unavailable,
+}
+
+/** Which of the route controls to show; plain state, so that it can be tested. */
+fun routeEntry(available: Boolean, state: RouteUiState): RouteEntry = when {
+    available -> if (state.panelOpen) RouteEntry.Panel else RouteEntry.Button
+    state.panelOpen && state.route != null -> RouteEntry.FrozenPanel
+    else -> RouteEntry.Unavailable
+}
+
 /** The route button of the map. */
 @Composable
 fun RouteButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -96,9 +118,10 @@ fun RouteControls(controller: RouteController, state: RouteUiState, modifier: Mo
         delay(wait)
         controller.dropIfExpired()
     }
-    if (!available && !(state.panelOpen && state.route != null)) {
+    val entry = routeEntry(available, state)
+    if (entry == RouteEntry.Unavailable) {
         UnavailableFab(RouteIcon, stringResource(Res.string.feature_route_unavailable), modifier)
-    } else if (!state.panelOpen) {
+    } else if (entry == RouteEntry.Button) {
         RouteButton(onClick = controller::start, modifier = modifier)
     } else {
         RoutePanel(
@@ -108,7 +131,7 @@ fun RouteControls(controller: RouteController, state: RouteUiState, modifier: Mo
             onDismiss = controller::dismiss,
             onClose = controller::closePanel,
             modifier = modifier,
-            actionsEnabled = available,
+            actionsEnabled = entry == RouteEntry.Panel,
         )
     }
 }

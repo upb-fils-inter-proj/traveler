@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.flowOf
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import ro.upb.traveler.features.EntryPoints
 import ro.upb.traveler.features.FeatureAccess
 import ro.upb.traveler.features.FeatureFlags
 import ro.upb.traveler.features.FeatureKey
@@ -75,6 +76,15 @@ fun FeatureGate(
         FeatureAccess.Enabled -> content()
         is FeatureAccess.Disabled -> unavailable(access.reason)
     }
+}
+
+/** The entry points of the map now, and again each time they change. */
+@Composable
+fun rememberEntryPoints(): EntryPoints {
+    val flags = LocalFeatureFlags.current
+    val source = remember(flags) { flags?.entryPointsFlow() ?: flowOf(EntryPoints()) }
+    val entry by source.collectAsState(initial = flags?.entryPoints() ?: EntryPoints())
+    return entry
 }
 
 internal fun FeatureReason.titleRes(): StringResource =

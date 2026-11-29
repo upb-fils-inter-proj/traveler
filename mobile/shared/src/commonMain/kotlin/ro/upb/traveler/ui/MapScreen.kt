@@ -37,7 +37,6 @@ import org.maplibre.compose.map.rememberMapState
 import org.maplibre.compose.style.BaseStyle
 import org.maplibre.spatialk.geojson.Position
 import ro.upb.traveler.data.FirstRunState
-import ro.upb.traveler.features.FeatureKey
 import ro.upb.traveler.location.MAX_USABLE_ACCURACY_M
 import ro.upb.traveler.map.GeoMath
 import ro.upb.traveler.map.GeoPoint
@@ -113,8 +112,9 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
     var promptDismissed by rememberSaveable { mutableStateOf(false) }
     val routeState by module.routes.state.collectAsState()
     // Only the actions follow the flags: the map, the markers and the route on screen come from the phone.
-    val checkInOn = rememberFeatureAccess(FeatureKey.Checkin).isEnabled
-    val routesOn = rememberFeatureAccess(FeatureKey.Routes).isEnabled
+    val entryPoints = rememberEntryPoints()
+    val checkInOn = entryPoints.checkIn
+    val routesOn = entryPoints.routes
     val activeRoute = routeState.route
     // The points of a stop stay as they were when the route was made, even if the catalogue changed since.
     val selected = attractions.firstOrNull { it.id == selectedId }

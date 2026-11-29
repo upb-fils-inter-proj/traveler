@@ -72,6 +72,12 @@ data class FeatureSnapshot(
 }
 
 /**
+ * Which entry points of the map are on: the camera button, the check-in shortcut and the check-in button of the card follow
+ * [checkIn], the route button and panel follow [routes], the danger alerts (poll and warnings) follow [alerts].
+ */
+data class EntryPoints(val checkIn: Boolean = true, val routes: Boolean = true, val alerts: Boolean = true)
+
+/**
  * Which features work, from two sources (US-14, AC-39):
  *
  * - The backend: [run] reads `GET /features` at once and then every 60 seconds (every 15 seconds while a feature is
@@ -107,6 +113,10 @@ class FeatureFlags(
     fun accessFlow(key: FeatureKey): Flow<FeatureAccess> = mutable.map { it.access(key, clock.nowMillis()) }.distinctUntilChanged()
 
     fun enabledFlow(key: FeatureKey): Flow<Boolean> = accessFlow(key).map { it.isEnabled }.distinctUntilChanged()
+
+    fun entryPoints() = EntryPoints(isEnabled(FeatureKey.Checkin), isEnabled(FeatureKey.Routes), isEnabled(FeatureKey.Alerts))
+
+    fun entryPointsFlow(): Flow<EntryPoints> = mutable.map { entryPoints() }.distinctUntilChanged()
 
     /** The features that are off now, for the banner. */
     fun disabled(): List<FeatureKey> = FeatureKey.entries.filter { !isEnabled(it) }
