@@ -268,6 +268,14 @@ services:
       # blueprint uses placeholders.
       ADMIN_WEB_URL: ${ADMIN_WEB_URL:-}
       TRAVELER_APP_REDIRECT_URI: ${TRAVELER_APP_REDIRECT_URI:-}
+      # Secrets of the service clients (traveler.yaml) and passwords of the
+      # test users (test-users.yaml, test environment only).
+      TOURIST_BACKEND_CLIENT_SECRET: ${TOURIST_BACKEND_CLIENT_SECRET:?Set TOURIST_BACKEND_CLIENT_SECRET in .env}
+      ADMIN_BACKEND_CLIENT_SECRET: ${ADMIN_BACKEND_CLIENT_SECRET:?Set ADMIN_BACKEND_CLIENT_SECRET in .env}
+      TEST_TOURIST_PASSWORD: ${TEST_TOURIST_PASSWORD:?Set TEST_TOURIST_PASSWORD in .env}
+      TEST_PARTNER_PASSWORD: ${TEST_PARTNER_PASSWORD:?Set TEST_PARTNER_PASSWORD in .env}
+      TEST_CITY_ADMIN_PASSWORD: ${TEST_CITY_ADMIN_PASSWORD:?Set TEST_CITY_ADMIN_PASSWORD in .env}
+      TEST_TRAVELER_ADMIN_PASSWORD: ${TEST_TRAVELER_ADMIN_PASSWORD:?Set TEST_TRAVELER_ADMIN_PASSWORD in .env}
     volumes:
       - authentik-data:/data
       # authentik applies every blueprint under /blueprints by itself.
