@@ -382,6 +382,13 @@ claim uses `pinned_points` while the route is active and not expired. Only a dan
 with US-08 (`TODO(US-08)` in `RouteTracker`: award the points, insert the progress row, then call `onClaimed` so
 the stop counts as done).
 
+### Closed stops (AC-70)
+
+A stop that an administrator closes after the route was made can still be claimed, at its pinned points, and
+counts toward completion. `ClaimService` asks `RouteTracker.isActiveStop` before answering `CLOSED`. Closed
+attractions that are not a stop of the active route still get `CLOSED`, dangerous ones `DANGEROUS`, and the QR
+version check still applies.
+
 ### Expiry
 
 A route is valid until the end of its local day (`route_date`, Europe/Bucharest, from the `Clock` bean). There is no

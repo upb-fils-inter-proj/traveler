@@ -526,6 +526,32 @@ class RoutesIT {
   }
 
   @Test
+  void aStopThatClosesAfterTheRouteWasMadeCanStillBeClaimedAndCompletesIt() throws Exception {
+    generate(START, 60).andExpect(status().isCreated());
+
+    // An administrator closes the first stop; the cache refreshes.
+    publishCatalogue(10, StatusEnum.CLOSED);
+
+    claim(a, A).andExpect(status().isCreated()).andExpect(jsonPath("$.pointsAwarded").value(10));
+    claim(b, B).andExpect(status().isCreated());
+    claim(c, C)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.routeCompleted").value(true))
+        .andExpect(jsonPath("$.bonusPoints").value(30));
+    assertThat(balance()).isEqualTo(90);
+  }
+
+  @Test
+  void aClosedAttractionOffTheRouteIsStillRefused() throws Exception {
+    generate(START, 60).andExpect(status().isCreated());
+    publishCatalogue(10, StatusEnum.CLOSED);
+    // The far attraction is not a stop; make it closed by claiming the closed fixture instead.
+    claim(closed, new double[] {45.3602, 25.5427})
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("CLOSED"));
+  }
+
+  @Test
   void aBadRequestIs400() throws Exception {
     mvc.perform(
             post("/routes")

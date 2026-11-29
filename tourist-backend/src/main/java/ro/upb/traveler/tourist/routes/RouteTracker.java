@@ -65,6 +65,26 @@ public class RouteTracker {
   }
 
   /**
+   * True when the attraction is a stop of the user's active route of today (AC-70: such a stop
+   * stays claimable after the attraction is closed). Read only: an expired route never matches
+   * because its day is not today.
+   */
+  public boolean isActiveStop(UUID userId, UUID attractionId) {
+    return jdbc.sql(
+            """
+            select exists (
+              select 1 from routes r join route_stops s on s.route_id = r.id
+              where r.user_id = :user and r.status = 'active' and r.route_date = :today
+                and s.attraction_id = :attraction)
+            """)
+        .param("user", userId)
+        .param("today", RouteService.today(clock))
+        .param("attraction", attractionId)
+        .query(Boolean.class)
+        .single();
+  }
+
+  /**
    * Call after the progress row of a stop exists. When no stop is left, the route is completed:
    * ledger row {@code route_bonus}, balance, status {@code completed}, outbox event {@code
    * route_completed}. The profile row must already be locked by the caller.
