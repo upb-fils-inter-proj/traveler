@@ -24,6 +24,11 @@ public class AdminTestBeans {
   }
 
   @Bean
+  public InMemoryInboxRepository inboxRepository() {
+    return new InMemoryInboxRepository();
+  }
+
+  @Bean
   public InMemoryAuditLog auditLog() {
     return new InMemoryAuditLog();
   }

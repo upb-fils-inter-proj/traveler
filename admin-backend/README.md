@@ -75,3 +75,24 @@ values ('<issuer URL>', '<authentik user UUID>', '<email>', 'city_admin');
 - `/admin/attractions`: attraction management (`city_admin` and `traveler_admin`)
 - `/internal/v1/...`: the internal API for the tourist backend
   ([`api/internal-api.yaml`](../api/internal-api.yaml)), private network only
+
+## Event inbox and statistics
+
+`POST /internal/v1/events` receives the anonymous events of the outbox of the tourist
+backend (P2) in batches of at most 500. It answers `{"accepted": n, "duplicates": m}`.
+
+- Idempotent: the `eventId` of every event is stored in `inbox_events`. In one
+  transaction per batch each id is inserted with `on conflict do nothing`; an id that is
+  already there is a duplicate and changes nothing. A batch sent twice, or two batches
+  sent at the same time, count each event once.
+- Statistics: every new `claim` event adds 1 to `claims` in `stats_attraction_daily`
+  for the attraction and the Europe/Bucharest day of `occurredAt`. A claim for an
+  attraction that does not exist is recorded and logged, but not counted.
+- Other types (`route_generated`, `route_completed`, `redemption`) are only recorded for
+  now. TODO(P3): the hourly aggregation of the spec (route inclusions, redemptions per
+  reward and partner, a high-water mark) is not built.
+- Errors: 400 for an unknown `type`, an empty batch, more than 500 events, a claim
+  without `attractionId` and `points`, or a payload with a user identity field
+  (`userId`, `email`, `sub`, ...). A rejected batch records nothing.
+- Like the rest of the internal API it has no service token yet; it must be reachable
+  on the private network only.

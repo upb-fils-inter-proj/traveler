@@ -79,6 +79,57 @@ paths:
                         name: Peleș Castle
                         description: A castle in Sinaia
                         history: null
+  /internal/v1/events:
+    post:
+      tags:
+        - internal
+      operationId: postEvents
+      summary: Deliver a batch of anonymous events to the statistics engine
+      description: >-
+        Sent by the outbox job of the tourist backend, at most 500 events per
+        call. The admin backend records the `eventId` of every event it
+        processes, so an event sent again (for example after a timeout) is not
+        counted twice: it is reported in `duplicates`. The batch is processed in
+        one transaction, so either every event is recorded or none is. Events
+        carry no user identity; a payload that contains a user identifier is
+        rejected. Answers 400 for an unknown `type`, an empty batch, more than
+        500 events or a payload that does not fit its type.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventBatch"
+            example:
+              events:
+                - eventId: 6c0a2f7e-3b1d-4f3e-9d0a-5d1c2b7a9e11
+                  type: claim
+                  occurredAt: "2026-11-29T10:15:30Z"
+                  payload:
+                    attractionId: 0f8fad5b-d9cb-469f-a165-70867728950e
+                    points: 10
+                    claimedAt: "2026-11-29T10:15:30Z"
+      responses:
+        "200":
+          description: The batch was processed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventBatchResult"
+              example:
+                accepted: 1
+                duplicates: 0
+        "400":
+          description: The batch is invalid; nothing was recorded
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: The batch has more than 500 events.
 components:
   schemas:
     AttractionChanges:
@@ -197,6 +248,98 @@ components:
         history:
           type: string
           nullable: true
+    EventBatch:
+      type: object
+      additionalProperties: false
+      required:
+        - events
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/Event"
+    Event:
+      type: object
+      additionalProperties: false
+      required:
+        - eventId
+        - type
+        - occurredAt
+        - payload
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          description: Identifies the event; the admin backend counts each id once
+        type:
+          type: string
+          description: >-
+            The kinds of the outbox of the tourist backend. Only `claim` is
+            sent so far; the route and redemption events are defined for the
+            tasks that write them.
+          enum:
+            - claim
+            - route_generated
+            - route_completed
+            - redemption
+        occurredAt:
+          type: string
+          format: date-time
+          description: When the event was written to the outbox
+        payload:
+          $ref: "#/components/schemas/EventPayload"
+    EventPayload:
+      type: object
+      description: >-
+        Anonymous data of the event, without user identity. For `claim`,
+        `attractionId` and `points` are required (checked by the admin
+        backend). Other types add their fields when they are defined.
+      additionalProperties: true
+      properties:
+        attractionId:
+          type: string
+          format: uuid
+          description: Claim; the attraction that was checked in
+        points:
+          type: integer
+          format: int32
+          description: Claim; the points awarded
+        claimedAt:
+          type: string
+          format: date-time
+          description: Claim; when the check-in happened
+    EventBatchResult:
+      type: object
+      additionalProperties: false
+      required:
+        - accepted
+        - duplicates
+      properties:
+        accepted:
+          type: integer
+          format: int32
+          description: Events recorded by this call
+        duplicates:
+          type: integer
+          format: int32
+          description: Events whose id was already recorded; not counted again
+    Problem:
+      type: object
+      description: Error answer (RFC 9457)
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
     ServiceStatus:
       type: object
       additionalProperties: false
