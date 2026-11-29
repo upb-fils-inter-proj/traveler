@@ -49,7 +49,7 @@ import ro.upb.traveler.admin.partner.Partner;
 import ro.upb.traveler.admin.partner.PartnerService;
 import ro.upb.traveler.admin.reward.RewardService;
 import ro.upb.traveler.admin.staff.StaffAccountService;
-import ro.upb.traveler.admin.statistics.StatisticsService;
+import ro.upb.traveler.admin.statistics.StoreStatisticsService;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
 import ro.upb.traveler.admin.testsupport.InMemoryAuditLog;
 import ro.upb.traveler.admin.testsupport.InMemoryRewardStore;
@@ -74,7 +74,7 @@ import ro.upb.traveler.admin.voucher.VoucherRedemptionService;
   PartnerService.class,
   RewardService.class,
   VoucherRedemptionService.class,
-  StatisticsService.class,
+  StoreStatisticsService.class,
   InboxService.class,
   AdminTestBeans.class
 })

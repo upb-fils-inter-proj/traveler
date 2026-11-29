@@ -45,6 +45,7 @@ class TouristSchemaIT {
             "app_users",
             "user_profiles",
             "device_tokens",
+            "danger_alerts",
             "progress",
             "locations",
             "routes",

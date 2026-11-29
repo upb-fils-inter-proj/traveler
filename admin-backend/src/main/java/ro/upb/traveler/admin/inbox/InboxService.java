@@ -2,8 +2,11 @@ package ro.upb.traveler.admin.inbox;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,14 +14,22 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
- * Receives the event batches of the tourist backend (P3, first part). The whole batch is checked
- * first; then, in one transaction, the id of every event is recorded and the statistics are updated
- * for the events seen for the first time. An id that is already recorded is a duplicate and changes
- * nothing, so a batch sent twice is counted once.
+ * Receives the event batches of the tourist backend and builds the summary tables of the statistics
+ * (P3). The whole batch is checked first; then, in one transaction, the id of every event is
+ * recorded and the counters are updated for the events seen for the first time. An id that is
+ * already recorded is a duplicate and changes nothing, so a batch sent twice is counted once.
  *
- * <p>TODO(P3): the hourly aggregation of the spec (route inclusions, a high-water mark) is not
- * built. The claims of an attraction and the redemptions of a reward at a store (for the statistics
- * of a partner, US-08) are counted per day, as the events arrive.
+ * <p>The spec describes an hourly job (P3, {@code aggregateHour}). The counters are updated here,
+ * at receive time, instead: {@code inbox_events} keeps only the id, type and time of an event (no
+ * payload, so no attraction, reward or partner), so an hourly job would have nothing to group. The
+ * payload is only available while the batch is processed. Doing it in the same transaction as the
+ * inbox insert also makes the counters exact (an event is counted if and only if its id is
+ * recorded) and the statistics current instead of up to one hour late. The cost is one small upsert
+ * per event, at most 500 per batch.
+ *
+ * <p>Events that point to something the admin database does not know (an attraction, reward or
+ * store that is missing, a payload without the fields) are recorded and skipped with a warning, so
+ * one such event never makes the tourist backend resend a batch forever.
  */
 @Service
 public class InboxService {
@@ -56,39 +67,89 @@ public class InboxService {
         continue;
       }
       accepted++;
-      if ("claim".equals(event.type())) {
-        UUID attraction = UUID.fromString(event.payload().get("attractionId").toString());
-        LocalDate day = event.occurredAt().atZone(STATS_ZONE).toLocalDate();
+      aggregate(event);
+    }
+    return new BatchResult(accepted, duplicates);
+  }
+
+  private void aggregate(InboxEvent event) {
+    LocalDate day = event.occurredAt().atZone(STATS_ZONE).toLocalDate();
+    Map<String, Object> payload = event.payload();
+    switch (event.type()) {
+      case "claim" -> {
+        UUID attraction = UUID.fromString(payload.get("attractionId").toString());
         if (!inbox.addClaim(attraction, day)) {
           // The id stays recorded, so a resend does not come back as a new event.
           log.warn("Claim event {} is for an unknown attraction {}", event.eventId(), attraction);
         }
       }
-      if ("redemption".equals(event.type())) {
-        countRedemption(event);
+      case "route_generated" -> {
+        inbox.addRoute(false, day);
+        Set<UUID> attractions = attractionIds(payload.get("attractionIds"));
+        int counted = inbox.addRouteInclusions(attractions, day);
+        if (counted < attractions.size()) {
+          log.warn(
+              "Route event {} named {} attractions, {} are known",
+              event.eventId(),
+              attractions.size(),
+              counted);
+        }
       }
-      // route_generated and route_completed are only recorded for now.
+      case "route_completed" -> inbox.addRoute(true, day);
+      case "redemption" -> {
+        UUID reward = uuid(payload.get("rewardId"));
+        UUID partner = uuid(payload.get("partnerId"));
+        Integer points = points(payload.get("points"));
+        if (reward == null || partner == null || points == null) {
+          log.warn(
+              "Redemption event {} has no valid rewardId, partnerId and points", event.eventId());
+        } else if (!inbox.addRedemption(reward, partner, points, day)) {
+          log.warn(
+              "Redemption event {} is for an unknown reward {} or store {}",
+              event.eventId(),
+              reward,
+              partner);
+        }
+      }
+      default -> {
+        // Not a statistics event; it stays recorded.
+      }
     }
-    return new BatchResult(accepted, duplicates);
   }
 
-  /**
-   * Counts a redemption for the statistics of the store. An event without a valid reward, store or
-   * points is only recorded.
-   */
-  private void countRedemption(InboxEvent event) {
-    Map<String, Object> payload = event.payload();
-    try {
-      UUID reward = UUID.fromString(String.valueOf(payload.get("rewardId")));
-      UUID partner = UUID.fromString(String.valueOf(payload.get("partnerId")));
-      int points = Integer.parseInt(String.valueOf(payload.get("points")));
-      LocalDate day = event.occurredAt().atZone(STATS_ZONE).toLocalDate();
-      if (points < 0 || !inbox.addRedemption(reward, partner, points, day)) {
-        log.warn("Redemption event {} is for an unknown reward or store", event.eventId());
+  /** The valid, distinct ids of a list, in id order; anything else gives an empty set. */
+  private static Set<UUID> attractionIds(Object value) {
+    Set<UUID> ids = new TreeSet<>();
+    if (value instanceof Collection<?> items) {
+      for (Object item : items) {
+        UUID id = uuid(item);
+        if (id != null) {
+          ids.add(id);
+        }
       }
-    } catch (IllegalArgumentException e) {
-      log.warn("Redemption event {} has no valid rewardId, partnerId and points", event.eventId());
     }
+    return ids;
+  }
+
+  private static UUID uuid(Object value) {
+    if (value == null) {
+      return null;
+    }
+    try {
+      return UUID.fromString(value.toString());
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
+  }
+
+  private static Integer points(Object value) {
+    if (value instanceof Number n
+        && n.doubleValue() == Math.rint(n.doubleValue())
+        && n.longValue() >= 0
+        && n.longValue() <= Integer.MAX_VALUE) {
+      return n.intValue();
+    }
+    return null;
   }
 
   private static void validate(List<InboxEvent> events) {

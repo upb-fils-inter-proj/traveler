@@ -79,6 +79,9 @@ class VouchersIT {
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) {
     registry.add("traveler.admin-backend.base-url", ADMIN::url);
+    // The tests make the admin backend fail on purpose; the circuit breaker has its own tests.
+    registry.add(
+        "resilience4j.circuitbreaker.instances.adminBackend.minimumNumberOfCalls", () -> "100000");
     registry.add("traveler.rewards.retry-backoff", () -> "0s");
     // The outbox rows are read by the tests, so the sender must not take them.
     registry.add("traveler.scheduling.enabled", () -> "false");

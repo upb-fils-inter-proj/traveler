@@ -41,6 +41,8 @@ Calls between the backends use service tokens of authentik (client credentials):
 | `TRAVELER_SERVICE_CLIENT_TOKEN_URI`, `_CLIENT_ID`, `_CLIENT_SECRET` | This backend as a client of the tourist backend: token endpoint of authentik, `traveler-admin-backend` and its secret. Without a secret calls carry no token |
 | `TRAVELER_TOURIST_BACKEND_BASE_URL`, `_CONNECT_TIMEOUT`, `_READ_TIMEOUT` | Address of the tourist backend (default `http://tourist-backend:8080`) and the timeouts of the calls (default 1s and 5s) |
 | `TRAVELER_TOURIST_BACKEND_VOUCHER_CONNECT_TIMEOUT`, `_VOUCHER_READ_TIMEOUT` | Timeouts of the partner voucher scan only (default 400ms and 1500ms, so the scan answers within 2 s) |
+| `TRAVELER_HEALTH_INTERVAL` | How often the health monitor runs, default `5s` |
+| `TRAVELER_FEATURES_CACHE_TTL` | How long the feature flags are kept in memory, default `3s` |
 
 Without an issuer and a JWKS URL every token is rejected. The provider's subject
 mode must be the user's UUID (`sub_mode: user_uuid`), because the role is looked
@@ -103,14 +105,17 @@ values ('<issuer URL>', '<authentik user UUID>', '<email>', 'traveler_admin');
 
 ## Endpoints
 
-- `/actuator/health`: health, including the database
+- `/actuator/health`: health, including the database; `/actuator/health/resilience`: circuit breaker states (internal)
 - `/v3/api-docs`: OpenAPI description
 - `/swagger-ui.html`: browsable OpenAPI description
 - `/admin/me`: the signed-in staff member (any role)
-- `/admin/attractions`: attraction management (`city_admin` and `traveler_admin`)
+- `/admin/attractions`: attraction management (`city_admin` and `traveler_admin`), danger flags see below
 - `/admin/staff`: staff accounts and roles (`traveler_admin`), see below
 - `/admin/partners`, `/admin/rewards`, `/admin/reward-removals`: partner stores, rewards and the removal history (`traveler_admin`), see below
 - `/admin/my-store`: the partner's own store, rewards, voucher scan and statistics (`partner`), see below
+- `/admin/statistics`, `/admin/statistics/rewards`: statistics (`city_admin` and `traveler_admin`; the second one `traveler_admin` only), see Statistics
+- `/admin/tourists`: search, deactivate and reactivate tourist accounts (`traveler_admin`), see below
+- `/admin/features`: the feature flags of this backend (`traveler_admin`), see Resilience and feature flags
 - `/internal/v1/...`: the internal API for the tourist backend
   ([`api/internal-api.yaml`](../api/internal-api.yaml)), private network only
 
@@ -123,20 +128,71 @@ backend (P2) in batches of at most 500. It answers `{"accepted": n, "duplicates"
   transaction per batch each id is inserted with `on conflict do nothing`; an id that is
   already there is a duplicate and changes nothing. A batch sent twice, or two batches
   sent at the same time, count each event once.
-- Statistics: every new `claim` event adds 1 to `claims` in `stats_attraction_daily`
-  for the attraction and the Europe/Bucharest day of `occurredAt`. A claim for an
-  attraction that does not exist is recorded and logged, but not counted.
-- Statistics: every new `redemption` event (`rewardId`, `partnerId`, `points`) adds 1 and its
-  points to `stats_reward_daily` for the reward, the store and the Europe/Bucharest day. An
-  event for a reward or store that does not exist, or without valid ids and points, is recorded
-  and logged, but not counted. The partner statistics read this table.
-- Other types (`route_generated`, `route_completed`) are only recorded for now. TODO(P3): the
-  hourly aggregation of the spec (route inclusions, a high-water mark) is not built.
+- Statistics (P3): the counters are updated when the batch is received, in the same
+  transaction as the inbox insert, for each event seen for the first time. The day is
+  the Europe/Bucharest day of `occurredAt`.
+  - `claim`: +1 `claims` in `stats_attraction_daily` for `attractionId`.
+  - `route_generated`: +1 `route_inclusions` for each distinct id in `attractionIds`, and
+    +1 `generated` in `stats_routes_daily`.
+  - `route_completed`: +1 `completed` in `stats_routes_daily`.
+  - `redemption`: +1 `redemptions` and `points` added to `points_spent` in
+    `stats_reward_daily` for `rewardId` and `partnerId`.
+  - An unknown attraction, reward or store, or a route or redemption payload without
+    valid ids, is recorded and logged but not counted, so a batch is never rejected
+    forever.
+- Why not the hourly job of the spec: `inbox_events` keeps only the id, type and time of
+  an event, not the payload (no attraction, reward or store). An hourly job would have
+  nothing to group, and the payload is only available while the batch is received.
+  Counting in the same transaction also makes the numbers exact (an event is counted if
+  and only if its id is recorded) and current, not up to one hour late.
+  The partner statistics (`/admin/my-store/statistics`) read the `redemption` rows of
+  `stats_reward_daily` (per store, reward and day).
 - Errors: 400 for an unknown `type`, an empty batch, more than 500 events, a claim
   without `attractionId` and `points`, or a payload with a user identity field
   (`userId`, `email`, `sub`, ...). A rejected batch records nothing.
 - Like the rest of the internal API it needs a service token of the tourist backend
   (see Internal API) and is reachable on the private network only.
+
+## Statistics
+
+Two read-only endpoints, summed from the daily tables only (`stats_attraction_daily`,
+`stats_reward_daily`, `stats_routes_daily`), so the cost depends on the number of days
+and attractions, not on the number of events (AC-53, 3 s; the integration test reads a
+year of data for 100 attractions in well under 500 ms). They return aggregated numbers
+only: the tables hold no user, so there is nothing personal to leak (AC-54).
+
+`GET /admin/statistics?attractionId=&from=&to=` (`city_admin`, `traveler_admin`)
+
+```json
+{"from": "2026-11-01", "to": "2026-11-30",
+ "attractions": [{"attractionId": "...", "name": "Peles Castle", "claims": 7, "routeInclusions": 2}],
+ "days": [{"day": "2026-11-01", "claims": 0, "routeInclusions": 0, "redemptions": 0,
+           "routesGenerated": 0, "routesCompleted": 0}],
+ "totals": {"claims": 7, "routeInclusions": 2, "redemptions": 2, "pointsSpent": 300,
+            "routesGenerated": 6, "routesCompleted": 4}}
+```
+
+- `from` and `to` are ISO dates, inclusive, Bucharest days. Default: the last 30 days
+  ending today. At most 366 days; a backwards or longer range is 400 (`errors[].field`).
+  A `from` or `to` that is not a date, or an `attractionId` that is not a UUID, is 400.
+- `attractionId` is optional (all attractions). An unknown one is 404. It narrows the
+  attraction list, `claims` and `routeInclusions`. Redemptions and routes are not tied
+  to an attraction, so `redemptions`, `pointsSpent` and the route counts always cover
+  everything.
+- `days` has one entry for every day of the range, zeros included. `attractions` lists
+  every attraction that is not removed, and removed ones only with activity in the range.
+  `name` is the English name, or the Romanian one when there is none.
+
+`GET /admin/statistics/rewards?from=&to=` (`traveler_admin`): redemptions per reward and
+store, the most redeemed first, same range rules:
+`{"from","to","rewards":[{"rewardId","title","partnerId","storeName","redemptions","pointsSpent"}],"totals":{"redemptions","pointsSpent"}}`.
+Rewards without redemptions in the range are not listed.
+
+Migration `V7` adds `stats_routes_daily` and indexes on `day` for the two other summary
+tables (their primary keys start with the attraction or reward, so range scans over all
+attractions need them). `StatisticsRepository` serves both views: the admin queries above
+and the queries of the partner's own store (`storeRewardTotals`, `storeRedemptionsPerDay`,
+`StoreStatisticsService`), which use the `(partner_id, day)` index of `stats_reward_daily`.
 
 ## Who may use what
 
@@ -152,9 +208,13 @@ endpoint that has no decision in its table.
 | `/admin/partners/**` | no | no | yes |
 | `/admin/rewards/**` | no | no | yes |
 | `/admin/reward-removals` | no | no | yes |
+| `/admin/features/**` | no | no | yes |
+| `/admin/tourists/**` | no | no | yes |
 | `/admin/my-store/**` | own store only | no | no |
 | `/admin/my-store/vouchers/redeem` | own store only | no | no |
 | `/admin/my-store/statistics` | own store only | no | no |
+| `/admin/statistics` | no | yes | yes |
+| `/admin/statistics/rewards` | no | no | yes |
 
 The role comes from `staff_users`, looked up on every request without a cache, so
 a deactivated account loses access on its next request. A token without an active
@@ -288,6 +348,120 @@ change writes one `audit_log` row: `partner.create|update|status`,
 changed in `reward_assignments`; vouchers live in the tourist database and are
 not touched.
 
+## Resilience and feature flags
+
+NFR-06 and AC-39: when a dependency fails, the part of the admin web app that needs
+it is switched off and marked "temporarily unavailable", and the rest keeps working.
+Three parts: circuit breakers, a health monitor, and the feature flags. The tourist
+backend has the same three for the tourist app, with its own flags and table.
+
+### Circuit breakers
+
+Resilience4j (`resilience4j-spring-boot3`). One breaker per dependency, all with the
+same settings in `application.yml` (`resilience4j.circuitbreaker`):
+
+| Breaker | Calls | Timeouts |
+| --- | --- | --- |
+| `touristBackend` | the generated client: danger flags, voucher redemption, app users, status (a service token that cannot be fetched counts as a failure) | 1 s connect, 5 s read (configurable), token call 2 s |
+| `authentik` | the authentik admin API (staff accounts) and its health check | 5 s connect, 5 s read |
+| `objectStorage` | photo reads, writes and deletes, and the health check (S3) | 2 s connect, 10 s read, 20 s per call |
+
+- The window is the last 10 calls. From 3 calls on, the breaker opens at 50 %
+  failures (connection errors, timeouts, answers 5xx; 4xx does not count) or 80 %
+  slow calls (over 3 s).
+- **Open** for 30 s: calls fail at once (`CallNotPermittedException`), without a
+  connection. Then it turns **half-open** by itself (no call is needed) and lets 2
+  trial calls through: both fine closes it, a failing one opens it again.
+- What the callers answer while it is open (or the dependency is down):
+
+| Dependency | Answer |
+| --- | --- |
+| Tourist backend (voucher scan, danger flags, app users) | `502` with code `UPSTREAM_UNAVAILABLE`, at once. The same answer for a timeout or a refused connection (`ResilienceExceptionHandler`) |
+| authentik (staff endpoints) | `502` "The identity provider did not answer" |
+| Object storage (photos) | `503` "The photo storage is unavailable." |
+
+- Where to see the state: `GET /actuator/health/resilience` shows the state of every
+  breaker. An open breaker does not make `/actuator/health` DOWN. The gateway does
+  not publish `/actuator`, so this stays internal.
+
+### Feature flags
+
+Table `feature_flags` of the admin database (`key`, `enabled`, `reason`, `updated_at`).
+Keys: `scanner` (voucher scan), `danger` (danger flags), `users` (app users),
+`staff` (staff accounts), `photos` (attraction photos). A key without a row is on.
+`FeatureFlagService` keeps the table in memory for 3 s; if the table cannot be read,
+every flag is reported off ("database"). The flags are information for the admin web
+app: the endpoints themselves already answer 502 or 503 at once through the breakers.
+
+`GET /admin/features` (`traveler_admin`):
+
+```json
+{"flags": [{"key": "scanner", "enabled": true, "reason": null, "manual": false}, ... ],
+ "updatedAt": "2026-12-20T10:00:05Z"}
+```
+
+`reason` is `unavailable: <dependency>` for the monitor and `manual: <note>` for an
+administrator. The flags of the tourist app (`checkin`, `routes`, `marketplace`,
+`vouchers`, `profile`, `alerts`) are in the tourist database and its `GET /features`.
+
+### Health monitor
+
+`HealthMonitor` runs every 5 s (ShedLock `health-monitor`, one instance at a time),
+probes the dependencies in parallel, reads the breaker states and writes the flags
+(only when they change). The mapping, in `Dependency` and here:
+
+| Dependency down | Watched through | Flags off |
+| --- | --- | --- |
+| Tourist backend | `GET /internal/v1/status`, `touristBackend` breaker | `scanner`, `danger`, `users` |
+| authentik | one user lookup, `authentik` breaker (skipped while not configured) | `staff` |
+| Object storage | bucket check, `objectStorage` breaker (skipped while not configured) | `photos` |
+| Admin database | the flags cannot be read | all |
+
+A dependency is down when its probe fails or its breaker is open; a half-open breaker
+counts as up. A failure is noticed in one run (5 s) and the flag is written in the same
+run; recovery takes at most about 30 s plus one run, well inside the minute.
+
+### Switching a flag by hand
+
+A flag whose reason starts with `manual:` is never changed by the monitor, on or off.
+
+- `PUT /admin/features/{key}` with `{"enabled": false, "reason": "partner day"}` (reason
+  optional, at most 200 characters) sets it; the stored reason is `manual: partner day`.
+- `DELETE /admin/features/{key}` removes the row and hands the flag back to the monitor.
+- Unknown key: `404` with code `FEATURE_NOT_FOUND`. Both calls write one `audit_log` row
+  (`feature.set`, `feature.release`).
+
+Only the flags of this backend can be changed here. The tourist app's flags are set with
+SQL, see the README of the tourist backend.
+
+## Tourist accounts
+
+Code: package `ro.upb.traveler.admin.tourist`. The accounts live in the tourist
+backend; these endpoints call its internal API through the generated `AppUsersApi`
+(service token included) and keep nothing of the account.
+
+- `GET /admin/tourists?query=&page=&size=`: `{"items": [{"id", "firstName",
+  "lastName", "phoneMasked", "status", "createdAt", "lastLoginAt"}], "page", "size",
+  "total"}`. `query` is part of the first name, last name or id (at most 100
+  characters); `page` counts from 0, `size` is 1 to 100 (default 20). The names
+  and the phone are null until the tourist completed the profile. The phone is
+  masked by the tourist backend (`+40 7** *** 123`).
+- `POST /admin/tourists/{id}/deactivate` and `.../reactivate`: 200 with the item
+  after the change. Repeating a call changes nothing. The tourist backend sets the
+  status and drops its cached status, so the tourist is refused on the next
+  request and at the latest within 1 minute.
+- An unknown id answers 404 `TOURIST_NOT_FOUND`. If the tourist backend does not
+  answer (down, timeout, refuses the service token) the answer is 502 and nothing
+  is audited.
+- Audit: one `audit_log` row `tourist.status` (entity `tourist`, the account id,
+  `details` = `{"to": "<new status>"}`) for each deactivation or reactivation. No
+  name, phone or token is written to the audit log or the logs.
+
+An account that waits for its deletion (the tourist used `DELETE /me`) stays
+deactivated when reactivated: the erasure goes on. Revoking the refresh tokens in
+authentik is not done; see the tourist backend README, "Refresh tokens after a
+deactivation or deletion".
+
 ## Internal API
 
 `/internal/**` has its own filter chain (ordered before the one of `/admin`) and its own
@@ -305,8 +479,20 @@ The admin backend calls the tourist backend through a client generated from
 `ServiceTokenProvider` and `ServiceTokenInterceptor` (package `serviceauth`) add a service
 token to every call: a client-credentials token from `traveler.service-client.*` (2 second
 timeouts), kept until 30 seconds before it expires and replaced once after a 401. If
-authentik cannot be reached the call fails with `ServiceTokenException`.
+authentik cannot be reached the call fails with `ServiceTokenException`. Every call goes
+through the `touristBackend` circuit breaker (see Resilience and feature flags).
 `TouristBackendClientContractTest` checks every operation against the YAML.
+
+### Danger flags: `PUT /admin/attractions/{id}/danger`
+
+Body `{"dangerFlag", "dangerMessage", "dangerRadiusM"}` (`city_admin`, `traveler_admin`). The message is required
+(1 to 500 characters) when flagging and dropped when clearing; the radius is 10 to 2000 and a missing one keeps the
+current value; a removed attraction answers 409. `DangerService` saves the flag (new version, audit row
+`attraction.danger` with the changed fields) in one transaction, then calls `applyDangerFlag` of the tourist backend
+through `AttractionsApi` OUTSIDE the transaction, with `Idempotency-Key: danger-<id>-<version>`. The answer is
+`{"attraction": {...}, "propagation": {"status": "immediate"|"pending", "affectedTourists", "pointsAwarded"}}`.
+If the tourist backend is down or answers an error the request still succeeds with `pending` and null counts; the
+tourist backend then applies the flag from the catalogue within about a minute. Tests: `DangerEndpointTest`.
 
 ### Tourists to admin: rewards and attractions
 

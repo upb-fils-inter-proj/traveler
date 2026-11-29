@@ -6,168 +6,165 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.UUID;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.ErrorResponseException;
-import ro.upb.traveler.admin.partner.Partner;
-import ro.upb.traveler.admin.security.StaffUser;
-import ro.upb.traveler.admin.statistics.StoreStatisticsResponse.RewardTotal;
-import ro.upb.traveler.admin.testsupport.InMemoryRewardStore;
+import ro.upb.traveler.admin.statistics.StatisticsRepository.RedemptionDay;
+import ro.upb.traveler.admin.statistics.StatisticsRepository.RewardTotals;
+import ro.upb.traveler.admin.statistics.StatisticsRepository.RouteDay;
 import ro.upb.traveler.admin.testsupport.InMemoryStatisticsRepository;
+import ro.upb.traveler.admin.testsupport.InMemoryStatisticsRepository.Row;
 
 class StatisticsServiceTest {
 
-  // 22:30 UTC on 20 December is already 21 December in Bucharest.
+  /** 22:30 UTC on 29 November: it is already 30 November in Bucharest. */
   private static final Clock CLOCK =
-      Clock.fixed(Instant.parse("2026-12-20T22:30:00Z"), ZoneOffset.UTC);
+      Clock.fixed(Instant.parse("2026-11-29T22:30:00Z"), ZoneId.of("UTC"));
 
-  private final InMemoryRewardStore store = new InMemoryRewardStore();
-  private final InMemoryStatisticsRepository rows = new InMemoryStatisticsRepository();
-  private final StatisticsService service =
-      new StatisticsService(store.partnerRepository, rows, CLOCK);
+  private final InMemoryStatisticsRepository repository = new InMemoryStatisticsRepository();
+  private final StatisticsService service = new StatisticsService(repository, CLOCK);
+  private final UUID castle = UUID.randomUUID();
+  private final UUID church = UUID.randomUUID();
 
-  private final StaffUser ownerA = new StaffUser(UUID.randomUUID(), "a@example.ro", "partner");
-  private final StaffUser ownerB = new StaffUser(UUID.randomUUID(), "b@example.ro", "partner");
-  private Partner storeA;
-  private Partner storeB;
-  private final UUID coffee = UUID.randomUUID();
-  private final UUID cake = UUID.randomUUID();
-
-  @BeforeEach
-  void setUp() {
-    storeA = store.addPartner(ownerA.id(), "Cafe A");
-    storeB = store.addPartner(ownerB.id(), "Cafe B");
+  private static LocalDate d(String day) {
+    return LocalDate.parse(day);
   }
 
-  private static LocalDate day(String date) {
-    return LocalDate.parse(date);
-  }
-
-  private static ErrorResponseException error(Throwable t) {
-    return (ErrorResponseException) t;
+  private static void assertStatus(Runnable call, HttpStatus status) {
+    assertThatThrownBy(call::run)
+        .isInstanceOfSatisfying(
+            ErrorResponseException.class, e -> assertThat(e.getStatusCode()).isEqualTo(status));
   }
 
   @Test
-  void theDefaultIsTheLast30DaysUpToTodayInBucharest() {
-    StoreStatisticsResponse stats = service.myStatistics(null, null, ownerA);
+  void theDefaultRangeIsTheLast30DaysEndingOnTheBucharestDay() {
+    var response = service.statistics(null, null, null);
 
-    assertThat(stats.to()).isEqualTo(day("2026-12-21"));
-    assertThat(stats.from()).isEqualTo(day("2026-11-22"));
-    assertThat(stats.days()).hasSize(30);
-    assertThat(stats.days().get(0).day()).isEqualTo(day("2026-11-22"));
-    assertThat(stats.days().get(29).day()).isEqualTo(day("2026-12-21"));
+    assertThat(response.to()).isEqualTo(d("2026-11-30"));
+    assertThat(response.from()).isEqualTo(d("2026-11-01"));
+    assertThat(response.days()).hasSize(30);
   }
 
   @Test
-  void aStoreSeesItsRewardsAndDaysInTheRange() {
-    rows.add(coffee, "Coffee", storeA.id(), day("2026-12-10"), 3, 450);
-    rows.add(coffee, "Coffee", storeA.id(), day("2026-12-11"), 2, 300);
-    rows.add(cake, "Cake", storeA.id(), day("2026-12-11"), 1, 80);
-    rows.add(cake, "Cake", storeA.id(), day("2026-12-01"), 9, 720);
+  void everyDayOfTheRangeIsListedWithZerosWhereNothingHappened() {
+    repository.attraction(castle, "Castle");
+    repository.attractionRows.add(new Row(castle, d("2026-11-11"), 4, 2));
+    repository.attractionRows.add(new Row(castle, d("2026-11-14"), 1, 0));
 
-    StoreStatisticsResponse stats =
-        service.myStatistics(day("2026-12-09"), day("2026-12-12"), ownerA);
+    var response = service.statistics(null, d("2026-11-10"), d("2026-11-15"));
 
-    assertThat(stats.from()).isEqualTo(day("2026-12-09"));
-    assertThat(stats.to()).isEqualTo(day("2026-12-12"));
-    assertThat(stats.rewards())
+    assertThat(response.days())
+        .extracting(StatisticsResponse.DayStats::day)
         .containsExactly(
-            new RewardTotal(coffee, "Coffee", 5, 750), new RewardTotal(cake, "Cake", 1, 80));
-    assertThat(stats.days())
-        .extracting(StoreStatisticsResponse.Day::day, StoreStatisticsResponse.Day::redemptions)
+            d("2026-11-10"),
+            d("2026-11-11"),
+            d("2026-11-12"),
+            d("2026-11-13"),
+            d("2026-11-14"),
+            d("2026-11-15"));
+    assertThat(response.days())
+        .extracting(StatisticsResponse.DayStats::claims)
+        .containsExactly(0L, 4L, 0L, 0L, 1L, 0L);
+    assertThat(response.days())
+        .extracting(StatisticsResponse.DayStats::routeInclusions)
+        .containsExactly(0L, 2L, 0L, 0L, 0L, 0L);
+  }
+
+  @Test
+  void aRangeWithoutDataIsAllZeros() {
+    var response = service.statistics(null, d("2026-01-01"), d("2026-01-03"));
+
+    assertThat(response.attractions()).isEmpty();
+    assertThat(response.days()).hasSize(3);
+    assertThat(response.totals()).isEqualTo(new StatisticsResponse.Totals(0, 0, 0, 0, 0, 0));
+  }
+
+  @Test
+  void aSingleDayRangeIsAllowed() {
+    assertThat(service.statistics(null, d("2026-11-10"), d("2026-11-10")).days()).hasSize(1);
+  }
+
+  @Test
+  void totalsAddUpTheDaysAndTheAttractionsListTheirOwnTotals() {
+    repository.attraction(castle, "Castle");
+    repository.attraction(church, "Church");
+    repository.attractionRows.add(new Row(castle, d("2026-11-10"), 4, 2));
+    repository.attractionRows.add(new Row(church, d("2026-11-10"), 1, 5));
+    repository.attractionRows.add(new Row(castle, d("2026-11-12"), 3, 0));
+    repository.attractionRows.add(new Row(castle, d("2026-10-01"), 99, 99));
+    repository.redemptionDays.add(new RedemptionDay(d("2026-11-12"), 2, 300));
+    repository.routeDays.add(new RouteDay(d("2026-11-10"), 6, 4));
+
+    var response = service.statistics(null, d("2026-11-10"), d("2026-11-12"));
+
+    assertThat(response.attractions())
         .containsExactly(
-            org.assertj.core.api.Assertions.tuple(day("2026-12-09"), 0),
-            org.assertj.core.api.Assertions.tuple(day("2026-12-10"), 3),
-            org.assertj.core.api.Assertions.tuple(day("2026-12-11"), 3),
-            org.assertj.core.api.Assertions.tuple(day("2026-12-12"), 0));
+            new StatisticsResponse.AttractionStats(castle, "Castle", 7, 2),
+            new StatisticsResponse.AttractionStats(church, "Church", 1, 5));
+    assertThat(response.days().get(0))
+        .isEqualTo(new StatisticsResponse.DayStats(d("2026-11-10"), 5, 7, 0, 6, 4));
+    assertThat(response.totals()).isEqualTo(new StatisticsResponse.Totals(8, 7, 2, 300, 6, 4));
   }
 
   @Test
-  void bothEndsOfTheRangeAreIncluded() {
-    rows.add(coffee, "Coffee", storeA.id(), day("2026-12-09"), 1, 150);
-    rows.add(coffee, "Coffee", storeA.id(), day("2026-12-12"), 1, 150);
+  void theAttractionFilterNarrowsClaimsAndInclusionsButNotRedemptions() {
+    repository.attraction(castle, "Castle");
+    repository.attraction(church, "Church");
+    repository.attractionRows.add(new Row(castle, d("2026-11-10"), 4, 2));
+    repository.attractionRows.add(new Row(church, d("2026-11-10"), 1, 5));
+    repository.redemptionDays.add(new RedemptionDay(d("2026-11-10"), 1, 100));
 
-    assertThat(service.myStatistics(day("2026-12-09"), day("2026-12-12"), ownerA).rewards())
-        .containsExactly(new RewardTotal(coffee, "Coffee", 2, 300));
+    var response = service.statistics(church, d("2026-11-10"), d("2026-11-10"));
+
+    assertThat(response.attractions())
+        .containsExactly(new StatisticsResponse.AttractionStats(church, "Church", 1, 5));
+    assertThat(response.totals()).isEqualTo(new StatisticsResponse.Totals(1, 5, 1, 100, 0, 0));
   }
 
   @Test
-  void aStoreNeverSeesTheRowsOfAnotherStore() {
-    rows.add(coffee, "Coffee", storeA.id(), day("2026-12-10"), 3, 450);
-    rows.add(coffee, "Coffee", storeB.id(), day("2026-12-10"), 7, 1050);
-    rows.add(cake, "Cake", storeB.id(), day("2026-12-10"), 4, 320);
-
-    StoreStatisticsResponse mine =
-        service.myStatistics(day("2026-12-01"), day("2026-12-20"), ownerA);
-    StoreStatisticsResponse theirs =
-        service.myStatistics(day("2026-12-01"), day("2026-12-20"), ownerB);
-
-    assertThat(mine.rewards()).containsExactly(new RewardTotal(coffee, "Coffee", 3, 450));
-    assertThat(mine.days()).extracting(StoreStatisticsResponse.Day::redemptions).containsOnly(0, 3);
-    assertThat(mine.days().stream().mapToInt(StoreStatisticsResponse.Day::redemptions).sum())
-        .isEqualTo(3);
-    assertThat(theirs.rewards())
-        .containsExactly(
-            new RewardTotal(coffee, "Coffee", 7, 1050), new RewardTotal(cake, "Cake", 4, 320));
+  void anUnknownAttractionIsNotFound() {
+    assertStatus(
+        () -> service.statistics(UUID.randomUUID(), d("2026-11-10"), d("2026-11-12")),
+        HttpStatus.NOT_FOUND);
   }
 
   @Test
-  void aStoreWithoutRowsHasEmptyRewardsAndZeroDays() {
-    StoreStatisticsResponse stats =
-        service.myStatistics(day("2026-12-01"), day("2026-12-03"), ownerA);
-
-    assertThat(stats.rewards()).isEmpty();
-    assertThat(stats.days()).hasSize(3).allMatch(d -> d.redemptions() == 0);
+  void aRangeOf366DaysIsAllowedAnd367IsNot() {
+    assertThat(service.statistics(null, d("2025-11-30"), d("2026-11-30")).days()).hasSize(366);
+    assertStatus(
+        () -> service.statistics(null, d("2025-11-29"), d("2026-11-30")), HttpStatus.BAD_REQUEST);
+    assertStatus(() -> service.rewards(d("2025-11-29"), d("2026-11-30")), HttpStatus.BAD_REQUEST);
   }
 
   @Test
-  void aSingleDayIsAValidRange() {
-    assertThat(service.myStatistics(day("2026-12-05"), day("2026-12-05"), ownerA).days())
-        .hasSize(1);
+  void aBackwardsRangeIsRejected() {
+    assertStatus(
+        () -> service.statistics(null, d("2026-11-12"), d("2026-11-10")), HttpStatus.BAD_REQUEST);
+    assertStatus(() -> service.rewards(d("2026-12-01"), null), HttpStatus.BAD_REQUEST);
   }
 
   @Test
-  void onlyFromGivesTheRangeUpToToday() {
-    StoreStatisticsResponse stats = service.myStatistics(day("2026-12-15"), null, ownerA);
+  void aMissingFromEndsAnExplicitToAnd30DaysBack() {
+    var response = service.statistics(null, null, d("2026-06-30"));
 
-    assertThat(stats.to()).isEqualTo(day("2026-12-21"));
-    assertThat(stats.days()).hasSize(7);
+    assertThat(response.from()).isEqualTo(d("2026-06-01"));
+    assertThat(response.to()).isEqualTo(d("2026-06-30"));
   }
 
   @Test
-  void onlyToGivesThe30DaysBeforeIt() {
-    StoreStatisticsResponse stats = service.myStatistics(null, day("2026-12-10"), ownerA);
+  void rewardStatisticsListTheRowsAndTheirTotals() {
+    UUID reward = UUID.randomUUID();
+    repository.rewardTotals.add(
+        new RewardTotals(reward, "Coffee", UUID.randomUUID(), "Cafe", 3, 450));
+    repository.rewardTotals.add(
+        new RewardTotals(reward, "Coffee", UUID.randomUUID(), "Bar", 1, 150));
 
-    assertThat(stats.from()).isEqualTo(day("2026-11-11"));
-    assertThat(stats.days()).hasSize(30);
-  }
+    var response = service.rewards(d("2026-11-01"), d("2026-11-30"));
 
-  @Test
-  void aRangeOf366DaysIsAllowedAndOf367IsNot() {
-    assertThat(service.myStatistics(day("2026-01-01"), day("2027-01-01"), ownerA).days())
-        .hasSize(366);
-
-    assertThatThrownBy(() -> service.myStatistics(day("2025-12-30"), day("2026-12-31"), ownerA))
-        .satisfies(t -> assertThat(error(t).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-  }
-
-  @Test
-  void aStartAfterTheEndIsRefused() {
-    assertThatThrownBy(() -> service.myStatistics(day("2026-12-10"), day("2026-12-09"), ownerA))
-        .satisfies(t -> assertThat(error(t).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-  }
-
-  @Test
-  void anAccountWithoutAStoreIs404NoStore() {
-    StaffUser nobody = new StaffUser(UUID.randomUUID(), "none@example.ro", "partner");
-
-    assertThatThrownBy(() -> service.myStatistics(null, null, nobody))
-        .satisfies(t -> {
-          assertThat(error(t).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-          assertThat(error(t).getBody().getProperties()).containsEntry("code", "NO_STORE");
-        });
+    assertThat(response.rewards()).hasSize(2);
+    assertThat(response.totals()).isEqualTo(new RewardStatisticsResponse.Totals(4, 600));
+    assertThat(response.from()).isEqualTo(d("2026-11-01"));
   }
 }

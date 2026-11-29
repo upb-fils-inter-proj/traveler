@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -82,7 +83,8 @@ class TouristVoucherClientTimeoutTest {
                 "http://127.0.0.1:" + server.getAddress().getPort(),
                 Duration.ofMillis(400),
                 Duration.ofMillis(1500),
-                noToken);
+                noToken,
+                CircuitBreakerRegistry.ofDefaults());
   }
 
   @AfterEach

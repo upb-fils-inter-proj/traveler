@@ -1,6 +1,7 @@
 package ro.upb.traveler.admin.inbox;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.UUID;
 
 public interface InboxRepository {
@@ -20,8 +21,19 @@ public interface InboxRepository {
   boolean addClaim(UUID attractionId, LocalDate day);
 
   /**
-   * Adds one redemption and its points to the row of the reward and the store of that day
-   * (stats_reward_daily).
+   * Adds one route inclusion to the row of each attraction for that day. Attractions that do not
+   * exist are skipped.
+   *
+   * @param attractionIds distinct ids
+   * @return how many attractions were counted
+   */
+  int addRouteInclusions(Collection<UUID> attractionIds, LocalDate day);
+
+  /** Adds one generated or completed route to the row of that day. */
+  void addRoute(boolean completed, LocalDate day);
+
+  /**
+   * Adds one redemption and the points spent to the row of the reward and store for that day.
    *
    * @return false when the reward or the store does not exist (nothing is counted)
    */

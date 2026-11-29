@@ -27,7 +27,7 @@ import ro.upb.traveler.admin.testsupport.InMemoryStatisticsRepository;
 
 /** GET /admin/my-store/statistics: roles, parameters and the JSON of S5_API.md. */
 @WebMvcTest(controllers = MyStoreStatisticsController.class)
-@Import({SecurityConfig.class, StatisticsService.class, AdminTestBeans.class})
+@Import({SecurityConfig.class, StoreStatisticsService.class, AdminTestBeans.class})
 class MyStoreStatisticsControllerTest {
 
   private static final String PATH = "/admin/my-store/statistics";

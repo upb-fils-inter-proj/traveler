@@ -6,6 +6,7 @@ import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import org.mockito.Mockito;
@@ -14,9 +15,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.transaction.support.TransactionOperations;
 import ro.upb.traveler.admin.authentik.AuthentikProperties;
+import ro.upb.traveler.admin.features.FeatureFlagService;
 import ro.upb.traveler.admin.partner.PartnerRepository;
 import ro.upb.traveler.admin.qr.QrCodeService;
 import ro.upb.traveler.admin.reward.RewardRepository;
+import ro.upb.traveler.admin.touristclient.api.AppUsersApi;
 import ro.upb.traveler.admin.touristclient.api.VouchersApi;
 
 /** Fakes for the web slice tests: no database and no object storage. */
@@ -37,6 +40,11 @@ public class AdminTestBeans {
   }
 
   @Bean
+  public InMemoryStatisticsRepository statisticsRepository() {
+    return new InMemoryStatisticsRepository();
+  }
+
+  @Bean
   public InMemoryRewardStore rewardStore() {
     return new InMemoryRewardStore();
   }
@@ -51,11 +59,6 @@ public class AdminTestBeans {
     return store.rewardRepository;
   }
 
-  @Bean
-  public InMemoryStatisticsRepository statisticsRepository() {
-    return new InMemoryStatisticsRepository();
-  }
-
   /** 20 December 2026, 12:00 UTC: 14:00 on the same day in Bucharest. */
   @Bean
   public Clock statisticsClock() {
@@ -66,6 +69,17 @@ public class AdminTestBeans {
   @Bean
   public VouchersApi touristVouchersApi() {
     return Mockito.mock(VouchersApi.class);
+  }
+
+  @Bean
+  public InMemoryFeatureFlags featureFlagTable() {
+    return new InMemoryFeatureFlags();
+  }
+
+  @Bean
+  public FeatureFlagService featureFlagService(InMemoryFeatureFlags table) {
+    // No caching: a test sees a change at once.
+    return new FeatureFlagService(table, Clock.systemUTC(), Duration.ZERO);
   }
 
   @Bean
@@ -96,6 +110,12 @@ public class AdminTestBeans {
   @Bean
   public AuthentikProperties authentikProperties() {
     return new AuthentikProperties(null, null, null, null, null, null);
+  }
+
+  /** The tourist backend's account operations; tests set what the mock answers. */
+  @Bean
+  public AppUsersApi appUsersApi() {
+    return Mockito.mock(AppUsersApi.class);
   }
 
   @Bean

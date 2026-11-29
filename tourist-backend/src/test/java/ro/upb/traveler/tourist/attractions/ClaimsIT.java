@@ -80,6 +80,9 @@ class ClaimsIT {
   @DynamicPropertySource
   static void properties(DynamicPropertyRegistry registry) {
     registry.add("traveler.admin-backend.base-url", ADMIN::url);
+    // The tests make the admin backend fail on purpose; the circuit breaker has its own tests.
+    registry.add(
+        "resilience4j.circuitbreaker.instances.adminBackend.minimumNumberOfCalls", () -> "100000");
     registry.add("traveler.attractions.retry-backoff", () -> "0s");
     registry.add(
         "traveler.qr.public-key",
@@ -367,6 +370,12 @@ class ClaimsIT {
             + " values (?, 1, ?, 25, 'Peleș')",
         route,
         peles);
+    // A second, unclaimed stop keeps the route open, so only the pinned points are checked here.
+    jdbc.update(
+        "insert into route_stops (route_id, position, attraction_id, pinned_points, pinned_name)"
+            + " values (?, 2, ?, 5, 'Other')",
+        route,
+        UUID.randomUUID());
 
     claimAtPeles(0, 5)
         .andExpect(status().isCreated())

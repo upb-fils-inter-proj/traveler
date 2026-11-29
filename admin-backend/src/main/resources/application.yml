@@ -40,6 +40,13 @@ traveler:
     # The partner scan answers within 2 s (AC-33): its own, shorter timeouts.
     voucher-connect-timeout: ${TRAVELER_TOURIST_BACKEND_VOUCHER_CONNECT_TIMEOUT:400ms}
     voucher-read-timeout: ${TRAVELER_TOURIST_BACKEND_VOUCHER_READ_TIMEOUT:1500ms}
+  # Failure quarantine (NFR-06): the health monitor checks the dependencies and switches the
+  # feature flags (table feature_flags, GET /admin/features). See the README.
+  health:
+    interval: ${TRAVELER_HEALTH_INTERVAL:5s}
+  features:
+    # How long the flags are kept in memory before the table is read again.
+    cache-ttl: ${TRAVELER_FEATURES_CACHE_TTL:3s}
   # The authentik admin API, used to create staff users and to move them between groups.
   # api-url is the internal address with /api/v3; public-url is the address staff open in
   # their browser (setup links are moved to it). Without an API URL and token the staff
@@ -65,15 +72,51 @@ traveler:
   qr:
     private-key: ${TRAVELER_QR_PRIVATE_KEY:}
 
+# Circuit breakers (Resilience4j) on the calls to the tourist backend, the authentik admin API and
+# the object storage. After failures the breaker opens and calls fail at once; after 30 s two trial
+# calls decide whether it closes again. The timeouts of the calls are set where the clients are
+# built (tourist backend: traveler.tourist-backend.*-timeout; authentik 5 s; storage 2 s and 10 s).
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        registerHealthIndicator: true
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 3
+        failureRateThreshold: 50
+        slowCallDurationThreshold: 3s
+        slowCallRateThreshold: 80
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 2
+        # Half-open after 30 s even without a call: the health monitor makes the trial calls.
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+    instances:
+      touristBackend:
+        baseConfig: default
+      authentik:
+        baseConfig: default
+      objectStorage:
+        baseConfig: default
+
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+  health:
+    # The state of the circuit breakers is in /actuator/health/resilience (internal: the gateway
+    # does not publish /actuator). An open breaker does not make the backend unhealthy.
+    circuitbreakers:
+      enabled: true
   endpoint:
     health:
       probes:
         enabled: true
+      group:
+        resilience:
+          include: circuitBreakers
+          show-details: always
 
 springdoc:
   api-docs:

@@ -1,6 +1,7 @@
 package ro.upb.traveler.admin.authentik;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,6 +38,18 @@ class HttpAuthentikClient implements AuthentikClient {
   HttpAuthentikClient(RestClient rest, AuthentikProperties properties) {
     this.rest = rest;
     this.properties = properties;
+  }
+
+  @Override
+  public void ping() {
+    if (!properties.configured()) {
+      return;
+    }
+    call(() ->
+        rest.get()
+            .uri("/core/users/?page_size=1&include_groups=false")
+            .retrieve()
+            .toBodilessEntity());
   }
 
   @Override
@@ -228,6 +241,9 @@ class HttpAuthentikClient implements AuthentikClient {
     } catch (RestClientResponseException e) {
       log.warn("authentik answered {}", e.getStatusCode().value());
       throw new AuthentikException("authentik answered " + e.getStatusCode().value());
+    } catch (CallNotPermittedException e) {
+      // The circuit breaker is open: nothing was sent.
+      throw new AuthentikException("authentik is not answering (circuit breaker open)", e);
     } catch (RestClientException e) {
       log.warn("authentik did not answer: {}", e.getClass().getSimpleName());
       throw new AuthentikException("authentik did not answer", e);

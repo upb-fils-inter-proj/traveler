@@ -13,9 +13,9 @@ import ro.upb.traveler.admin.security.StaffAuthentication;
 @RequestMapping("/admin/my-store/statistics")
 class MyStoreStatisticsController {
 
-  private final StatisticsService statistics;
+  private final StoreStatisticsService statistics;
 
-  MyStoreStatisticsController(StatisticsService statistics) {
+  MyStoreStatisticsController(StoreStatisticsService statistics) {
     this.statistics = statistics;
   }
 

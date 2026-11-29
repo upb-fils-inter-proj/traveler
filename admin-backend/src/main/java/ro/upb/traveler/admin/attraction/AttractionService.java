@@ -109,6 +109,34 @@ public class AttractionService {
   }
 
   /**
+   * Sets or clears the danger flag in one transaction: validation, new version, audit row {@code
+   * attraction.danger}. The message is required (1 to 500 characters once trimmed) when the flag is
+   * set and dropped when it is cleared; a radius left out keeps the current one. A removed
+   * attraction is refused with 409. Setting the same state again still takes a version, so the
+   * tourist backend sees the change.
+   */
+  public Attraction changeDanger(UUID id, DangerInput input, StaffUser actor) {
+    boolean flagged = Boolean.TRUE.equals(input.dangerFlag());
+    String message = input.dangerMessage() == null ? "" : input.dangerMessage().strip();
+    if (flagged && message.isEmpty()) {
+      throw ApiErrors.invalid("dangerMessage", "is required when dangerFlag is true");
+    }
+    if (message.length() > 500) {
+      throw ApiErrors.invalid("dangerMessage", "size must be between 0 and 500");
+    }
+    return change(
+        id,
+        "attraction.danger",
+        actor,
+        true,
+        current ->
+            current.withDanger(
+                flagged,
+                flagged ? message : null,
+                Objects.requireNonNullElse(input.dangerRadiusM(), current.dangerRadiusM())));
+  }
+
+  /**
    * Stores the photo under a new key, then points the attraction at it. The previous photo is
    * deleted after the commit.
    */
@@ -212,6 +240,9 @@ public class AttractionService {
     fields.put("visitMinutes", a.visitMinutes());
     fields.put("qrVersion", a.qrVersion());
     fields.put("photoKey", a.photoKey());
+    fields.put("dangerFlag", a.dangerFlag());
+    fields.put("dangerMessage", a.dangerMessage());
+    fields.put("dangerRadiusM", a.dangerRadiusM());
     putTranslation(fields, "ro", a.ro());
     putTranslation(fields, "en", a.en());
     return fields;
