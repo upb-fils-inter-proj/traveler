@@ -1,16 +1,12 @@
 import { useTranslation } from 'react-i18next'
 import { useAuth } from 'react-oidc-context'
 import { displayName } from './displayName.ts'
+import { useSignOut } from './useSignOut.ts'
 
 export default function UserInfo() {
   const { t } = useTranslation()
   const auth = useAuth()
-
-  const signOut = () => {
-    // The library removes the user before it redirects, so even if the
-    // redirect fails the user is signed out here and lands on the login screen.
-    void auth.signoutRedirect()
-  }
+  const signOut = useSignOut()
 
   return (
     <div className="user-info">

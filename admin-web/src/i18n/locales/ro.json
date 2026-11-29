@@ -43,17 +43,27 @@
     "deniedTitle": "Fără acces",
     "denied": "Contul tău nu poate administra atracții. Doar administratorii de oraș și administrarea Traveler pot face asta. Cere acces unui administrator Traveler dacă ai nevoie."
   },
+  "staffAccess": {
+    "deniedTitle": "Fără acces",
+    "denied": "Acest cont nu este un cont de personal Traveler, deci nu poate folosi aplicația de administrare.",
+    "grantHint": "Un administrator Traveler îți poate da acces. Cere-i acest lucru, apoi autentifică-te din nou.",
+    "errorTitle": "Nu am putut verifica accesul tău"
+  },
   "api": {
     "errors": {
       "network": "Serverul nu a putut fi contactat. Verifică conexiunea și încearcă din nou.",
       "invalid": "Serverul nu a acceptat datele. Verifică câmpurile marcate.",
       "unauthorized": "Sesiunea a expirat. Deconectează-te și autentifică-te din nou.",
       "forbidden": "Nu ai voie să faci această operație.",
-      "notFound": "Atracția nu a fost găsită.",
-      "conflict": "Această modificare nu este posibilă în starea actuală a atracției.",
+      "notFound": "Elementul nu a fost găsit.",
+      "conflict": "Această modificare nu este posibilă în starea actuală.",
       "tooLarge": "Fotografia este prea mare. Limita este de 5 MB.",
       "unsupportedType": "Serverul acceptă doar fotografii WebP.",
-      "generic": "Ceva nu a funcționat (eroarea {{status}})."
+      "generic": "Ceva nu a funcționat (eroarea {{status}}).",
+      "emailTaken": "Această adresă de e-mail este deja folosită de alt cont.",
+      "accountDeactivated": "Contul este dezactivat. Reactivează-l mai întâi.",
+      "selfChange": "Nu îți poți schimba propriul rol și nu îți poți dezactiva propriul cont.",
+      "badGateway": "Furnizorul de identitate nu a răspuns. Nu s-a schimbat nimic. Încearcă din nou peste puțin timp."
     },
     "detail": "Mesajul serverului: {{detail}}",
     "retry": "Încearcă din nou"
@@ -150,6 +160,101 @@
       "regenerateConfirmText": "Codurile QR deja tipărite pentru această atracție nu vor mai funcționa. Va trebui să tipărești codul nou și să le înlocuiești la fața locului.",
       "regenerateConfirm": "Generează codul nou",
       "regenerated": "A fost generat un cod QR nou. Tipărește-l și înlocuiește codurile vechi."
+    }
+  },
+  "staff": {
+    "title": "Conturi de personal",
+    "add": "Cont nou de personal",
+    "showDeactivated": "Arată conturile dezactivate",
+    "loading": "Se încarcă conturile de personal…",
+    "empty": "Nu există conturi de personal de afișat.",
+    "ownRowHint": "Nu îți poți schimba propriul rol și nu îți poți dezactiva propriul cont.",
+    "you": "(tu)",
+    "noName": "Indisponibil",
+    "never": "Niciodată",
+    "yes": "Da",
+    "no": "Nu",
+    "columns": {
+      "email": "E-mail",
+      "name": "Nume",
+      "role": "Rol",
+      "status": "Stare",
+      "twoFactor": "2FA obligatorie",
+      "created": "Creat",
+      "lastLogin": "Ultima autentificare",
+      "actions": "Acțiuni"
+    },
+    "roles": {
+      "city_admin": "Administrator de oraș",
+      "partner": "Partener",
+      "traveler_admin": "Administrare turiști"
+    },
+    "status": {
+      "active": "Activ",
+      "deactivated": "Dezactivat"
+    },
+    "create": {
+      "title": "Cont nou de personal",
+      "listNotice": "Contul {{email}} a fost creat.",
+      "createdTitle": "Cont creat",
+      "created": "Contul {{email}} a fost creat."
+    },
+    "form": {
+      "email": "E-mail",
+      "name": "Nume",
+      "role": "Rol",
+      "rolePlaceholder": "Alege un rol",
+      "partnerNote": "Magazinul partenerului se creează separat (Administrare parteneri).",
+      "twoFactorNote": "Administratorii trebuie să folosească autentificarea în doi pași pentru a se conecta.",
+      "create": "Creează contul",
+      "creating": "Se creează…",
+      "fixErrors": "Unele câmpuri necesită atenție.",
+      "errors": {
+        "emailRequired": "Introdu o adresă de e-mail.",
+        "emailInvalid": "Introdu o adresă de e-mail validă, de exemplu nume@exemplu.ro.",
+        "emailTaken": "Această adresă de e-mail este deja folosită de alt cont.",
+        "nameRequired": "Introdu un nume.",
+        "nameTooLong": "Folosește cel mult {{max}} de caractere.",
+        "roleRequired": "Alege un rol."
+      }
+    },
+    "setupLink": {
+      "warningTitle": "Acest link se afișează o singură dată",
+      "warning": "Acest link se afișează o singură dată. Trimite-l persoanei; îi permite să își seteze parola (și autentificarea în doi pași, în cazul administratorilor).",
+      "label": "Link de configurare",
+      "copy": "Copiază linkul",
+      "copied": "Linkul a fost copiat.",
+      "copyFailed": "Linkul nu a putut fi copiat. Selectează-l în câmp și copiază-l manual.",
+      "close": "Închide",
+      "newTitle": "Link nou de configurare",
+      "newFor": "Un link nou de configurare pentru {{email}} este gata."
+    },
+    "actions": {
+      "cancel": "Anulează",
+      "role": "Schimbă rolul",
+      "roleFor": "Schimbă rolul pentru {{email}}",
+      "roleTitle": "Schimbă rolul",
+      "roleText": "Alege noul rol al contului {{email}}.",
+      "newRole": "Rol nou",
+      "roleConfirm": "Schimbă rolul",
+      "roleChanged": "Rolul contului {{email}} este acum {{role}}.",
+      "deactivate": "Dezactivează",
+      "deactivateFor": "Dezactivează {{email}}",
+      "deactivateTitle": "Dezactivezi acest cont?",
+      "deactivateText": "{{email}} nu se va mai putea conecta și pierde accesul în cel mult un minut. Poți reactiva contul mai târziu.",
+      "deactivateConfirm": "Dezactivează contul",
+      "deactivateDone": "Contul {{email}} a fost dezactivat.",
+      "reactivate": "Reactivează",
+      "reactivateFor": "Reactivează {{email}}",
+      "reactivateTitle": "Reactivezi acest cont?",
+      "reactivateText": "{{email}} se va putea conecta din nou.",
+      "reactivateConfirm": "Reactivează contul",
+      "reactivateDone": "Contul {{email}} a fost reactivat.",
+      "setup": "Link nou de configurare",
+      "setupFor": "Link nou de configurare pentru {{email}}",
+      "setupTitle": "Creezi un link nou de configurare?",
+      "setupText": "Se va crea un link nou, de unică folosință, pentru {{email}}, în caz de parolă pierdută sau dispozitiv de autentificare pierdut. Se afișează o singură dată.",
+      "setupConfirm": "Creează linkul"
     }
   }
 }

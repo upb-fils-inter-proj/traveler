@@ -1,0 +1,54 @@
+-- Local copy of the attraction catalogue, filled from GET /internal/v1/attractions of the
+-- tourist backend (InternalAttraction). Removed attractions are deleted, not stored.
+
+CREATE TABLE attraction (
+    id TEXT NOT NULL PRIMARY KEY,
+    status TEXT NOT NULL,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    point_value INTEGER NOT NULL,
+    visit_minutes INTEGER NOT NULL,
+    danger_radius_m INTEGER NOT NULL,
+    danger_flag INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
+    danger_message TEXT,
+    qr_version INTEGER NOT NULL,
+    photo_key TEXT,
+    version INTEGER NOT NULL,
+    name_ro TEXT NOT NULL DEFAULT '',
+    description_ro TEXT NOT NULL DEFAULT '',
+    history_ro TEXT NOT NULL DEFAULT '',
+    name_en TEXT NOT NULL DEFAULT '',
+    description_en TEXT NOT NULL DEFAULT '',
+    history_en TEXT NOT NULL DEFAULT ''
+);
+
+-- One row: the highest catalogue version the app has stored. It is sent as "since" on the next sync.
+CREATE TABLE catalogue_state (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    version INTEGER NOT NULL
+);
+
+selectAll:
+SELECT * FROM attraction ORDER BY name_ro;
+
+selectById:
+SELECT * FROM attraction WHERE id = ?;
+
+upsert:
+INSERT OR REPLACE INTO attraction (
+    id, status, latitude, longitude, point_value, visit_minutes, danger_radius_m, danger_flag,
+    danger_message, qr_version, photo_key, version,
+    name_ro, description_ro, history_ro, name_en, description_en, history_en
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteById:
+DELETE FROM attraction WHERE id = ?;
+
+deleteAll:
+DELETE FROM attraction;
+
+selectCatalogueVersion:
+SELECT version FROM catalogue_state WHERE id = 1;
+
+saveCatalogueVersion:
+INSERT OR REPLACE INTO catalogue_state (id, version) VALUES (1, ?);
