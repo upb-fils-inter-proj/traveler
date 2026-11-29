@@ -27,10 +27,10 @@ public record StaffAccountResponse(
         account.lastLoginAt());
   }
 
-  record Page(List<StaffAccountResponse> items) {}
+  public record Page(List<StaffAccountResponse> items) {}
 
   /** The setup link is shown once; it is never stored or logged. */
-  record Created(StaffAccountResponse account, String setupLink) {}
+  public record Created(StaffAccountResponse account, String setupLink) {}
 
-  record SetupLink(String setupLink) {}
+  public record SetupLink(String setupLink) {}
 }

@@ -79,8 +79,142 @@ paths:
                         name: Peleș Castle
                         description: A castle in Sinaia
                         history: null
+  /internal/v1/rewards:
+    get:
+      tags:
+        - internal
+      operationId: getRewards
+      summary: List the rewards changed since a version, with their active locations
+      description: >-
+        Every reward whose version is greater than `since`, or every reward when
+        `since` is left out. Deactivated rewards are included (status
+        `deactivated`) so that caches can drop them; vouchers already issued stay
+        valid. `locations` holds only the stores where the reward is offered now
+        (active assignment at an active store), so it is empty when a store
+        removed the reward or the reward is deactivated. `version` is the highest
+        reward version, to pass as `since` in the next call.
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: Highest reward version the caller already has
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: The rewards changed since the given version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RewardChanges"
+              example:
+                version: 17
+                rewards:
+                  - id: 3f2504e0-4f89-41d3-9a0c-0305e82c3301
+                    status: active
+                    title: Free coffee
+                    description: One coffee of your choice
+                    pointCost: 150
+                    voucherValidDays: 30
+                    availableFrom: null
+                    availableUntil: null
+                    version: 17
+                    locations:
+                      - partnerId: 6ba7b810-9dad-11d1-80b4-00c04fd430c8
+                        name: Cafe Central
+                        address: Strada Republicii 1, Brasov
+                        location:
+                          lat: 45.64
+                          lon: 25.59
 components:
   schemas:
+    RewardChanges:
+      type: object
+      additionalProperties: false
+      required:
+        - version
+        - rewards
+      properties:
+        version:
+          type: integer
+          format: int64
+          description: Highest reward version in the admin database, 0 when there is none
+        rewards:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalReward"
+    InternalReward:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - title
+        - description
+        - pointCost
+        - voucherValidDays
+        - availableFrom
+        - availableUntil
+        - version
+        - locations
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          description: A deactivated reward is hidden from the marketplace; issued vouchers stay valid
+          enum:
+            - active
+            - deactivated
+        title:
+          type: string
+        description:
+          type: string
+        pointCost:
+          type: integer
+          format: int32
+        voucherValidDays:
+          type: integer
+          format: int32
+          description: Days a voucher stays valid after it is issued
+        availableFrom:
+          type: string
+          format: date-time
+          nullable: true
+        availableUntil:
+          type: string
+          format: date-time
+          nullable: true
+        version:
+          type: integer
+          format: int64
+          description: Changes with every change of the reward, its locations or its stores
+        locations:
+          type: array
+          description: The stores that offer the reward now, sorted by name
+          items:
+            $ref: "#/components/schemas/InternalRewardLocation"
+    InternalRewardLocation:
+      type: object
+      additionalProperties: false
+      required:
+        - partnerId
+        - name
+        - address
+        - location
+      properties:
+        partnerId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Name of the store
+        address:
+          type: string
+        location:
+          $ref: "#/components/schemas/GeoPoint"
     AttractionChanges:
       type: object
       additionalProperties: false
