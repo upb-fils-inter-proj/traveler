@@ -19,17 +19,20 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import ro.upb.traveler.admin.attraction.AttractionService;
+import ro.upb.traveler.admin.attraction.DangerService;
 import ro.upb.traveler.admin.inbox.InboxService;
 import ro.upb.traveler.admin.partner.PartnerService;
 import ro.upb.traveler.admin.reward.RewardService;
 import ro.upb.traveler.admin.staff.StaffAccountService;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
+import ro.upb.traveler.admin.touristclient.api.AttractionsApi;
 
 /**
  * Walks every mapped /admin endpoint and checks who may call it. The table below is the decision: a
@@ -40,6 +43,7 @@ import ro.upb.traveler.admin.testsupport.AdminTestBeans;
 @Import({
   SecurityConfig.class,
   AttractionService.class,
+  DangerService.class,
   StaffAccountService.class,
   PartnerService.class,
   RewardService.class,
@@ -47,6 +51,9 @@ import ro.upb.traveler.admin.testsupport.AdminTestBeans;
   AdminTestBeans.class
 })
 class AdminAccessMatrixTest {
+
+  /** The tourist backend client used by the danger flow. */
+  @MockitoBean private AttractionsApi touristAttractions;
 
   private static final String PARTNER = "partner";
   private static final String CITY_ADMIN = "city_admin";
@@ -143,6 +150,7 @@ class AdminAccessMatrixTest {
             "GET /admin/attractions",
             "POST /admin/attractions",
             "PUT /admin/attractions/{id}/photo",
+            "PUT /admin/attractions/{id}/danger",
             "GET /admin/staff",
             "POST /admin/staff",
             "PUT /admin/staff/{id}/role",
