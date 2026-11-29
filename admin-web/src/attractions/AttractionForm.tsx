@@ -83,6 +83,8 @@ interface AttractionFormProps {
   submitLabel: string
   /** No changes possible, for removed attractions. */
   readOnly?: boolean
+  /** Shows the danger area (meters) on the map while the attraction is flagged. */
+  dangerRadiusM?: number | null
   /** Saves the input; rejects with an ApiError the form shows. */
   onSave: (input: AttractionInput) => Promise<void>
 }
@@ -92,6 +94,7 @@ export default function AttractionForm({
   attraction,
   submitLabel,
   readOnly = false,
+  dangerRadiusM = null,
   onSave,
 }: AttractionFormProps) {
   const { t } = useTranslation()
@@ -270,7 +273,12 @@ export default function AttractionForm({
           <legend>{t('attractions.form.location')}</legend>
           <p className="hint">{t('attractions.form.mapHint')}</p>
           <Suspense fallback={<p role="status">{t('attractions.form.mapLoading')}</p>}>
-            <LocationMap position={positionOf(values)} onChange={placePin} disabled={readOnly} />
+            <LocationMap
+              position={positionOf(values)}
+              onChange={placePin}
+              disabled={readOnly}
+              dangerRadiusM={dangerRadiusM}
+            />
           </Suspense>
           <div className="field-row">
             <TextField

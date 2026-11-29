@@ -481,5 +481,47 @@
     "removedDone": "Recompensa {{title}} a fost retrasă din magazinul tău.",
     "adminNote": "Secțiunea Partener arată magazinul unui cont de partener, deci este goală pentru Administrarea turiști. Gestionează magazinele și recompensele în Administrarea turiști.",
     "adminLink": "Mergi la Magazine partenere"
+  },
+  "danger": {
+    "badge": "Periculoasă",
+    "badgeTitle": "Avertizare de pericol: {{message}}",
+    "filter": "Doar periculoase",
+    "title": "Siguranță",
+    "stateSafe": "Nicio avertizare de pericol nu este activă pentru această atracție.",
+    "stateDangerous": "Marcată ca periculoasă. Turiștii din apropiere sunt avertizați.",
+    "stateMessage": "Textul avertizării: {{message}}",
+    "stateRadius": "Raza avertizării: {{radius}} m",
+    "flag": "Marchează ca periculoasă",
+    "edit": "Schimbă avertizarea",
+    "remove": "Elimină marcajul",
+    "removeConfirmTitle": "Elimini marcajul de pericol?",
+    "removeConfirmText": "Avertizarea încetează pentru turiști. Poți marca atracția din nou oricând.",
+    "removeConfirm": "Elimină marcajul",
+    "dialogTitle": "Marchează {{name}} ca periculoasă",
+    "dialogIntro": "Turiștii aflați pe traseu în interiorul razei primesc avertizarea și punctele acestei atracții.",
+    "message": "Textul avertizării",
+    "messageHint": "Se afișează turiștilor în aplicație, cel mult {{max}} de caractere. De obicei se scrie în română.",
+    "radius": "Raza pericolului (metri)",
+    "radiusHint": "Între {{min}} și {{max}} de metri.",
+    "radiusSlider": "Raza pericolului, glisor",
+    "preview": "Cercul roșu de pe hartă arată zona avertizării.",
+    "mapLoading": "Se încarcă harta…",
+    "submit": "Marchează ca periculoasă",
+    "saving": "Se trimite…",
+    "cancel": "Renunță",
+    "errors": {
+      "messageRequired": "Scrie textul avertizării.",
+      "messageTooLong": "Folosește cel mult {{max}} de caractere.",
+      "radiusInvalid": "Introdu un număr întreg de metri între {{min}} și {{max}}.",
+      "removed": "Această atracție a fost eliminată, deci marcajul de pericol nu mai poate fi schimbat."
+    },
+    "result": {
+      "immediate": "Turiștii au fost avertizați și {{count}} turiști au primit punctele.",
+      "immediateNoCount": "Turiștii au fost avertizați.",
+      "pending": "Marcajul este salvat și va ajunge în aplicație în cel mult un minut.",
+      "removed": "Marcajul de pericol a fost eliminat.",
+      "removedPending": "Marcajul a fost eliminat. Schimbarea va ajunge în aplicație în cel mult un minut."
+    },
+    "noneFlagged": "Nicio atracție nu este marcată ca periculoasă."
   }
 }
