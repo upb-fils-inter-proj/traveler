@@ -254,9 +254,11 @@ class HttpAuthentikClient implements AuthentikClient {
       String username,
       String name,
       String email,
-      @JsonProperty("is_active") boolean active) {
+      @JsonProperty("is_active") boolean active,
+      @JsonProperty("is_superuser") boolean superuser,
+      String type) {
     AuthentikUser toUser() {
-      return new AuthentikUser(pk, uuid, username, name, email, active);
+      return new AuthentikUser(pk, uuid, username, name, email, active, superuser, type);
     }
   }
 

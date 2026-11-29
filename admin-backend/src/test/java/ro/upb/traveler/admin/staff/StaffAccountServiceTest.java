@@ -287,6 +287,47 @@ class StaffAccountServiceTest {
     assertThat(audit.last().details()).isEmpty();
   }
 
+  /** A staff row whose authentik user is a superuser or service account. */
+  private StaffAccount protectedStaff(boolean superuser, String type) {
+    AuthentikUser user = authentik.seedProtected("akadmin@example.ro", superuser, type);
+    return accounts.add(ISSUER, user.uuid(), "akadmin@example.ro", "city_admin", "active");
+  }
+
+  @Test
+  void aSuperuserOrServiceAccountIsNeverChanged() {
+    for (StaffAccount target :
+        new StaffAccount[] {
+          protectedStaff(true, "internal"), protectedStaff(false, "service_account")
+        }) {
+      assertThatThrownBy(() -> service.changeRole(target.id(), "partner", actor))
+          .satisfies(e -> assertThat(code(e)).isEqualTo("PROTECTED_ACCOUNT"));
+      assertThatThrownBy(() -> service.changeStatus(target.id(), "deactivated", actor))
+          .satisfies(e -> assertThat(code(e)).isEqualTo("PROTECTED_ACCOUNT"));
+      assertThatThrownBy(() -> service.newSetupLink(target.id(), actor))
+          .satisfies(e -> {
+            assertThat(error(e).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(code(e)).isEqualTo("PROTECTED_ACCOUNT");
+          });
+      assertThat(accounts.findById(target.id()).orElseThrow().role()).isEqualTo("city_admin");
+    }
+    assertThat(authentik.changes()).isEmpty();
+    assertThat(audit.entries()).isEmpty();
+  }
+
+  @Test
+  void anEmailOfASuperuserOrServiceAccountInAuthentikIsProtectedNotTaken() {
+    authentik.seedProtected("akadmin@example.ro", true, "internal");
+    authentik.seedProtected("bot@example.ro", false, "internal_service_account");
+
+    for (String email : new String[] {"akadmin@example.ro", "bot@example.ro"}) {
+      assertThatThrownBy(() -> service.create(input(email, "partner"), actor))
+          .satisfies(e -> assertThat(code(e)).isEqualTo("PROTECTED_ACCOUNT"));
+    }
+    assertThat(accounts.size()).isZero();
+    assertThat(authentik.changes()).isEmpty();
+    assertThat(audit.entries()).isEmpty();
+  }
+
   @Test
   void anUnknownAccountIsNotFound() {
     assertThatThrownBy(() -> service.get(UUID.randomUUID()))
