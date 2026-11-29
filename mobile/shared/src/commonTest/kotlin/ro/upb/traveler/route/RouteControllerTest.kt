@@ -127,7 +127,7 @@ class RouteControllerTest {
         val state = c.state.value
         assertFalse(state.loading)
         assertEquals(listOf("a", "b", "c"), state.route!!.stops.map { it.attractionId })
-        assertEquals(3, state.route!!.stopsLeft)
+        assertEquals(3, state.route.stopsLeft)
         // It is stored at once, so it survives a restart.
         assertEquals("r1", store.route!!.id)
     }
@@ -427,7 +427,7 @@ class RouteControllerTest {
         assertEquals("saved", state.route!!.id)
         assertEquals(RouteDuration.TwoHours, state.duration)
         assertTrue(state.panelOpen)
-        assertEquals(2, state.route!!.stopsLeft)
+        assertEquals(2, state.route.stopsLeft)
         // No request was needed for that.
         runCurrent()
         assertEquals(0, backend.currentCalls)

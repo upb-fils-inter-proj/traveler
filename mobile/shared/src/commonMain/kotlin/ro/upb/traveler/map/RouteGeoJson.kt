@@ -11,8 +11,11 @@ import ro.upb.traveler.route.RouteStop
 /** Name of the property of a badge feature with the number written in it (the order of the stop, from 1). */
 const val PROP_LABEL = "label"
 
-/** Name of the property of a badge feature that is true when the stop has been claimed. */
-const val PROP_STOP_CLAIMED = "claimed"
+/** Name of the property of a badge feature with the state of the stop: [STOP_PENDING] or [STOP_CLAIMED]. */
+const val PROP_STOP_STATE = "state"
+
+const val STOP_PENDING = "pending"
+const val STOP_CLAIMED = "claimed"
 
 /**
  * The GeoJSON of a recommended route, built as text like [MapGeoJson], so that it can be tested without a map. The route
@@ -42,7 +45,7 @@ object RouteGeoJson {
         return collection(features)
     }
 
-    /** One point per stop, in order, with the label `1`, `2`, ... (the order of the stop) and its claimed state. */
+    /** One point per stop, in order, with the label `1`, `2`, ... (the order of the stop) and its state (pending or claimed). */
     fun badges(stops: List<RouteStop>): String =
         collection(
             stops.sortedBy { it.order }.mapNotNull { stop ->
@@ -55,7 +58,7 @@ object RouteGeoJson {
                     properties = buildJsonObject {
                         put(PROP_ID, stop.attractionId)
                         put(PROP_LABEL, stop.order.toString())
-                        put(PROP_STOP_CLAIMED, stop.claimed)
+                        put(PROP_STOP_STATE, if (stop.claimed) STOP_CLAIMED else STOP_PENDING)
                     },
                 )
             },

@@ -3,7 +3,6 @@ package ro.upb.traveler.map
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -68,7 +67,7 @@ class RouteGeoJsonTest {
         fun JsonObject.prop(name: String) = getValue("properties").jsonObject.getValue(name).jsonPrimitive
         assertEquals(listOf("1", "2", "3"), items.map { it.prop(PROP_LABEL).content })
         assertEquals(listOf("s1", "s2", "s3"), items.map { it.prop(PROP_ID).content })
-        assertEquals(listOf(false, true, false), items.map { it.prop(PROP_STOP_CLAIMED).boolean })
+        assertEquals(listOf(STOP_PENDING, STOP_CLAIMED, STOP_PENDING), items.map { it.prop(PROP_STOP_STATE).content })
         val first = items.first().getValue("geometry").jsonObject
         assertEquals("Point", first.getValue("type").jsonPrimitive.content)
         assertEquals(25.01, first.getValue("coordinates").jsonArray[0].jsonPrimitive.double)
