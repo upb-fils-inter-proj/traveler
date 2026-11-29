@@ -81,12 +81,18 @@ class CheckInTest {
     private fun MockRequestHandleScope.problem(status: HttpStatusCode, body: String): HttpResponseData =
         respond(body, status, headersOf(HttpHeaders.ContentType, "application/problem+json"))
 
-    private fun TestScope.setup(handler: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): Pair<Recorder, CheckIn> {
+    private fun TestScope.setup(handler: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): Pair<Recorder, CheckIn> =
+        setupWithHook({ _, _, _ -> }, handler)
+
+    private fun TestScope.setupWithHook(
+        onClaimed: (String, Boolean, Int) -> Unit,
+        handler: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+    ): Pair<Recorder, CheckIn> {
         val rec = Recorder(handler)
         val tokens = TokenManager(InMemoryTokenStore(StoredTokens("tok", clock.now + 600_000, "r1", clock.now)), OidcClient(rec.client, TEST_CONFIG), clock)
         val api = TouristApi(ApiClient(rec.client, "https://api.test", tokens), rec.client, "https://api.test")
         val sync = CatalogueSync(api, cache, "user-1") { "ro" }
-        return rec to CheckIn(api, cache, points, this, sync = { sync.sync() })
+        return rec to CheckIn(api, cache, points, this, sync = { sync.sync() }, onClaimed = onClaimed)
     }
 
     private fun answer(status: HttpStatusCode, code: String?): MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { req ->
@@ -223,5 +229,50 @@ class CheckInTest {
         val outcome = checkIn.claim("TRV1.!!.sig", fix)
         assertEquals(CheckInOutcome.Refused(ClaimRefusal.InvalidCode, null), outcome)
         assertEquals(1, rec.to("/claims").size)
+    }
+
+    @Test
+    fun theClaimAnswerTellsTheRouteWhenTheLastStopWasClaimed() = runTest {
+        val told = mutableListOf<Triple<String, Boolean, Int>>()
+        val (_, checkIn) = setupWithHook({ a, done, bonus -> told += Triple(a, done, bonus) }, { req ->
+            if (req.url.encodedPath == "/claims") {
+                json("""{"attractionId":"$id","pointsAwarded":10,"pointsBalance":80,"claimedAt":"2026-12-01T10:00:00Z","routeCompleted":true,"bonusPoints":35}""", HttpStatusCode.Created)
+            } else {
+                json(catalogueAfterClaim)
+            }
+        })
+
+        val outcome = checkIn.claim(code, fix)
+
+        assertEquals(CheckInOutcome.Claimed(id, 10, 80, routeCompleted = true, bonusPoints = 35), outcome)
+        assertEquals(listOf(Triple(id, true, 35)), told)
+        // The balance already has the bonus in it.
+        assertEquals(80, points.balance.value)
+        joinSync()
+    }
+
+    @Test
+    fun anOrdinaryClaimTellsTheRouteWithoutCompletion() = runTest {
+        val told = mutableListOf<Triple<String, Boolean, Int>>()
+        val (_, checkIn) = setupWithHook({ a, done, bonus -> told += Triple(a, done, bonus) }, { req ->
+            if (req.url.encodedPath == "/claims") json("""{"attractionId":"$id","pointsAwarded":10,"pointsBalance":30,"claimedAt":"2026-12-01T10:00:00Z"}""", HttpStatusCode.Created)
+            else json(catalogueAfterClaim)
+        })
+        checkIn.claim(code, fix)
+        assertEquals(listOf(Triple(id, false, 0)), told)
+        joinSync()
+    }
+
+    @Test
+    fun anAlreadyClaimedAnswerTellsTheRouteButARefusalDoesNot() = runTest {
+        val told = mutableListOf<String>()
+        val (_, again) = setupWithHook({ a, _, _ -> told += a }, answer(HttpStatusCode.Conflict, "ALREADY_CLAIMED"))
+        again.claim(code, fix)
+        assertEquals(listOf(id), told)
+        joinSync()
+
+        val (_, refused) = setupWithHook({ a, _, _ -> told += a }, answer(HttpStatusCode.Conflict, "TOO_FAR"))
+        refused.claim(code, fix)
+        assertEquals(listOf(id), told)
     }
 }

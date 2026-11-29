@@ -62,6 +62,7 @@ fun App(auth: AuthManager, map: MapPlatform) {
                     // The claims of this user must not stay on the phone for the next one.
                     onSignOut = {
                         module.cache.clear()
+                        module.routes.clear()
                         auth.logout()
                     },
                     map = module,

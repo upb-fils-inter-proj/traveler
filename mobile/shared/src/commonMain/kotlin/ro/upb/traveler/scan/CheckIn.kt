@@ -17,7 +17,14 @@ import ro.upb.traveler.location.UserLocation
 
 /** What a check-in came to. [attractionId] is the attraction of the scanned code, when it could be read from it. */
 sealed interface CheckInOutcome {
-    data class Claimed(val attractionId: String, val pointsAwarded: Int, val pointsBalance: Int) : CheckInOutcome
+    /** [routeCompleted] is true when this claim was the last stop of the active route; [bonusPoints] is then its bonus. */
+    data class Claimed(
+        val attractionId: String,
+        val pointsAwarded: Int,
+        val pointsBalance: Int,
+        val routeCompleted: Boolean = false,
+        val bonusPoints: Int = 0,
+    ) : CheckInOutcome
 
     /** The user had claimed it before: nothing is awarded, and the app learns about the claim. */
     data class AlreadyClaimed(val attractionId: String?) : CheckInOutcome
@@ -36,6 +43,8 @@ sealed interface CheckInOutcome {
  * rest of the app see it at once: the attraction is marked claimed in the local cache (the map shows its marker green
  * without a reload), the balance is published in [points], and a catalogue sync is started in [syncScope]. The
  * version of the catalogue includes the number of claims of the user, so that sync is a 200 with the confirmed data.
+ * [onClaimed] is told about each claim (and about an "already yours" answer) with the route completion of the answer, so
+ * that the active route can follow.
  */
 class CheckIn(
     private val api: TouristApi,
@@ -43,6 +52,7 @@ class CheckIn(
     private val points: PointsBalance,
     private val syncScope: CoroutineScope,
     private val sync: suspend () -> Unit,
+    private val onClaimed: (attractionId: String, routeCompleted: Boolean, bonusPoints: Int) -> Unit = { _, _, _ -> },
 ) {
     suspend fun claim(code: String, fix: UserLocation): CheckInOutcome {
         val scanned = QrCode.attractionId(code)
@@ -65,14 +75,20 @@ class CheckIn(
                 withContext(NonCancellable) {
                     cache.markClaimed(claim.attractionId)
                     points.update(claim.pointsBalance)
+                    onClaimed(claim.attractionId, claim.routeCompleted, claim.bonusPoints)
                 }
                 refreshCatalogue()
-                CheckInOutcome.Claimed(claim.attractionId, claim.pointsAwarded, claim.pointsBalance)
+                CheckInOutcome.Claimed(claim.attractionId, claim.pointsAwarded, claim.pointsBalance, claim.routeCompleted, claim.bonusPoints)
             }
             is ClaimResponse.Refused -> when (response.reason) {
                 ClaimRefusal.AlreadyClaimed -> {
                     // The backend knows the claim, the cache may not (another phone, or a lost answer): learn it.
-                    scanned?.let { id -> withContext(NonCancellable) { cache.markClaimed(id) } }
+                    scanned?.let { id ->
+                        withContext(NonCancellable) {
+                            cache.markClaimed(id)
+                            onClaimed(id, false, 0)
+                        }
+                    }
                     refreshCatalogue()
                     CheckInOutcome.AlreadyClaimed(scanned)
                 }

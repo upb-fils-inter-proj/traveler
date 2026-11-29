@@ -6,7 +6,11 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.materialIcon
 import androidx.compose.material.icons.materialPath
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
 import ro.upb.traveler.navigation.TopLevelDestination
 
 /** Ticket shape for the vouchers tab. */
@@ -67,3 +71,18 @@ val TopLevelDestination.icon: ImageVector
             TopLevelDestination.Vouchers -> TicketIcon
             TopLevelDestination.Profile -> Icons.Filled.Person
         }
+
+/** Winding route with its start and its end, for the floating route button. */
+val RouteIcon: ImageVector =
+    ImageVector.Builder(
+        name = "Route",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).addPath(
+        pathData = PathParser().parsePathString(
+            "M19 15.18V7c0-2.21-1.79-4-4-4s-4 1.79-4 4v10c0 1.1-.9 2-2 2s-2-.9-2-2V8.82C8.16 8.4 9 7.3 9 6c0-1.66-1.34-3-3-3S3 4.34 3 6c0 1.3.84 2.4 2 2.82V17c0 2.21 1.79 4 4 4s4-1.79 4-4V7c0-1.1.9-2 2-2s2 .9 2 2v8.18c-1.16.41-2 1.51-2 2.82 0 1.66 1.34 3 3 3s3-1.34 3-3c0-1.3-.84-2.4-2-2.82z",
+        ).toNodes(),
+        fill = SolidColor(Color.Black),
+    ).build()

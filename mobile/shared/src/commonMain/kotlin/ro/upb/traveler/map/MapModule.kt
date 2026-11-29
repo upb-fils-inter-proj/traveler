@@ -14,7 +14,11 @@ import ro.upb.traveler.data.SyncResult
 import ro.upb.traveler.data.TilePrefetcher
 import ro.upb.traveler.data.createDatabase
 import ro.upb.traveler.db.TravelerDatabase
+import ro.upb.traveler.auth.SystemEpochClock
+import ro.upb.traveler.data.RouteStore
 import ro.upb.traveler.location.LocationTracker
+import ro.upb.traveler.route.RouteController
+import ro.upb.traveler.route.TouristRouteBackend
 import ro.upb.traveler.scan.CheckIn
 import ro.upb.traveler.scan.PointsBalance
 
@@ -52,8 +56,22 @@ class MapModule(
 
     private val sync = CatalogueSync(api, cache, userId, language)
 
-    /** The check-in of the scan screen: it marks the attraction claimed in [cache] and starts a sync, which redraws the pin. */
-    val checkIn = CheckIn(api, cache, points, scope) { sync.sync() }
+    /** The active recommended route: restored from the database, kept up to date after each check-in. */
+    val routes = RouteController(
+        scope = scope,
+        backend = TouristRouteBackend(api),
+        store = RouteStore(platform.database),
+        userId = userId,
+        clock = SystemEpochClock,
+        location = { tracker.location.value },
+        language = language,
+    )
+
+    /**
+     * The check-in of the scan screen: it marks the attraction claimed in [cache] and starts a sync, which redraws the
+     * pin. The claim also goes to [routes], which counts the stops left and shows the completion.
+     */
+    val checkIn = CheckIn(api, cache, points, scope, sync = { sync.sync() }, onClaimed = routes::onClaimed)
 
     /** An attraction of the cache with its texts in the current language, or null. */
     fun attraction(id: String): MapAttraction? = cache.attraction(id)?.toMapAttraction(language())

@@ -6,9 +6,19 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ClaimRequestDto(val qrToken: String, val lat: Double, val lon: Double, val accuracyM: Double)
 
-/** Answer of `POST /claims` (201). */
+/**
+ * Answer of `POST /claims` (201). [pointsBalance] already includes the route bonus. [routeCompleted] is true when this
+ * claim was the last stop of the active route; [bonusPoints] is then the 50% bonus that was added.
+ */
 @Serializable
-data class ClaimDto(val attractionId: String, val pointsAwarded: Int, val pointsBalance: Int, val claimedAt: String)
+data class ClaimDto(
+    val attractionId: String,
+    val pointsAwarded: Int,
+    val pointsBalance: Int,
+    val claimedAt: String,
+    val routeCompleted: Boolean = false,
+    val bonusPoints: Int = 0,
+)
 
 /** The `code` of an error answer of `POST /claims` (a ProblemDetail with this extra property). */
 @Serializable

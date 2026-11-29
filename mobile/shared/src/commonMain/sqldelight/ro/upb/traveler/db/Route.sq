@@ -1,0 +1,43 @@
+-- The active recommended route of the signed-in user, as the last answer of the tourist backend described it. There is
+-- at most one row in route (id = 1). The stops keep the points they had when the route was made (pinned_points) and
+-- their claimed state, which the app updates itself after each check-in. expires_at is in epoch milliseconds.
+
+CREATE TABLE route (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    route_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    duration_minutes INTEGER NOT NULL,
+    total_minutes INTEGER,
+    expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE route_stop (
+    position INTEGER NOT NULL PRIMARY KEY,
+    attraction_id TEXT NOT NULL,
+    pinned_points INTEGER NOT NULL,
+    latitude REAL,
+    longitude REAL,
+    name TEXT NOT NULL,
+    claimed INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
+);
+
+selectRoute:
+SELECT route_id, user_id, duration_minutes, total_minutes, expires_at FROM route WHERE id = 1;
+
+selectStops:
+SELECT position, attraction_id, pinned_points, latitude, longitude, name, claimed FROM route_stop ORDER BY position;
+
+insertRoute:
+INSERT OR REPLACE INTO route (id, route_id, user_id, duration_minutes, total_minutes, expires_at) VALUES (1, ?, ?, ?, ?, ?);
+
+insertStop:
+INSERT OR REPLACE INTO route_stop (position, attraction_id, pinned_points, latitude, longitude, name, claimed) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+markStopClaimed:
+UPDATE route_stop SET claimed = 1 WHERE attraction_id = ?;
+
+deleteRoute:
+DELETE FROM route;
+
+deleteStops:
+DELETE FROM route_stop;
