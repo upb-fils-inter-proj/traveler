@@ -17,6 +17,11 @@ entries:
       identifiers:
         name: Default - Brand
       required: false
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Authentication flow
+      required: false
 
   # ---------------------------------------------------------------- groups
   # The admin backend puts every staff user in exactly one of these groups,
@@ -120,6 +125,49 @@ entries:
   - model: authentik_policies.policybinding
     identifiers:
       target: !KeyOf mfa-validate-binding
+      group: !KeyOf administrators-group
+      order: 0
+    attrs:
+      negate: false
+      enabled: true
+      timeout: 30
+      failure_result: false
+
+  # The same check at sign-in. Without it, someone who knows only an
+  # administrator's password could sign in through the default authentication
+  # flow (no second factor), enrol their own device in the authentik user
+  # settings and then pass the check above with it. The stage is added to the
+  # default authentication flow by slug (the managed default blueprint is not
+  # replaced) after its password stage (20) and its own, optional, MFA stage (30).
+  # Members of traveler-administrators without a device must enrol one here; for
+  # everybody else the stage is skipped, so their sign-in does not change.
+  # A code entered a moment ago (the default flow's own stage) is not asked for
+  # again within a minute.
+  - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
+    id: mfa-login-stage
+    identifiers:
+      name: traveler-admin-login-mfa
+    attrs:
+      device_classes: [totp, webauthn]
+      not_configured_action: configure
+      configuration_stages:
+        - !KeyOf totp-setup-stage
+      last_auth_threshold: minutes=1
+      webauthn_user_verification: preferred
+  - model: authentik_flows.flowstagebinding
+    id: mfa-login-binding
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+      stage: !KeyOf mfa-login-stage
+      order: 35
+    attrs:
+      evaluate_on_plan: true
+      re_evaluate_policies: true
+      policy_engine_mode: any
+      invalid_response_action: retry
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf mfa-login-binding
       group: !KeyOf administrators-group
       order: 0
     attrs:

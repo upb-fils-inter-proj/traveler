@@ -309,8 +309,10 @@ app are not asked.
   `traveler-admin-mfa-validate` has `not_configured_action: configure`.
 - *Every later sign-in.* authentik asks for the code of the device (TOTP or a
   WebAuthn key, if the person added one in their authentik settings).
-  Entering the code is needed every time the admin web app asks for a token,
-  not only once per browser session.
+  The code is needed at sign-in to authentik and again every time the admin
+  web app asks for a token (the authorization check accepts no earlier code, so an
+  administrator typically enters a code twice; relax `last_auth_threshold` of
+  `traveler-admin-mfa-validate` if that proves annoying).
 
 **Why it is built this way.** authentik sessions are shared between
 applications. Someone who signed in to the Traveler app (or to authentik
@@ -333,13 +335,18 @@ flow anyway.
   when the token is first issued, and a refresh token lasts 30 days. Disabling
   an account in authentik stops refreshing, and the admin backend checks the
   account status on every request.
-- A person who only knows an administrator's password can sign in to authentik
-  itself (the default flow asks for no second factor) and, in the authentik user
-  settings, manage that account's MFA devices. This does not give them a
-  Traveler admin token, but they could replace the device first. If this
-  matters, add the same stage to the default authentication flow, or remove the
-  users' access to the authentik user interface. Not done here: it changes the
-  sign-in of every application.
+- Closed gap, for the record: the default authentication flow asks no second
+  factor, so someone who knew only an administrator's password could sign in
+  there, enrol their own device in the authentik user settings and pass the
+  check above with it. To prevent this, `traveler-staff.yaml` adds the stage
+  `traveler-admin-login-mfa` to `default-authentication-flow` (order 35, after
+  the password and before the login stage), bound to `traveler-administrators`
+  like the other one and with the same enrolment stage. Administrators now need
+  a second factor to get any authentik session. The stage is added by slug; the
+  managed default blueprint is not replaced. Partners and tourists do not get
+  the stage. What remains: an administrator with no device yet is enrolled at
+  their first sign-in, so the person who first uses the password (the setup
+  link) must be the administrator.
 
 **Lost device.** An administrator who lost the device cannot get a Traveler
 admin token. Open the user in authentik (Directory > Users > the user > MFA
