@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import type { Attraction } from '../api/attractions.ts'
+import type { StaffAccount } from '../api/staff.ts'
 
 type Reply = () => Response | Promise<Response>
 
@@ -12,9 +13,14 @@ export const reply = {
         headers: { 'Content-Type': 'application/json' },
       }),
   problem:
-    (status: number, detail?: string, errors?: { field: string; message: string }[]): Reply =>
+    (
+      status: number,
+      detail?: string,
+      errors?: { field: string; message: string }[],
+      code?: string,
+    ): Reply =>
     () =>
-      new Response(JSON.stringify({ type: 'about:blank', title: 'Error', status, detail, errors }), {
+      new Response(JSON.stringify({ type: 'about:blank', title: 'Error', status, detail, errors, code }), {
         status,
         headers: { 'Content-Type': 'application/problem+json' },
       }),
@@ -67,3 +73,19 @@ export function makeAttraction(overrides: Partial<Attraction> = {}): Attraction 
 }
 
 export const CITY_ADMIN = { email: 'ana@example.test', role: 'city_admin' }
+
+export const TRAVELER_ADMIN = { email: 'admin@example.test', role: 'traveler_admin' }
+
+export function makeStaff(overrides: Partial<StaffAccount> = {}): StaffAccount {
+  return {
+    id: 's1',
+    email: 'bob@example.test',
+    name: 'Bob Ionescu',
+    role: 'city_admin',
+    status: 'active',
+    twoFactorRequired: true,
+    createdAt: '2026-11-01T10:00:00Z',
+    lastLoginAt: null,
+    ...overrides,
+  }
+}

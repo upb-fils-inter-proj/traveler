@@ -31,8 +31,9 @@ needs neither a CI runner nor any inbound access.
 
 **Automatically.** A systemd timer on the host runs `pull-deploy.sh` every 5
 minutes (see "Install the automatic deployment"). It fetches `origin/main`, and if
-`main` moved and the change touches a backend, the API contract or this folder, it
-fast-forwards the checkout and runs `deploy.sh`.
+`main` moved and the change touches a backend, the admin web app, the API
+contract, `.dockerignore` or this folder, it fast-forwards the checkout and runs
+`deploy.sh`.
 
 - A change that touches only something else (documents, workflows) does not
   restart anything.
@@ -280,6 +281,24 @@ Only the test partner gets a placeholder row in `partners` (a partner is tied
 to a store by `partners.staff_user_id`). Partner stores of real people are
 created by Traveler Administration in the admin web app, so
 `./seed-staff.sh <username> partner` seeds the staff role only.
+
+## Admin web app, photos and QR codes
+
+The admin gateway image contains the admin web app (`admin-web/Dockerfile`), so
+the app and the admin API share one address. Its sign-in settings come from
+`AUTHENTIK_PUBLIC_URL` and `ADMIN_WEB_URL` when the image is built.
+
+Add to `/opt/traveler/.env` (see `.env.example` for how to generate each value):
+
+- `AUTHENTIK_PUBLIC_URL`, for example `https://traveller-auth.lucasain.dev`.
+- `TRAVELER_QR_PRIVATE_KEY`, the Ed25519 key that signs the attractions' QR codes.
+  Keep it: a new key makes every printed code invalid.
+- `OBJECT_STORAGE_ACCESS_KEY` and `OBJECT_STORAGE_SECRET_KEY` for RustFS. The
+  admin backend creates the bucket (`OBJECT_STORAGE_BUCKET`, default `traveler`).
+
+Only staff listed in the admin database can use the admin web app. Until staff
+accounts can be managed in the app, give a person a staff role with
+`./seed-staff.sh <authentik-username> <role>` (see "Test users" above).
 
 ## Check a deployment
 
