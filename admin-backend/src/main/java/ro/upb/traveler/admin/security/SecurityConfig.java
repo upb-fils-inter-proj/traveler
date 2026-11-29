@@ -61,6 +61,10 @@ public class SecurityConfig {
    * /admin/me                 yes      yes         yes
    * /admin/attractions/**     no       yes         yes
    * /admin/staff/**           no       no          yes
+   * /admin/partners/**        no       no          yes
+   * /admin/rewards/**         no       no          yes
+   * /admin/reward-removals    no       no          yes
+   * /admin/my-store/**        yes      no          no  (a partner's own store only)
    * </pre>
    */
   private static void authorize(
@@ -82,6 +86,14 @@ public class SecurityConfig {
         .hasAnyRole(CITY_ADMIN, TRAVELER_ADMIN)
         .requestMatchers("/admin/staff", "/admin/staff/**")
         .hasRole(TRAVELER_ADMIN)
+        .requestMatchers("/admin/partners", "/admin/partners/**")
+        .hasRole(TRAVELER_ADMIN)
+        .requestMatchers("/admin/rewards", "/admin/rewards/**")
+        .hasRole(TRAVELER_ADMIN)
+        .requestMatchers("/admin/reward-removals")
+        .hasRole(TRAVELER_ADMIN)
+        .requestMatchers("/admin/my-store", "/admin/my-store/**")
+        .hasRole(PARTNER)
         .anyRequest()
         .denyAll();
   }
