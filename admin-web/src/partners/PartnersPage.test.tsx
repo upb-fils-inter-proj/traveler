@@ -104,6 +104,7 @@ describe('PartnersPage', () => {
       'Partner stores',
       'Rewards',
       'Reward removals',
+      'Tourist accounts',
     ])
     expect(menu.getByRole('link', { name: 'Partner stores' })).toHaveAttribute('aria-current', 'page')
     expect(await screen.findByText('There are no partner stores to show.')).toBeInTheDocument()

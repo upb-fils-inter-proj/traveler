@@ -111,6 +111,24 @@ In the City Administrator section:
 - "Print QR code" downloads the PDF with the QR code. "Generate new QR code"
   asks first, because the codes already printed stop working.
 
+### Danger flag
+
+Contract: `PUT /admin/attractions/{id}/danger` (`S5_API.md`, US-09).
+
+- The list shows a red "Dangerous" badge on flagged attractions (the warning
+  text is its tooltip) and a "Dangerous only" filter (`?dangerousOnly=true`).
+- The edit page has a "Safety" panel with the current state. "Flag as
+  dangerous" opens a dialog with the warning text (1 to 500 characters, one
+  field), the radius (10 to 2000 m, a number input and a slider, starting at
+  the current radius or 100 m) and a map preview with a red circle around the
+  pin. The result is announced in a live region: how many tourists received the
+  points (`immediate`), or that the flag reaches the app within a minute
+  (`pending`).
+- "Remove flag" asks first and sends `dangerFlag: false`. A 409 means the
+  attraction was removed. The edit page map shows the red circle while the
+  attraction is flagged. Partners never see it: the attractions section is
+  only for `city_admin` and `traveler_admin`.
+
 ## Staff accounts
 
 In the Traveler Administration section (Traveler administrators only, the
@@ -196,6 +214,19 @@ In the Partner section, for the `partner` role only (a Traveler administrator is
   numbers of the partner's own store are shown.
 
 In tests the camera component (`src/partner/QrScanner.tsx`) is replaced by a stub, the same way the map is.
+
+## Statistics and tourist accounts
+
+- **Statistics** (`/city-administrator/statistics`, roles `city_admin` and
+  `traveler_admin`): filters for the attraction and a date range (last 30 days
+  at first, at most 366), totals, a per-day chart (Recharts, loaded on demand)
+  with the same numbers as a table, and a per-attraction table. Traveler
+  Administration also gets a Rewards tab with redemptions per reward and store.
+  Only aggregated numbers are shown, never names, accounts or positions.
+- **Tourist accounts** (`/traveler-administration/tourists`, `traveler_admin`):
+  search by name or id, a paged table with the masked phone, and Deactivate or
+  Reactivate with a confirmation. A 502 shows that the tourist service did not
+  answer, with a retry. The list accepts the count as `total` or `totalItems`.
 
 ## Languages
 

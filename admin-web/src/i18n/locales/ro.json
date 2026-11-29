@@ -38,6 +38,11 @@
     "travelerAdministration": "Administrare turiști",
     "empty": "Această secțiune este goală deocamdată."
   },
+  "cityAdmin": {
+    "menu": "Paginile Administratorului de oraș",
+    "attractions": "Atracții",
+    "statistics": "Statistici"
+  },
   "access": {
     "checking": "Se verifică accesul…",
     "deniedTitle": "Fără acces",
@@ -268,7 +273,8 @@
     "staff": "Conturi de personal",
     "partners": "Magazine partenere",
     "rewards": "Recompense",
-    "removals": "Recompense retrase"
+    "removals": "Recompense retrase",
+    "tourists": "Conturi de turiști"
   },
   "partners": {
     "title": "Magazine partenere",
@@ -462,6 +468,110 @@
       "tooLong": "Folosește cel mult {{max}} de caractere."
     }
   },
+  "stats": {
+    "title": "Statistici",
+    "intro": "Numere agregate despre atracții. Nu sunt afișate nume, conturi sau poziții ale turiștilor.",
+    "filters": "Filtre",
+    "attraction": "Atracție",
+    "allAttractions": "Toate atracțiile",
+    "from": "De la",
+    "to": "Până la",
+    "rangeHint": "Se afișează mai întâi ultimele 30 de zile. Intervalul poate avea cel mult 366 de zile.",
+    "range": {
+      "missing": "Introdu ambele date.",
+      "order": "Data de început nu poate fi după data de sfârșit.",
+      "tooLong": "Intervalul poate avea cel mult 366 de zile."
+    },
+    "tabs": {
+      "label": "Vizualizările statisticilor",
+      "overview": "Prezentare generală",
+      "rewards": "Recompense"
+    },
+    "loading": "Se încarcă statisticile…",
+    "updated": "Statisticile pentru perioada {{from}} – {{to}} au fost încărcate.",
+    "totals": {
+      "title": "Totaluri",
+      "claims": "Revendicări",
+      "routeInclusions": "Includeri în trasee",
+      "redemptions": "Răscumpărări",
+      "pointsSpent": "Puncte cheltuite"
+    },
+    "chart": {
+      "title": "Pe zile",
+      "loading": "Se încarcă graficul…",
+      "alt": "Grafic liniar cu revendicările, includerile în trasee și răscumpărările pe zile, de la {{from}} până la {{to}}. Aceleași numere sunt în tabelul de mai jos.",
+      "failed": "Graficul nu a putut fi încărcat. Numerele sunt în tabelul de mai jos.",
+      "tableToggle": "Arată numerele zilnice ca tabel",
+      "tableCaption": "Revendicări, includeri în trasee și răscumpărări pe zile",
+      "day": "Ziua"
+    },
+    "attractions": {
+      "title": "Pe atracții",
+      "caption": "Revendicări și includeri în trasee pe atracții",
+      "name": "Atracție",
+      "empty": "Nu există numere pentru această perioadă."
+    },
+    "empty": "Nu există activitate în această perioadă.",
+    "rewards": {
+      "title": "Răscumpărări pe recompense și magazine",
+      "caption": "Răscumpărări pe recompense și magazine",
+      "reward": "Recompensă",
+      "store": "Magazin",
+      "redemptions": "Răscumpărări",
+      "pointsSpent": "Puncte cheltuite",
+      "loading": "Se încarcă statisticile recompenselor…",
+      "empty": "Nicio recompensă nu a fost răscumpărată în această perioadă.",
+      "total": "Total"
+    }
+  },
+  "tourists": {
+    "title": "Conturi de turiști",
+    "intro": "Conturile de turiști din aplicația mobilă, cu minimul de date personale necesar pentru a găsi și gestiona un cont.",
+    "search": "Caută după nume sau id de cont",
+    "searchButton": "Caută",
+    "clear": "Șterge căutarea",
+    "loading": "Se încarcă conturile de turiști…",
+    "empty": "Nu există conturi de turiști de afișat.",
+    "noMatch": "Niciun cont de turist nu corespunde căutării „{{query}}”.",
+    "unavailable": "Serviciul pentru turiști nu a răspuns. Nu s-a modificat nimic. Încearcă din nou peste puțin timp.",
+    "columns": {
+      "name": "Nume",
+      "phone": "Telefon (mascat)",
+      "status": "Stare",
+      "created": "Creat la",
+      "lastLogin": "Ultima autentificare",
+      "actions": "Acțiuni"
+    },
+    "noProfile": "Profil necompletat",
+    "neverSignedIn": "Niciodată",
+    "status": {
+      "active": "Activ",
+      "deactivated": "Dezactivat",
+      "profile_pending": "Profil în așteptare"
+    },
+    "paging": {
+      "label": "Paginile conturilor de turiști",
+      "previous": "Înapoi",
+      "next": "Înainte",
+      "position": "Pagina {{page}} din {{pages}}"
+    },
+    "actions": {
+      "deactivate": "Dezactivează",
+      "reactivate": "Reactivează",
+      "deactivateFor": "Dezactivează contul lui {{name}}",
+      "reactivateFor": "Reactivează contul lui {{name}}",
+      "deactivateTitle": "Dezactivezi acest cont?",
+      "deactivateText": "Contul lui {{name}} va fi dezactivat. Persoana pierde accesul în cel mult 1 minut și este deconectată din aplicație.",
+      "reactivateTitle": "Reactivezi acest cont?",
+      "reactivateText": "Contul lui {{name}} va fi din nou activ. Persoana se poate autentifica din nou în aplicație.",
+      "deactivateConfirm": "Dezactivează contul",
+      "reactivateConfirm": "Reactivează contul",
+      "cancel": "Renunță",
+      "deactivateDone": "Contul lui {{name}} a fost dezactivat. Accesul se încheie în cel mult 1 minut.",
+      "reactivateDone": "Contul lui {{name}} a fost reactivat."
+    },
+    "unnamed": "Contul {{id}}"
+  },
   "myStore": {
     "loading": "Se încarcă magazinul tău…",
     "loadingRewards": "Se încarcă recompensele…",
@@ -548,5 +658,47 @@
       "points": "Puncte cheltuite"
     },
     "total": "Total"
+  },
+  "danger": {
+    "badge": "Periculoasă",
+    "badgeTitle": "Avertizare de pericol: {{message}}",
+    "filter": "Doar periculoase",
+    "title": "Siguranță",
+    "stateSafe": "Nicio avertizare de pericol nu este activă pentru această atracție.",
+    "stateDangerous": "Marcată ca periculoasă. Turiștii din apropiere sunt avertizați.",
+    "stateMessage": "Textul avertizării: {{message}}",
+    "stateRadius": "Raza avertizării: {{radius}} m",
+    "flag": "Marchează ca periculoasă",
+    "edit": "Schimbă avertizarea",
+    "remove": "Elimină marcajul",
+    "removeConfirmTitle": "Elimini marcajul de pericol?",
+    "removeConfirmText": "Avertizarea încetează pentru turiști. Poți marca atracția din nou oricând.",
+    "removeConfirm": "Elimină marcajul",
+    "dialogTitle": "Marchează {{name}} ca periculoasă",
+    "dialogIntro": "Turiștii aflați pe traseu în interiorul razei primesc avertizarea și punctele acestei atracții.",
+    "message": "Textul avertizării",
+    "messageHint": "Se afișează turiștilor în aplicație, cel mult {{max}} de caractere. De obicei se scrie în română.",
+    "radius": "Raza pericolului (metri)",
+    "radiusHint": "Între {{min}} și {{max}} de metri.",
+    "radiusSlider": "Raza pericolului, glisor",
+    "preview": "Cercul roșu de pe hartă arată zona avertizării.",
+    "mapLoading": "Se încarcă harta…",
+    "submit": "Marchează ca periculoasă",
+    "saving": "Se trimite…",
+    "cancel": "Renunță",
+    "errors": {
+      "messageRequired": "Scrie textul avertizării.",
+      "messageTooLong": "Folosește cel mult {{max}} de caractere.",
+      "radiusInvalid": "Introdu un număr întreg de metri între {{min}} și {{max}}.",
+      "removed": "Această atracție a fost eliminată, deci marcajul de pericol nu mai poate fi schimbat."
+    },
+    "result": {
+      "immediate": "Turiștii au fost avertizați. Turiști care au primit punctele: {{count}}.",
+      "immediateNoCount": "Turiștii au fost avertizați.",
+      "pending": "Marcajul este salvat și va ajunge în aplicație în cel mult un minut.",
+      "removed": "Marcajul de pericol a fost eliminat.",
+      "removedPending": "Marcajul a fost eliminat. Schimbarea va ajunge în aplicație în cel mult un minut."
+    },
+    "noneFlagged": "Nicio atracție nu este marcată ca periculoasă."
   }
 }
