@@ -7,6 +7,7 @@ export interface FieldError {
 interface Problem {
   title?: string | null
   detail?: string | null
+  code?: string | null
   fieldErrors?: FieldError[]
 }
 
@@ -18,6 +19,8 @@ export class ApiError extends Error {
   readonly status: number
   readonly title: string | null
   readonly detail: string | null
+  /** Machine-readable reason of a conflict, such as EMAIL_TAKEN. */
+  readonly code: string | null
   readonly fieldErrors: readonly FieldError[]
 
   constructor(status: number, problem: Problem = {}) {
@@ -26,6 +29,7 @@ export class ApiError extends Error {
     this.status = status
     this.title = problem.title ?? null
     this.detail = problem.detail ?? null
+    this.code = problem.code ?? null
     this.fieldErrors = problem.fieldErrors ?? []
   }
 }
@@ -53,6 +57,7 @@ export function problemToError(status: number, body: unknown): ApiError {
   return new ApiError(status, {
     title: text(problem.title),
     detail: text(problem.detail),
+    code: text(problem.code),
     fieldErrors,
   })
 }

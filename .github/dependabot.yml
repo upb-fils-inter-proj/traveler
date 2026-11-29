@@ -58,6 +58,9 @@ updates:
     ignore:
       - dependency-name: "postgis/postgis"
         update-types: ["version-update:semver-major"]
+      # authentik's own database.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "redis"
         update-types: ["version-update:semver-major"]
       - dependency-name: "nginx"

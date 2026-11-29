@@ -19,15 +19,17 @@ data class CachedAttraction(
     val dangerRadiusM: Long,
     val dangerFlag: Boolean,
     val dangerMessage: String?,
-    val qrVersion: Long,
-    val photoKey: String?,
-    val version: Long,
+    val qrVersion: Long = 0,
+    val photoKey: String? = null,
+    val version: Long = 0,
     val nameRo: String = "",
     val descriptionRo: String = "",
     val historyRo: String = "",
     val nameEn: String = "",
     val descriptionEn: String = "",
     val historyEn: String = "",
+    /** True when the signed-in user has already checked in here. */
+    val claimed: Boolean = false,
 ) {
     val removed: Boolean get() = status == STATUS_REMOVED
 
@@ -36,6 +38,9 @@ data class CachedAttraction(
     }
 }
 
+/** What the cache knows about its content: the version, and the language and the user it was loaded for. */
+data class CatalogueState(val version: Long, val lang: String?, val userId: String?)
+
 /** Reads and updates the local attraction catalogue. */
 class AttractionCache(private val database: TravelerDatabase, private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default) {
     private val queries get() = database.attractionQueries
@@ -43,7 +48,13 @@ class AttractionCache(private val database: TravelerDatabase, private val ioDisp
     /** Highest catalogue version stored, 0 when the cache is empty. Send it as "since". */
     fun catalogueVersion(): Long = queries.selectCatalogueVersion().executeAsOneOrNull() ?: 0L
 
+    /** The state of the last full sync, or null for a cache that was never filled. */
+    fun catalogueState(): CatalogueState? =
+        queries.selectCatalogueState { version, lang, userId -> CatalogueState(version, lang, userId) }.executeAsOneOrNull()
+
     fun attractions(): List<Attraction> = queries.selectAll().executeAsList()
+
+    fun isEmpty(): Boolean = queries.countAttractions().executeAsOne() == 0L
 
     fun observeAttractions(): Flow<List<Attraction>> = queries.selectAll().asFlow().mapToList(ioDispatcher)
 
@@ -76,10 +87,42 @@ class AttractionCache(private val database: TravelerDatabase, private val ioDisp
                         name_en = item.nameEn,
                         description_en = item.descriptionEn,
                         history_en = item.historyEn,
+                        claimed = item.claimed,
                     )
                 }
             }
+            queries.ensureCatalogueState()
             queries.saveCatalogueVersion(version)
+        }
+    }
+
+    /**
+     * Applies a full answer of `GET /attractions` (HTTP 200): the cache then holds exactly [items], and
+     * remembers that it was loaded in [lang] for [userId]. Attractions that are not in the answer were
+     * removed, and so are their photos.
+     */
+    fun replaceAll(version: Long, lang: String, userId: String?, items: List<CachedAttraction>) {
+        database.transaction {
+            queries.deleteAll()
+            apply(version, items)
+            queries.saveCatalogueOwner(lang, userId)
+            queries.deleteUnusedPhotos()
+        }
+    }
+
+    /** The cached bytes of the photo at [url] (the `photo_key` of an attraction), or null. */
+    fun photo(url: String): ByteArray? = queries.selectPhoto(url).executeAsOneOrNull()
+
+    fun savePhoto(url: String, bytes: ByteArray) = queries.insertPhoto(url, bytes)
+
+    fun cachedPhotoUrls(): Set<String> = queries.selectCachedPhotoUrls().executeAsList().toSet()
+
+    /** Empties the cache: the user changed, or signed out. */
+    fun clear() {
+        database.transaction {
+            queries.deleteAll()
+            queries.deleteAllPhotos()
+            queries.deleteCatalogueState()
         }
     }
 }

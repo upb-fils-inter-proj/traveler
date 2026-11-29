@@ -13,7 +13,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         app.browserSession.attach(this)
-        setContent { App(app.authManager) }
+        app.locationSource.attach(this)
+        app.fileSaver.attach(this)
+        setContent { App(app.authManager, app.mapPlatform) }
     }
 
     /** The browser redirected to the app (the activity is singleTask, so it receives the intent here). */
@@ -30,10 +32,14 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         app.browserSession.onActivityResumed()
+        // The user may have changed the location permission in the settings.
+        app.locationSource.refreshPermission()
     }
 
     override fun onDestroy() {
         app.browserSession.detach(this)
+        app.locationSource.detach()
+        app.fileSaver.detach(this)
         super.onDestroy()
     }
 }

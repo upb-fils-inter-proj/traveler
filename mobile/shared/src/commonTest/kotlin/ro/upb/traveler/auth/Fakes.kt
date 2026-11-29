@@ -1,6 +1,7 @@
 package ro.upb.traveler.auth
 
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
@@ -48,15 +49,26 @@ fun tokenJson(access: String = "access", refresh: String? = "refresh", expiresIn
     """{"access_token":"$access",${refresh?.let { "\"refresh_token\":\"$it\"," } ?: ""}"token_type":"Bearer","expires_in":$expiresIn}"""
 
 /** Records the requests and answers with [handler]. The discovery document is answered by default. */
-class Recorder(private val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) {
+class Recorder(
+    /** Runs the mock engine on this dispatcher instead of a real thread, so that virtual time covers the calls. */
+    dispatcher: kotlinx.coroutines.CoroutineDispatcher?,
+    private val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+) {
+    constructor(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) : this(null, handler)
+
     val requests = mutableListOf<HttpRequestData>()
 
     /** Status of the discovery document. */
     var discoveryStatus = HttpStatusCode.OK
-    val engine = MockEngine { request ->
-        requests += request
-        if (request.url.encodedPath.endsWith("/.well-known/openid-configuration")) json(if (discoveryStatus == HttpStatusCode.OK) DISCOVERY_JSON else "{}", discoveryStatus) else handler(request)
-    }
+    val engine = MockEngine(
+        MockEngineConfig().apply {
+            if (dispatcher != null) this.dispatcher = dispatcher
+            addHandler { request ->
+                requests += request
+                if (request.url.encodedPath.endsWith("/.well-known/openid-configuration")) json(if (discoveryStatus == HttpStatusCode.OK) DISCOVERY_JSON else "{}", discoveryStatus) else handler(request)
+            }
+        },
+    )
     val client = createHttpClient(engine)
 
     fun to(path: String) = requests.filter { it.url.encodedPath == path }

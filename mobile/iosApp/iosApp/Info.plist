@@ -18,6 +18,8 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Traveler uses your location while the app is open to show you on the map and to offer check-in when you are near an attraction. / Traveler folosește locația ta cât timp aplicația este deschisă, ca să te arate pe hartă și să îți ofere check-in lângă o atracție.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
