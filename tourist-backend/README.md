@@ -511,7 +511,7 @@ carry no user identity and are not part of it.
 `DELETE /me` answers 202 `{"deletionScheduledFor": <instant>}`. It deactivates the
 account at once (status `deactivated`, the cached status is dropped, so the app
 is refused on its next request and `POST /auth/session` answers 403) and stores
-the time in `app_users.deletion_requested_at` (migration V7). Asking again keeps
+the time in `app_users.deletion_requested_at` (migration V8). Asking again keeps
 the first time. The app signs the user out; it should also revoke the refresh
 token itself, like on logout.
 
