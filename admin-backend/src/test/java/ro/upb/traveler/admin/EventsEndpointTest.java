@@ -69,6 +69,22 @@ class EventsEndpointTest {
   }
 
   @Test
+  void aRouteEventCountsItsAttractionsThroughTheEndpoint() throws Exception {
+    // attractionIds is a typed field of the contract, not an additional property.
+    String route =
+        """
+        {"eventId":"%s","type":"route_generated","occurredAt":"2026-11-29T10:15:30Z",
+         "payload":{"attractionIds":["%s"],"durationMinutes":60}}
+        """
+            .formatted(UUID.randomUUID(), attraction);
+
+    send("{\"events\":[" + route + "]}").andExpect(status().isOk());
+
+    assertThat(inbox.routeInclusions(attraction, LocalDate.parse("2026-11-29"))).isEqualTo(1);
+    assertThat(inbox.routesGenerated(LocalDate.parse("2026-11-29"))).isEqualTo(1);
+  }
+
+  @Test
   void theSameBatchTwiceIsCountedOnce() throws Exception {
     String body = "{\"events\":[" + claim(UUID.randomUUID(), "") + "]}";
 
