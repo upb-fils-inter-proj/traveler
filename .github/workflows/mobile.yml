@@ -1,0 +1,97 @@
+name: Mobile
+
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android build, tests and lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            mobile/**/*.gradle*
+            mobile/gradle/libs.versions.toml
+            mobile/gradle/wrapper/gradle-wrapper.properties
+            mobile/**/gradle.lockfile
+
+      # The runner has an Android SDK, but not always the platform that compileSdk asks for.
+      - name: Install the Android platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0"
+
+      # allTests runs the unit tests of the shared module. The iOS tests are skipped on Linux
+      # and run in the iOS job.
+      - name: Build, test and lint
+        run: ./gradlew assembleDebug allTests lint --stacktrace --console=plain
+
+      - name: Upload the lint report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-lint-report
+          path: mobile/androidApp/build/reports/
+          if-no-files-found: ignore
+
+  ios:
+    name: iOS build (simulator)
+    # The Kotlin/Native iOS targets and Xcode only run on macOS. The simulator on Apple silicon
+    # needs the arm64 runner, which macos-latest is.
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            mobile/**/*.gradle*
+            mobile/gradle/libs.versions.toml
+            mobile/gradle/wrapper/gradle-wrapper.properties
+            mobile/**/gradle.lockfile
+
+      - name: Link the shared framework for the simulator
+        run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 --stacktrace --console=plain
+
+      # The Xcode project calls Gradle to build and embed the shared framework, then compiles the
+      # SwiftUI app around it. Code signing is off: this only checks that the app builds.
+      - name: Build the iOS app for the simulator
+        working-directory: mobile/iosApp
+        run: |
+          xcodebuild \
+            -project iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -arch arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            build
