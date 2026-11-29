@@ -33,6 +33,7 @@ runs the migrations when it starts.
 | `TRAVELER_SECURITY_AUDIENCE` | Required `aud`, default `traveler-app` (the client ID of the "Traveler app" provider) |
 | `SPRING_DATA_REDIS_HOST`, `_PORT`, `_PASSWORD` | Redis of the account status and attraction caches (default `localhost:6379`, no password) |
 | `TRAVELER_QR_PUBLIC_KEY` | Ed25519 public key that checks the QR tokens, base64 of the X.509 SubjectPublicKeyInfo DER (44 bytes). Without it `POST /claims` answers 503 |
+| `TRAVELER_VOUCHER_SIGNING_KEY` | Ed25519 private key that signs the QR tokens of vouchers, base64 of the PKCS#8 DER. Without it `POST /vouchers` answers 503 |
 | `TRAVELER_S3_ENDPOINT` | Address of the S3-compatible object storage with the attraction photos, e.g. `http://object-storage:9000` |
 | `TRAVELER_S3_REGION` | Region for request signing, default `us-east-1` |
 | `TRAVELER_S3_BUCKET`, `TRAVELER_S3_ACCESS_KEY`, `TRAVELER_S3_SECRET_KEY` | Bucket and key of the storage (same names as in the admin backend) |
@@ -316,10 +317,123 @@ Set the output as `TRAVELER_QR_PUBLIC_KEY`. The code is `QrTokenVerifier`; the t
 `TRV1.<payload>.<signature>` (16 bytes attraction id + 4 bytes big-endian QR version, base64url without padding;
 signature over the ASCII string `TRV1.<payload>`).
 
+## Rewards and vouchers
+
+Spec 3.1.7, US-07. The tourist backend keeps no reward or partner tables: rewards and stores come from the admin
+backend, vouchers live in the tourist database (`vouchers`, plus `V6` columns that copy the reward title and the
+store name and address onto the voucher, so it still shows them when the reward is deactivated or the store removes
+it; AC-50, AC-64).
+
+### Reward catalogue
+
+`RewardCatalogService` mirrors the attraction catalogue: the whole list is fetched with `GET /internal/v1/rewards`
+(generated client, no `since`), mapped, and cached in Redis as `cache:rewards` (60 s) and `cache:rewards:last` (no
+expiry). If the admin backend fails, the last copy is served and a warning is logged; with no copy at all the
+endpoints answer 503. After a failure the admin backend is not asked again for 10 s (`traveler.rewards.retry-backoff`).
+Deactivated rewards and rewards without an active store are dropped when the copy is made; the availability window
+(`availableFrom`, `availableUntil`) is checked on every read. A change at the admin side reaches tourists within
+about 60 s (AC-50).
+
+### `GET /rewards`
+
+```json
+{
+  "pointsBalance": 200,
+  "rewards": [
+    {"id": "...", "title": "Free coffee", "description": "...", "pointCost": 150, "voucherValidDays": 30,
+     "affordable": true, "missingPoints": 0,
+     "locations": [{"partnerId": "...", "name": "Cafe Central", "address": "...", "location": {"lat": 45.64, "lon": 25.59}}]}
+  ]
+}
+```
+
+Cheapest first. The balance is read from the database (never cached). `missingPoints` is 0 when `affordable`.
+
+### `POST /vouchers`
+
+Body `{"rewardId": "<uuid>", "partnerId": "<uuid>"}`; `partnerId` is only needed when the reward is offered at several
+stores. Header `Idempotency-Key` (optional, 1 to 128 characters). Answer 201:
+
+```json
+{"id": "...", "rewardId": "...", "rewardTitle": "Free coffee",
+ "store": {"partnerId": "...", "name": "Cafe Central", "address": "..."},
+ "pointsSpent": 150, "status": "issued", "issuedAt": "...", "expiresAt": "...",
+ "qrToken": "TRVV1.<payload>.<signature>", "pointsBalance": 50}
+```
+
+`RedemptionRecorder` does everything in ONE transaction:
+
+1. `select ... from user_profiles for update`: redemptions and claims of one account run one after the other, so
+   parallel requests cannot overspend.
+2. A known `Idempotency-Key` returns the first voucher (below) and writes nothing.
+3. Balance below the cost: 409 `NOT_ENOUGH_POINTS` with `pointCost`, `pointsBalance` and `missingPoints`. Nothing was
+   written, so there is nothing to undo.
+4. Insert the voucher (`issued_at` and `expires_at = issued_at + voucherValidDays`, in whole seconds, hash of the
+   token), a `points_ledger` row (`-cost`, reason `redemption`, `voucher_id`), decrease the balance, insert an
+   anonymous `redemption` outbox event, record the idempotency key.
+
+The reward is read from the cache before the transaction starts, so no database connection waits for the admin
+backend. A request only needs Redis (or the database fallback of the catalogue), one lock and five small writes, well
+inside the 2 s of AC-32; the integration test asserts it.
+
+| Status | `code` | When |
+| --- | --- | --- |
+| 400 | `PARTNER_REQUIRED` | the reward is at several stores and no `partnerId` was sent |
+| 400 | none | no `rewardId`, a body that is not valid, a bad `Idempotency-Key` |
+| 403 | `PROFILE_INCOMPLETE` | the account has no profile yet |
+| 409 | `NOT_ENOUGH_POINTS` | balance below the cost (the spec's name; `missingPoints` says how much) |
+| 409 | `REWARD_UNAVAILABLE` | unknown, deactivated or out-of-window reward, no store, or a store that does not offer it |
+| 409 | `IDEMPOTENCY_KEY_REUSED` | the key was used for another reward or store |
+| 503 | `VOUCHERS_NOT_CONFIGURED` / none | no signing key / no rewards cached and the admin backend is down |
+
+#### Idempotency
+
+The key is stored per tourist (`processed_requests.idempotency_key = redeem:<userId>:<key>`) with the voucher id, in
+the same transaction. A retry gets 201 again with the same voucher and the header `Idempotent-Replayed: true`, even if
+the balance is lower or the reward was deactivated since. The token is not stored there: it is made again from the
+voucher. The existing rows of `processed_requests` are deleted after 7 days (spec).
+
+### The QR token
+
+`TRVV1.<payload>.<signature>` (`VoucherSigner`): the payload is the base64url of the voucher id, the partner id (16
+bytes each) and the expiry in epoch seconds (8 bytes); the signature is Ed25519 over the ASCII string
+`TRVV1.<payload>`, with `TRAVELER_VOUCHER_SIGNING_KEY`. The database keeps only `sha256(token)` in
+`vouchers.token_hash` (the column is unique and is what the partner scan will look up).
+
+Why signed and not random: the voucher list has to show the QR code again at any time, but the database must not hold
+a usable token. Ed25519 is deterministic, so the same voucher always gives the same token and the list makes it again;
+a copy of the database yields no usable voucher. The 512-bit signature cannot be guessed or forged without the key,
+and a scan is only accepted when its hash is in the database, so even a leaked key forges nothing. The payload lets the
+admin backend refuse a voucher of another store without a call (spec 6.1.8.1.1). It holds no user data.
+
+Generate the key with `openssl genpkey -algorithm ed25519 -outform DER | base64 -w0` (see `infra/test/.env.example`).
+A new key changes the token of every voucher, so keep it. The admin backend will need the matching public key when
+the partner scan is built.
+
+### `GET /me/vouchers`
+
+The vouchers of the tourist, newest first (`issuedAt`), same fields as above (without `pointsBalance`) and `usedAt`.
+`status` is `used` when `usedAt` is set, `expired` when `expiresAt` has passed, else `issued`; there is no job, the
+date decides. `qrToken` is only present for `issued` vouchers.
+
+### Not built yet: the partner scan
+
+A partner scans the voucher in the admin web app, the admin backend calls `POST /internal/vouchers/redeem` here with
+the token hash, the partner id and an idempotency key, and the voucher is set to used once (AC-33: a second scan is
+rejected, an expired voucher is rejected). That belongs to a later story; the schema is ready (`token_hash` unique,
+`used_at`, `expires_at`, `partner_id`). See the TODO in `VoucherRepository`.
+
+### Outbox event
+
+One `redemption` row in `outbox_events` per voucher, anonymous: `{"rewardId": "<uuid>", "partnerId": "<uuid>",
+"points": 150}`. No user id and no voucher id. The sender delivers it like the claim events; the admin backend records
+it (statistics come with its later aggregation task).
+
 ## Endpoints
 
 - `GET /attractions`, `GET /attractions/nearby`, `GET /attractions/{id}/photo`: see above
 - `POST /claims`: see QR check-in
+- `GET /rewards`, `POST /vouchers`, `GET /me/vouchers`: see Rewards and vouchers
 - `POST /auth/session`, `POST /auth/logout`: see above
 - `/actuator/health`: health, including the database
 - `/v3/api-docs`: OpenAPI description

@@ -298,6 +298,8 @@ Add to `/opt/traveler/.env` (see `.env.example` for how to generate each value):
 - `TRAVELER_QR_PRIVATE_KEY`, the Ed25519 key that signs the attractions' QR codes.
   Keep it: a new key makes every printed code invalid.
 - `TRAVELER_QR_PUBLIC_KEY`, its public key for the tourist backend (derivation in `.env.example`).
+- `TRAVELER_VOUCHER_SIGNING_KEY`, the Ed25519 key that signs the QR codes of vouchers, for the
+  tourist backend only (generation in `.env.example`). Keep it: a new key changes every voucher's code.
 - `OBJECT_STORAGE_ACCESS_KEY` and `OBJECT_STORAGE_SECRET_KEY` for RustFS. The
   admin backend creates the bucket (`OBJECT_STORAGE_BUCKET`, default `traveler`).
 

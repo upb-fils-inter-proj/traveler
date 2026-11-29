@@ -94,6 +94,8 @@ services:
       TRAVELER_S3_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:?Set OBJECT_STORAGE_SECRET_KEY in .env}
       # Public key that checks the QR tokens printed by the admin backend (see .env.example).
       TRAVELER_QR_PUBLIC_KEY: ${TRAVELER_QR_PUBLIC_KEY:?Set TRAVELER_QR_PUBLIC_KEY in .env}
+      # Signs the QR codes of the vouchers (see .env.example).
+      TRAVELER_VOUCHER_SIGNING_KEY: ${TRAVELER_VOUCHER_SIGNING_KEY:?Set TRAVELER_VOUCHER_SIGNING_KEY in .env}
     depends_on:
       tourist-db:
         condition: service_healthy
