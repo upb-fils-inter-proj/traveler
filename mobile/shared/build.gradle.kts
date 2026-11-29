@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.sqldelight)
 }
 
 // The map style is set at build time: -Ptraveler.mapStyleUrl=<url> on the command line,
@@ -72,7 +73,9 @@ kotlin {
                 implementation(libs.compose.material.icons.core)
                 implementation(libs.navigation.compose)
                 implementation(libs.androidx.lifecycle.runtimeCompose)
+                implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.maplibre.compose)
+                implementation(libs.sqldelight.coroutines)
             }
         }
         commonTest.dependencies {
@@ -80,8 +83,23 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
+            implementation(libs.sqldelight.android.driver)
             // The OpenGL render backend of MapLibre Native. It runs on every phone and emulator.
             runtimeOnly(libs.maplibre.compose.runtime.opengl.android)
+        }
+        iosMain.dependencies {
+            implementation(libs.sqldelight.native.driver)
+        }
+        getByName("androidHostTest").dependencies {
+            implementation(libs.sqldelight.sqlite.driver)
+        }
+    }
+}
+
+sqldelight {
+    databases {
+        create("TravelerDatabase") {
+            packageName.set("ro.upb.traveler.db")
         }
     }
 }
