@@ -160,6 +160,18 @@ class TouristApi(private val api: ApiClient, private val http: HttpClient, priva
         }
     }
 
+    /** `GET /features` (also for an account whose profile is pending): which features work. */
+    suspend fun features(): FeaturesDto {
+        val response = api.request("/features") { method = HttpMethod.Get }
+        if (!response.status.isSuccess()) throw ApiException(response.status.value)
+        return response.body<FeaturesDto>()
+    }
+
+    /** Gives the calls of this client to [reporter], which learns from them which features work. */
+    fun reportFeaturesTo(reporter: ro.upb.traveler.features.FeatureReporter?) {
+        api.featureReporter = reporter
+    }
+
     /** `PUT /me/device-token` (204): registers the push token of this phone. [platform] is `android` or `ios`. */
     suspend fun registerDeviceToken(platform: String, token: String) {
         val response = api.request("/me/device-token") {

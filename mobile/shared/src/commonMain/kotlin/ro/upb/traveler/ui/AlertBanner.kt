@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import ro.upb.traveler.alerts.AlertCenter
 import ro.upb.traveler.alerts.DangerAlert
+import ro.upb.traveler.features.FeatureKey
 import ro.upb.traveler.resources.Res
 import ro.upb.traveler.resources.alert_dismiss
 import ro.upb.traveler.resources.alert_points
@@ -34,7 +35,8 @@ import ro.upb.traveler.resources.alert_title
 @Composable
 fun DangerAlertBanners(center: AlertCenter, modifier: Modifier = Modifier) {
     val alerts by center.pending.collectAsState()
-    if (alerts.isEmpty()) return
+    // While the alerts feature is off nothing is shown; the warnings that were already received come back with it.
+    if (alerts.isEmpty() || !rememberFeatureAccess(FeatureKey.Alerts).isEnabled) return
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(12.dp),

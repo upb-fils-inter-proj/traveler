@@ -37,6 +37,9 @@ sealed interface PollOutcome {
     /** 204: no active route. */
     data object NoRoute : PollOutcome
 
+    /** The alerts feature is switched off: nothing was asked. */
+    data object Paused : PollOutcome
+
     /** No answer or an error: the cursor did not move, the next poll asks the same question. */
     data object Failed : PollOutcome
 }
@@ -52,6 +55,9 @@ sealed interface PollOutcome {
  * - Each poll sends the stored `since`. The `serverTime` of a good answer is stored after its alerts were handed to
  *   [center]; an error leaves it. Nothing here needs push: a push message only calls [pollOnce] earlier.
  *
+ * - While the alerts feature is off ([enabled] is false) nothing is asked: the caller leaves [routeKey] null, which ends the
+ *   loop, and a push message finds [pollOnce] paused.
+ *
  * [pollOnce] calls never overlap, so a push and the timer cannot ask twice at once.
  */
 class AlertPoller(
@@ -61,6 +67,7 @@ class AlertPoller(
     private val center: AlertCenter,
     private val routeKey: Flow<String?>,
     private val onNoRoute: suspend () -> Unit = {},
+    private val enabled: () -> Boolean = { true },
 ) {
     private val lock = Mutex()
 
@@ -78,6 +85,7 @@ class AlertPoller(
     }
 
     suspend fun pollOnce(): PollOutcome = lock.withLock {
+        if (!enabled()) return@withLock PollOutcome.Paused
         val answer = try {
             backend.alerts(cursor.load(userId))
         } catch (e: CancellationException) {

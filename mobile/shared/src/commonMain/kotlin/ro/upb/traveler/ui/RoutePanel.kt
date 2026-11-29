@@ -38,6 +38,8 @@ import ro.upb.traveler.map.DistanceFormat
 import ro.upb.traveler.map.apiLanguage
 import ro.upb.traveler.resources.Res
 import ro.upb.traveler.resources.card_close
+import ro.upb.traveler.resources.feature_banner_routes
+import ro.upb.traveler.resources.feature_route_unavailable
 import ro.upb.traveler.resources.route_button
 import ro.upb.traveler.resources.route_dismiss
 import ro.upb.traveler.resources.route_done_bonus
@@ -82,17 +84,21 @@ fun RouteButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 /**
  * The route controls above the buttons of the map: the route button, or, once a route is asked for, the panel with the
  * duration choice, the stops left, refresh and dismiss. The route itself is drawn by [RouteLineLayer] and
- * [RouteBadgeLayers]. While the answer is awaited a progress indicator shows.
+ * [RouteBadgeLayers]. While the answer is awaited a progress indicator shows. While the routes are switched off
+ * ([available] false) the route button is a disabled control with its explanation, and a route that is already on screen
+ * stays visible with its duration choice and refresh disabled; ending it is still possible, because that is done on the phone first.
  */
 @Composable
-fun RouteControls(controller: RouteController, state: RouteUiState, modifier: Modifier = Modifier) {
+fun RouteControls(controller: RouteController, state: RouteUiState, modifier: Modifier = Modifier, available: Boolean = true) {
     // A route that outlives its day disappears by itself, also while the app stays open.
     LaunchedEffect(state.route?.id, controller) {
         val wait = controller.millisToExpiry() ?: return@LaunchedEffect
         delay(wait)
         controller.dropIfExpired()
     }
-    if (!state.panelOpen) {
+    if (!available && !(state.panelOpen && state.route != null)) {
+        UnavailableFab(RouteIcon, stringResource(Res.string.feature_route_unavailable), modifier)
+    } else if (!state.panelOpen) {
         RouteButton(onClick = controller::start, modifier = modifier)
     } else {
         RoutePanel(
@@ -102,6 +108,7 @@ fun RouteControls(controller: RouteController, state: RouteUiState, modifier: Mo
             onDismiss = controller::dismiss,
             onClose = controller::closePanel,
             modifier = modifier,
+            actionsEnabled = available,
         )
     }
 }
@@ -114,6 +121,7 @@ fun RoutePanel(
     onDismiss: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    actionsEnabled: Boolean = true,
 ) {
     var showStops by rememberSaveable { mutableStateOf(false) }
     val route = state.route
@@ -127,12 +135,20 @@ fun RoutePanel(
                     FilterChip(
                         selected = state.duration == duration,
                         onClick = { onDuration(duration) },
+                        enabled = actionsEnabled,
                         label = { Text(stringResource(Res.string.route_duration_option, duration.minutes)) },
                         modifier = Modifier.semantics { contentDescription = description },
                     )
                 }
             }
 
+            if (!actionsEnabled) {
+                Text(
+                    text = stringResource(Res.string.feature_banner_routes),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             if (state.loading) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -172,7 +188,7 @@ fun RoutePanel(
 
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val refreshDescription = stringResource(Res.string.route_refresh_description)
-                TextButton(onClick = onRefresh, enabled = !state.loading, modifier = Modifier.semantics { contentDescription = refreshDescription }) {
+                TextButton(onClick = onRefresh, enabled = !state.loading && actionsEnabled, modifier = Modifier.semantics { contentDescription = refreshDescription }) {
                     Text(stringResource(Res.string.route_refresh))
                 }
                 if (route != null) {

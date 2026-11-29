@@ -36,6 +36,7 @@ import ro.upb.traveler.map.DistanceFormat
 import ro.upb.traveler.map.MapAttraction
 import ro.upb.traveler.resources.Res
 import ro.upb.traveler.resources.card_checkin
+import ro.upb.traveler.resources.feature_checkin_unavailable
 import ro.upb.traveler.resources.card_close
 import ro.upb.traveler.resources.card_closed
 import ro.upb.traveler.resources.card_danger_title
@@ -60,6 +61,7 @@ fun AttractionCard(
     onCheckIn: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    checkInAvailable: Boolean = true,
 ) {
     Card(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -81,8 +83,10 @@ fun AttractionCard(
                 if (!attraction.open) Text(stringResource(Res.string.card_closed), style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = onClose) { Text(stringResource(Res.string.card_close)) }
-                    if (canCheckIn) Button(onClick = onCheckIn) { Text(stringResource(Res.string.card_checkin)) }
+                    if (canCheckIn && checkInAvailable) Button(onClick = onCheckIn) { Text(stringResource(Res.string.card_checkin)) }
                 }
+                // The close button stays; the check-in is explained instead of offered while the feature is off.
+                if (canCheckIn && !checkInAvailable) UnavailableButton(stringResource(Res.string.feature_checkin_unavailable))
             }
         }
     }
