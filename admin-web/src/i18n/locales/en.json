@@ -481,5 +481,47 @@
     "removedDone": "The reward {{title}} was removed from your store.",
     "adminNote": "The Partner section shows the store of a partner account, so it is empty for Traveler Administration. Manage stores and rewards in Traveler Administration.",
     "adminLink": "Go to Partner stores"
+  },
+  "danger": {
+    "badge": "Dangerous",
+    "badgeTitle": "Danger warning: {{message}}",
+    "filter": "Dangerous only",
+    "title": "Safety",
+    "stateSafe": "No danger warning is active for this attraction.",
+    "stateDangerous": "Flagged as dangerous. Tourists near it are warned.",
+    "stateMessage": "Warning text: {{message}}",
+    "stateRadius": "Warning radius: {{radius}} m",
+    "flag": "Flag as dangerous",
+    "edit": "Change the warning",
+    "remove": "Remove flag",
+    "removeConfirmTitle": "Remove the danger flag?",
+    "removeConfirmText": "The warning stops for tourists. You can flag the attraction again at any time.",
+    "removeConfirm": "Remove flag",
+    "dialogTitle": "Flag {{name}} as dangerous",
+    "dialogIntro": "Tourists on a route within the radius receive the warning and the points of this attraction.",
+    "message": "Warning text",
+    "messageHint": "Shown to tourists in the app, up to {{max}} characters. Romanian is typical.",
+    "radius": "Danger radius (meters)",
+    "radiusHint": "Between {{min}} and {{max}} meters.",
+    "radiusSlider": "Danger radius, slider",
+    "preview": "The red circle on the map shows the area of the warning.",
+    "mapLoading": "Loading the map…",
+    "submit": "Flag as dangerous",
+    "saving": "Sending…",
+    "cancel": "Cancel",
+    "errors": {
+      "messageRequired": "Write the warning text.",
+      "messageTooLong": "Use at most {{max}} characters.",
+      "radiusInvalid": "Enter a whole number of meters between {{min}} and {{max}}.",
+      "removed": "This attraction was removed, so its danger flag can no longer be changed."
+    },
+    "result": {
+      "immediate": "Tourists were warned. Tourists who received the points: {{count}}.",
+      "immediateNoCount": "Tourists were warned.",
+      "pending": "The flag is saved and will reach the app within a minute.",
+      "removed": "The danger flag was removed.",
+      "removedPending": "The flag was removed. The change will reach the app within a minute."
+    },
+    "noneFlagged": "No attraction is flagged as dangerous."
   }
 }

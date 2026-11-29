@@ -111,6 +111,24 @@ In the City Administrator section:
 - "Print QR code" downloads the PDF with the QR code. "Generate new QR code"
   asks first, because the codes already printed stop working.
 
+### Danger flag
+
+Contract: `PUT /admin/attractions/{id}/danger` (`S5_API.md`, US-09).
+
+- The list shows a red "Dangerous" badge on flagged attractions (the warning
+  text is its tooltip) and a "Dangerous only" filter (`?dangerousOnly=true`).
+- The edit page has a "Safety" panel with the current state. "Flag as
+  dangerous" opens a dialog with the warning text (1 to 500 characters, one
+  field), the radius (10 to 2000 m, a number input and a slider, starting at
+  the current radius or 100 m) and a map preview with a red circle around the
+  pin. The result is announced in a live region: how many tourists received the
+  points (`immediate`), or that the flag reaches the app within a minute
+  (`pending`).
+- "Remove flag" asks first and sends `dangerFlag: false`. A 409 means the
+  attraction was removed. The edit page map shows the red circle while the
+  attraction is flagged. Partners never see it: the attractions section is
+  only for `city_admin` and `traveler_admin`.
+
 ## Staff accounts
 
 In the Traveler Administration section (Traveler administrators only, the
