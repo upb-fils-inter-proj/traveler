@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -31,20 +32,67 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.util.StringUtils;
 
 /**
- * Everything except health, the OpenAPI description and the internal API (reachable only on the
- * private network) needs an access token of authentik's "Traveler app" provider, and an account
- * that started a session. No CORS: the mobile app is not a browser.
+ * Two filter chains. /internal/** (reachable only on the private network) needs a service token of
+ * the admin backend: authentik's "traveler-admin-backend" client, checked by its own decoder.
+ * Everything else except health and the OpenAPI description needs an access token of authentik's
+ * "Traveler app" provider, and an account that started a session. The two kinds of token have
+ * different issuers and audiences, so neither is accepted on the other's endpoints. No CORS: the
+ * mobile app is not a browser.
  */
 @Configuration
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-@EnableConfigurationProperties(TravelerSecurityProperties.class)
+@EnableConfigurationProperties({TravelerSecurityProperties.class, InternalAuthProperties.class})
 public class SecurityConfig {
 
   static final String DEFAULT_AUDIENCE = "traveler-app";
+  static final String DEFAULT_INTERNAL_AUDIENCE = "traveler-admin-backend";
 
   private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
+  /** /internal/**: service tokens of the admin backend only. */
   @Bean
+  @Order(1)
+  SecurityFilterChain internalSecurityFilterChain(
+      HttpSecurity http,
+      InternalJwtDecoder decoder,
+      InternalAuthProperties properties,
+      ProblemResponses problems)
+      throws Exception {
+    AuthenticationEntryPoint unauthorized = unauthorized(problems);
+    AccessDeniedHandler forbidden =
+        (request, response, ex) ->
+            problems.write(
+                response, HttpStatus.FORBIDDEN, "This caller may not use this endpoint.");
+    http.securityMatcher("/internal/**")
+        .csrf(AbstractHttpConfigurer::disable)
+        .cors(AbstractHttpConfigurer::disable)
+        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .authorizeHttpRequests(auth -> {
+          if (properties.permitAll()) {
+            log.warn("traveler.internal-auth.permit-all is on: /internal/** needs no token");
+            auth.anyRequest().permitAll();
+          } else {
+            auth.anyRequest().authenticated();
+          }
+        })
+        .oauth2ResourceServer(oauth ->
+            oauth
+                .jwt(jwt ->
+                    jwt.decoder(decoder.decoder())
+                        .jwtAuthenticationConverter(token ->
+                            new JwtAuthenticationToken(
+                                token,
+                                AuthorityUtils.createAuthorityList("ROLE_ADMIN_BACKEND"),
+                                token.getSubject())))
+                .authenticationEntryPoint(unauthorized)
+                .accessDeniedHandler(forbidden))
+        .exceptionHandling(exceptions ->
+            exceptions.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden));
+    return http.build();
+  }
+
+  @Bean
+  @Order(2)
   SecurityFilterChain securityFilterChain(
       HttpSecurity http, CurrentUserResolver resolver, ProblemResponses problems) throws Exception {
     AuthenticationEntryPoint unauthorized = unauthorized(problems);
@@ -63,7 +111,6 @@ public class SecurityConfig {
                     "/v3/api-docs/**",
                     "/swagger-ui/**",
                     "/swagger-ui.html",
-                    "/internal/**",
                     "/error")
                 .permitAll()
                 .anyRequest()
@@ -88,18 +135,36 @@ public class SecurityConfig {
 
   @Bean
   JwtDecoder jwtDecoder(TravelerSecurityProperties properties) {
-    if (!StringUtils.hasText(properties.issuer()) || !StringUtils.hasText(properties.jwkSetUri())) {
+    return decoder(
+        properties.issuer(),
+        properties.jwkSetUri(),
+        properties.audience(),
+        DEFAULT_AUDIENCE,
+        "traveler.security");
+  }
+
+  @Bean
+  InternalJwtDecoder internalJwtDecoder(InternalAuthProperties properties) {
+    return new InternalJwtDecoder(
+        decoder(
+            properties.issuer(),
+            properties.jwkSetUri(),
+            properties.audience(),
+            DEFAULT_INTERNAL_AUDIENCE,
+            "traveler.internal-auth"));
+  }
+
+  private static JwtDecoder decoder(
+      String issuer, String jwkSetUri, String audience, String defaultAudience, String prefix) {
+    if (!StringUtils.hasText(issuer) || !StringUtils.hasText(jwkSetUri)) {
       log.warn(
-          "traveler.security.issuer or traveler.security.jwk-set-uri is not set:"
-              + " every access token is rejected");
+          "{}.issuer or {}.jwk-set-uri is not set: every access token is rejected", prefix, prefix);
       return token -> {
         throw new BadJwtException("Access token validation is not configured");
       };
     }
-    String audience =
-        StringUtils.hasText(properties.audience()) ? properties.audience() : DEFAULT_AUDIENCE;
     NimbusJwtDecoder decoder =
-        NimbusJwtDecoder.withJwkSetUri(properties.jwkSetUri())
+        NimbusJwtDecoder.withJwkSetUri(jwkSetUri)
             .jwsAlgorithms(algorithms ->
                 algorithms.addAll(
                     List.of(
@@ -110,7 +175,8 @@ public class SecurityConfig {
                         SignatureAlgorithm.ES384,
                         SignatureAlgorithm.ES512)))
             .build();
-    decoder.setJwtValidator(tokenValidator(properties.issuer(), audience));
+    decoder.setJwtValidator(
+        tokenValidator(issuer, StringUtils.hasText(audience) ? audience : defaultAudience));
     return decoder;
   }
 

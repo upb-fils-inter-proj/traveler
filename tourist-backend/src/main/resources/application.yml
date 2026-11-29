@@ -27,6 +27,20 @@ traveler:
     issuer: ${TRAVELER_SECURITY_ISSUER:}
     jwk-set-uri: ${TRAVELER_SECURITY_JWK_SET_URI:}
     audience: ${TRAVELER_SECURITY_AUDIENCE:traveler-app}
+  # Service tokens of the admin backend on /internal/** (client "traveler-admin-backend" in
+  # authentik). Without an issuer and a JWKS URL every token is rejected, so /internal/**
+  # answers 401. permit-all switches the check off for local development only.
+  internal-auth:
+    permit-all: ${TRAVELER_INTERNAL_AUTH_PERMIT_ALL:false}
+    issuer: ${TRAVELER_INTERNAL_AUTH_ISSUER:}
+    jwk-set-uri: ${TRAVELER_INTERNAL_AUTH_JWK_SET_URI:}
+    audience: ${TRAVELER_INTERNAL_AUTH_AUDIENCE:traveler-admin-backend}
+  # This backend as a client of the admin backend (client "traveler-tourist-backend" in
+  # authentik, client-credentials grant). Without a secret calls carry no token.
+  service-client:
+    token-uri: ${TRAVELER_SERVICE_CLIENT_TOKEN_URI:http://authentik-server:9000/application/o/token/}
+    client-id: ${TRAVELER_SERVICE_CLIENT_CLIENT_ID:traveler-tourist-backend}
+    client-secret: ${TRAVELER_SERVICE_CLIENT_CLIENT_SECRET:}
   admin-backend:
     base-url: ${TRAVELER_ADMIN_BACKEND_BASE_URL:http://admin-backend:8080}
   # Public key that checks the signature of QR tokens (Ed25519, X.509 SubjectPublicKeyInfo DER,
