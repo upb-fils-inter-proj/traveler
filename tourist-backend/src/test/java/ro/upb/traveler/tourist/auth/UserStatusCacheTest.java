@@ -58,4 +58,14 @@ class UserStatusCacheTest {
 
     verify(values).set(UserStatusCache.statusKey(ID), "active", UserStatusCache.TTL);
   }
+
+  @Test
+  void evictStatusRemovesOnlyTheStatusAndIgnoresARedisOutage() {
+    new UserStatusCache(redis).evictStatus(ID);
+    verify(redis).delete(UserStatusCache.statusKey(ID));
+
+    given(redis.delete(UserStatusCache.statusKey(ID)))
+        .willThrow(new RedisConnectionFailureException("down"));
+    new UserStatusCache(redis).evictStatus(ID);
+  }
 }
