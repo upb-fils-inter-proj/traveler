@@ -43,6 +43,12 @@
     "deniedTitle": "Fără acces",
     "denied": "Contul tău nu poate administra atracții. Doar administratorii de oraș și administrarea Traveler pot face asta. Cere acces unui administrator Traveler dacă ai nevoie."
   },
+  "staffAccess": {
+    "deniedTitle": "Fără acces",
+    "denied": "Acest cont nu este un cont de personal Traveler, deci nu poate folosi aplicația de administrare.",
+    "grantHint": "Un administrator Traveler îți poate da acces. Cere-i acest lucru, apoi autentifică-te din nou.",
+    "errorTitle": "Nu am putut verifica accesul tău"
+  },
   "api": {
     "errors": {
       "network": "Serverul nu a putut fi contactat. Verifică conexiunea și încearcă din nou.",

@@ -1,14 +1,37 @@
 /** Route of the City Administrator section, which holds the attractions. */
 export const CITY_ADMINISTRATOR_PATH = '/city-administrator'
 
-/** The administration sections, in the order of the side menu. */
-export const SECTIONS = [
-  { path: CITY_ADMINISTRATOR_PATH, titleKey: 'sections.cityAdministrator' },
-  { path: '/partner', titleKey: 'sections.partner' },
-  { path: '/traveler-administration', titleKey: 'sections.travelerAdministration' },
-] as const
+/** The staff roles the admin backend reports in `GET /admin/me`. */
+export type StaffRole = 'city_admin' | 'traveler_admin' | 'partner'
 
-export const DEFAULT_SECTION_PATH = SECTIONS[0].path
+export function isStaffRole(role: string): role is StaffRole {
+  return role === 'city_admin' || role === 'traveler_admin' || role === 'partner'
+}
+
+/** The administration sections, in the order of the side menu, with the roles that may use each. */
+export const SECTIONS = [
+  {
+    path: CITY_ADMINISTRATOR_PATH,
+    titleKey: 'sections.cityAdministrator',
+    roles: ['city_admin', 'traveler_admin'],
+  },
+  { path: '/partner', titleKey: 'sections.partner', roles: ['partner', 'traveler_admin'] },
+  {
+    path: '/traveler-administration',
+    titleKey: 'sections.travelerAdministration',
+    roles: ['traveler_admin'],
+  },
+] as const satisfies readonly { path: string; titleKey: string; roles: readonly StaffRole[] }[]
+
+/** The sections a role may use, in menu order. */
+export function sectionsForRole(role: StaffRole) {
+  return SECTIONS.filter((section) => (section.roles as readonly StaffRole[]).includes(role))
+}
+
+/** The section a role lands on: the first one it may use. */
+export function defaultSectionPath(role: StaffRole): string {
+  return sectionsForRole(role)[0]?.path ?? CITY_ADMINISTRATOR_PATH
+}
 
 /** Routes of the attraction screens, inside the City Administrator section. */
 export const ATTRACTION_LIST_PATH = CITY_ADMINISTRATOR_PATH

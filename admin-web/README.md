@@ -58,16 +58,18 @@ In production the web server or gateway that serves the app has to route
 defaults to `http://localhost:8080`. Set it in `.env` when the backend runs
 elsewhere and restart the dev server.
 
-The backend decides the role: the City Administrator section asks `GET
-/admin/me` first and shows a "no access" message instead of the attraction
-screens when the answer is 403 or a role other than `city_admin` or
-`traveler_admin`.
+The backend decides who is staff and which role they have. Right after
+sign-in the app asks `GET /admin/me` once (`src/auth/RequireStaff.tsx`) and
+shares the answer with the whole app (`useStaff`). On a 403, or a role the app
+does not know, a full-page "No access" screen replaces the app: no header, no
+menu and no section pages, only the signed-in account and a sign-out button.
+Any other failure (network, 5xx) shows an error screen with a retry button.
 
 ## Sections
 
 After signing in, a header shows the signed-in user with a sign-out button, and
-a side menu links to three sections. City Administrator holds the attraction
-screens; the other two are empty for now:
+a side menu links to the sections the user's role may use. City Administrator
+holds the attraction screens; the other two are empty for now:
 
 | Section                 | Route                      |
 | ----------------------- | -------------------------- |
@@ -75,8 +77,16 @@ screens; the other two are empty for now:
 | Partner                 | `/partner`                 |
 | Traveler Administration | `/traveler-administration` |
 
-The sections are listed in `src/sections.ts`, which drives both the menu and the
-routes.
+| Role             | Sections                                                |
+| ---------------- | ------------------------------------------------------- |
+| `city_admin`     | City Administrator                                      |
+| `partner`        | Partner                                                 |
+| `traveler_admin` | City Administrator, Partner and Traveler Administration |
+
+The sections and the roles that may use them are listed in `src/sections.ts`,
+which drives both the menu and the routes. Opening a section the role may not
+use redirects to the first section it may use. Only `city_admin` and
+`traveler_admin` can manage attractions.
 
 ## Attractions
 

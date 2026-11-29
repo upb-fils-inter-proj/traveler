@@ -43,6 +43,12 @@
     "deniedTitle": "No access",
     "denied": "Your account cannot manage attractions. Only City Administrators and Traveler Administration can. Ask a Traveler administrator if you need access."
   },
+  "staffAccess": {
+    "deniedTitle": "No access",
+    "denied": "This account is not a Traveler staff account, so it cannot use the admin app.",
+    "grantHint": "A Traveler administrator can give you access. Ask them, then sign in again.",
+    "errorTitle": "Could not check your access"
+  },
   "api": {
     "errors": {
       "network": "The server could not be reached. Check your connection and try again.",
