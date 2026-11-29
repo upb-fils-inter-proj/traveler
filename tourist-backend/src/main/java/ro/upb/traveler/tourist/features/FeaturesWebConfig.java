@@ -12,7 +12,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * application always has them.
  */
 @Configuration
-class FeaturesWebConfig implements WebMvcConfigurer {
+public class FeaturesWebConfig implements WebMvcConfigurer {
 
   private final ObjectProvider<FeatureFlagService> flags;
   private final ObjectProvider<ObjectMapper> objectMapper;

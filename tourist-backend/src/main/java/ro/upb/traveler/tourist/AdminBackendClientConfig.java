@@ -22,10 +22,10 @@ import ro.upb.traveler.tourist.serviceauth.ServiceTokenInterceptor;
  * calls fail at once and the catalogue and the rewards are served from their last copy.
  */
 @Configuration
-class AdminBackendClientConfig {
+public class AdminBackendClientConfig {
 
   @Bean
-  InternalApi adminBackendInternalApi(
+  public InternalApi adminBackendInternalApi(
       RestClient.Builder builder,
       @Value("${traveler.admin-backend.base-url}") String baseUrl,
       @Value("${traveler.admin-backend.connect-timeout:500ms}") Duration connectTimeout,

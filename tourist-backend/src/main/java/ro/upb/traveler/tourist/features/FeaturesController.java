@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
  * memory, so the answer takes a few milliseconds.
  */
 @RestController
-class FeaturesController {
+public class FeaturesController {
 
   private final FeatureFlagService flags;
 
