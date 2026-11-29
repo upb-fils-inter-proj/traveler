@@ -1,7 +1,7 @@
 # Attraction photos
 
 One photo per attraction, named like its text file in the folder above. The
-five researched attractions also name their photo in the `image` fields of their
+ten researched attractions also name their photo in the `image` fields of their
 own file; this table must say the same.
 
 | No. | File | Attraction | Size (px) | Author | Licence | Source | Notes |
