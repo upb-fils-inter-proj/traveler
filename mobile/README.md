@@ -6,14 +6,15 @@ Its backend is [`tourist-backend/`](../tourist-backend). Tourists sign in
 through the Traveler app OIDC application in authentik.
 
 The app has the sign-in, the bottom bar, the map of Sinaia with the attractions
-(see [Map](#map)) and the local database. The other screens are empty
-placeholders.
+(see [Map](#map)), the QR check-in (see [Check-in](#check-in-qr-scan)) and the local
+database. The other screens are empty placeholders.
 
 ## Stack
 
 Kotlin Multiplatform with Compose Multiplatform (one UI for Android and iOS),
 Navigation Compose, [MapLibre Compose](https://github.com/maplibre/maplibre-compose)
-for the map and SQLDelight for the local cache. The versions are in
+for the map, SQLDelight for the local cache, and CameraX with ML Kit (Android) or
+AVFoundation (iOS) for the QR scanner. The versions are in
 [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 
 - App id and package: `ro.upb.traveler`
@@ -63,8 +64,8 @@ xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration Debug \
 | Path | Content |
 | ---- | ------- |
 | `shared/` | Kotlin Multiplatform module with the UI, navigation, map and database |
-| `shared/src/commonMain` | Code for both platforms: `App.kt`, `navigation/`, `ui/`, `map/`, `location/`, `auth/`, `api/`, `data/`, the SQLDelight schema in `sqldelight/` and the texts in `composeResources/` |
-| `shared/src/androidMain`, `iosMain` | Platform code: database drivers, token storage, browser sessions, network checks, location trackers and the iOS entry point |
+| `shared/src/commonMain` | Code for both platforms: `App.kt`, `navigation/`, `ui/`, `map/`, `location/`, `scan/`, `auth/`, `api/`, `data/`, the SQLDelight schema in `sqldelight/` and the texts in `composeResources/` |
+| `shared/src/androidMain`, `iosMain` | Platform code: database drivers, token storage, browser sessions, network checks, location trackers, the QR scanner views and the iOS entry point |
 | `shared/src/commonTest`, `androidHostTest` | Unit tests (the database tests use an in-memory SQLite) |
 | `androidApp/` | Android application: manifest, icons and `MainActivity` |
 | `iosApp/` | Xcode project with the SwiftUI shell that hosts the shared Compose UI |
@@ -118,7 +119,7 @@ it opens, from the local database, then keeps it up to date.
   50 m the marker is highlighted and a "Check-in" button opens the scan screen
   (`scan?attractionId=...`) with the attraction preselected. It uses no network, so it
   works offline. It does not use a fix that is less accurate than 50 m, because a
-  coarse position can be far from the real one. The scan itself is US-06.
+  coarse position can be far from the real one. The scan is described in [Check-in](#check-in-qr-scan).
 
 ### Location
 
@@ -132,6 +133,49 @@ it needs the location before the system dialog opens; if the user refuses, a car
 points to the settings of the app. The GPS states (OK, weak, lost), their banners and
 the upload of positions are part of US-03: they read `LocationTracker.location`,
 which has the accuracy and the time of each fix.
+
+### Check-in (QR scan)
+
+The camera button of the map and the "Check-in" shortcut open `ui/ScanScreen.kt`
+(`scan?attractionId=...`; the preselected attraction is only a hint, the scanned code
+decides which attraction is claimed). The logic is in `scan/` and has no UI:
+
+- **Camera** (`scan/QrScannerView.kt`, expect/actual): Android uses CameraX (preview and
+  frames) with the bundled ML Kit model `com.google.mlkit:barcode-scanning`, restricted to
+  QR codes, so no Google Play services download is needed (the library still brings
+  `play-services-tasks` and `play-services-base`, which are plain libraries). iOS uses an
+  `AVCaptureSession` with an `AVCaptureMetadataOutput` for QR codes in a `UIKitView`; its
+  preview layer follows the size and the orientation of the view. The Xcode project is
+  not changed: `Info.plist` has `NSCameraUsageDescription`.
+- **Permission** (`scan/CameraAccess.kt`): the screen asks the first time it opens. If the
+  camera is refused, a modal explains it and its button opens the settings of the app
+  (Android: app details, iOS: `UIApplicationOpenSettingsURLString`). It is checked again
+  when the app resumes. If the camera cannot start for another reason, the screen says so.
+- **Location gate** (`scan/LocationGate.kt`, `locationGate`): the check-in uses the last fix
+  of `LocationTracker`, only if it is at most 10 s old and accurate to 50 m or better (an
+  unknown accuracy counts as weak). Otherwise nothing is sent: the screen shows "waiting for
+  a precise location" and the same code is read again when the fix is good. When US-03 has
+  its own GPS states, switch this function to them. While there is no good fix the screen
+  restarts the tracker every 3 s, because the tracker only reports a fix after 10 m of
+  movement and a user who stands still would get none.
+- **State machine** (`scan/ScanController.kt`): idle, decoding, claiming, then success,
+  "already yours" or error. Codes are ignored while one is running and after a success; the
+  same code is ignored for 4 s; a different one is read at once. Codes that do not start
+  with `TRV1.` are rejected on the phone, so the position is not sent to the backend for a
+  code of another app.
+- **Request** (`scan/CheckIn.kt`, `TouristApi.claim`): `POST /claims` with
+  `{qrToken, lat, lon, accuracyM}`. 201 is a claim. 409 with the code `INVALID_CODE`,
+  `CLOSED`, `DANGEROUS`, `WEAK_GPS` or `TOO_FAR`, 403 `PROFILE_INCOMPLETE` and 503
+  `QR_NOT_CONFIGURED` each have a translated message (`scan/ScanMessages.kt`); an unknown
+  answer gets a general message. `TOO_FAR` also says the distance when the attraction is in
+  the cache (the id is read from the token). A network error has a "Try again" button that
+  sends the same code with the newest fix. `ALREADY_CLAIMED` counts as done ("you have been
+  here already"), because a retry of a lost answer gets it.
+- **Live pin** (`CheckIn`): after a 201 or `ALREADY_CLAIMED` the attraction is marked claimed
+  in the local database (`AttractionCache.markClaimed`), so the map redraws its marker green
+  at once, and a catalogue sync starts. The catalogue version includes the claims of the user,
+  so that sync is a 200 with the confirmed data. The new balance is in
+  `MapModule.points` (`PointsBalance`) for the profile tab.
 
 ### Photos
 
