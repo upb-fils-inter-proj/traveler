@@ -14,6 +14,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.savedstate.read
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -79,6 +82,13 @@ private fun MainContent(startRoute: String, signingOut: Boolean, onSignOut: () -
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+
+    // The position is tracked while the app is in the foreground, on every tab (not only the map), and stops in the
+    // background to save the battery (FR-07). It starts again when the app comes back.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(map, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { map.runLocation() }
+    }
 
     Scaffold(
         bottomBar = {

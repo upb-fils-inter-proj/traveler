@@ -5,10 +5,13 @@ import io.ktor.client.call.body
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.request
+import io.ktor.client.request.setBody
 import io.ktor.client.request.url
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
@@ -36,7 +39,7 @@ sealed interface SessionResult {
     data object Deactivated : SessionResult
 }
 
-/** The backend calls of the authentication. Calls of the other features are added next to these. */
+/** The backend calls of the app: authentication, catalogue, photos and the position of the user. */
 class TouristApi(private val api: ApiClient, private val http: HttpClient, private val baseUrl: String) {
     /**
      * `POST /auth/session`. Must be the first call after every login: until then the backend answers 403
@@ -74,6 +77,25 @@ class TouristApi(private val api: ApiClient, private val http: HttpClient, priva
         return when {
             response.status == HttpStatusCode.NotFound -> null
             response.status.isSuccess() -> response.body<ByteArray>()
+            else -> throw ApiException(response.status.value)
+        }
+    }
+
+    /**
+     * `POST /me/location` with the position of the phone. 204 is [LocationReportResult.Accepted], 400 (a `recordedAt`
+     * that is too old or too far ahead) is [LocationReportResult.Rejected] and 429 is [LocationReportResult.RateLimited].
+     * Anything else (5xx, a lost connection) is thrown as [ApiException] or [NetworkException]: the caller shows it.
+     */
+    suspend fun reportLocation(fix: LocationReport): LocationReportResult {
+        val response = api.request("/me/location") {
+            method = HttpMethod.Post
+            contentType(ContentType.Application.Json)
+            setBody(fix)
+        }
+        return when {
+            response.status.isSuccess() -> LocationReportResult.Accepted
+            response.status == HttpStatusCode.BadRequest -> LocationReportResult.Rejected
+            response.status == HttpStatusCode.TooManyRequests -> LocationReportResult.RateLimited
             else -> throw ApiException(response.status.value)
         }
     }

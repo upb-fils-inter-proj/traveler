@@ -6,7 +6,7 @@ Its backend is [`tourist-backend/`](../tourist-backend). Tourists sign in
 through the Traveler app OIDC application in authentik.
 
 The app has the sign-in, the bottom bar, the map of Sinaia with the attractions
-(see [Map](#map)) and the local database. The other screens are empty
+(see [Map](#map)), the location tracking with its GPS states (see [Location](#location)) and the local database. The other screens are empty
 placeholders.
 
 ## Stack
@@ -63,7 +63,7 @@ xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration Debug \
 | Path | Content |
 | ---- | ------- |
 | `shared/` | Kotlin Multiplatform module with the UI, navigation, map and database |
-| `shared/src/commonMain` | Code for both platforms: `App.kt`, `navigation/`, `ui/`, `map/`, `location/`, `auth/`, `api/`, `data/`, the SQLDelight schema in `sqldelight/` and the texts in `composeResources/` |
+| `shared/src/commonMain` | Code for both platforms: `App.kt`, `navigation/`, `ui/`, `map/`, `location/` (GPS state, upload, banners), `auth/`, `api/`, `data/`, the SQLDelight schema in `sqldelight/` and the texts in `composeResources/` |
 | `shared/src/androidMain`, `iosMain` | Platform code: database drivers, token storage, browser sessions, network checks, location trackers and the iOS entry point |
 | `shared/src/commonTest`, `androidHostTest` | Unit tests (the database tests use an in-memory SQLite) |
 | `androidApp/` | Android application: manifest, icons and `MainActivity` |
@@ -117,21 +117,74 @@ it opens, from the local database, then keeps it up to date.
   with the cached attractions that are open, not claimed and not dangerous. Within
   50 m the marker is highlighted and a "Check-in" button opens the scan screen
   (`scan?attractionId=...`) with the attraction preselected. It uses no network, so it
-  works offline. It does not use a fix that is less accurate than 50 m, because a
+  works offline. It uses no position unless check-in is allowed (a fresh fix that is accurate to 50 m, see [Location](#location)), because a
   coarse position can be far from the real one. The scan itself is US-06.
 
 ### Location
 
-`location/LocationTracker.kt` gives the position while the map is on screen
-(foreground only): a fix at most every 5 s and only after 10 m of movement. Android
-uses `LocationManager`: the app does not depend on Google Play services, which
-`FusedLocationProviderClient` needs, and nothing new has to be locked and
-scanned. iOS uses `CLLocationManager` ("when in use"; it has no minimum interval, the
-distance filter gives about one fix per second while walking). The map explains why
-it needs the location before the system dialog opens; if the user refuses, a card
-points to the settings of the app. The GPS states (OK, weak, lost), their banners and
-the upload of positions are part of US-03: they read `LocationTracker.location`,
-which has the accuracy and the time of each fix.
+The position is tracked by `location/DefaultLocationTracker.kt` for the whole app, not only for the map: `MapModule.runLocation`
+runs from `MainContent` inside `repeatOnLifecycle(STARTED)`, so tracking runs while the app is in the foreground on any tab
+and stops in the background (FR-07, battery). It starts again on resume. The map reads the state:
+`LocationTracker.location` (last fix with accuracy and time), `gpsState`, `gpsIssue`, `checkInAllowed` and `accuracyMode`.
+Everything added by US-03 has a default in the interface, so a fake tracker in another feature's tests still compiles.
+`setScannerOpen(true)` is for the scanner (US-06): it forces the precise mode while the scanner is open, and the scan button
+should read `checkInAllowed`.
+
+The platform part is a `LocationSource` that only gives the permission and raw fixes: `AndroidLocationTracker`
+(`LocationManager`: the app does not depend on Google Play services, which `FusedLocationProviderClient` needs, and nothing
+new has to be locked and scanned) and `IosLocationTracker` (`CLLocationManager`, "when in use").
+
+**GPS state.** `OK`: a fix arrived in the last 5 s with accuracy 50 m or better. `WEAK`: accuracy worse than 50 m. `LOST`: no
+fix for 5 s, noticed by a watchdog that every fix restarts. The last fix is never cleared: the map keeps drawing the last known
+position, dimmed (no halo, faded) while the state is `LOST` or `WEAK`. `checkInAllowed` is true only in `OK` (so only with a
+fresh, accurate fix). The proximity highlight and the check-in shortcut use it. A cached position that the system hands over at
+start is shown, but does not count as a signal.
+
+**"Updates at least every 5 s".** The distance filter can silence the platform for a user who stands still, so the app does not
+count on the platform alone: the state is re-evaluated by every fix and by the watchdog 5 s after the last one, and the platform
+is asked for a fix every 2 s. The point on the map therefore moves with each fix and the app always knows within 5 s whether the
+signal is there.
+
+**Banners** (`ui/LocationBannerView.kt`, accessible live regions, Romanian and English): red "GPS signal lost" within 5 s,
+orange "weak GPS", red "could not send your position" within 5 s of a failed upload (it is cleared on the next success). When the
+last problem ends, every old banner is replaced by a green "location updated" for 2 s. Lost GPS wins over a server error, which
+wins over a weak GPS. No banner shows without the permission or while the app is in the background.
+
+**Upload** (`location/LocationUploader.kt`, `TouristApi.reportLocation`, `POST /me/location`): at most one request every 5 s, and
+only the latest fix (a slow server never builds a queue). A fix is sent after the user moved 10 m from the last sent one, or after
+60 s of standing still (the backend keeps a position for 10 minutes). 5xx or no network (or no answer in 4 s): banner at once,
+the latest fix is tried again on the next 5 s tick. 400 (`recordedAt` more than 2 minutes ahead or more than 10 minutes old): the
+fix is dropped, no banner. 429: nothing is sent for 10 s, no banner.
+
+**Battery strategy (US-03.4, NFR C-03: at most 15 % per hour).** All values are in `LocationSettings` (the 5 s interval, the 10 m
+filter, the 5 s watchdog, the 50 m accuracy, the 200 m radius, the timings); pass another instance to
+`DefaultLocationTracker`/`MapModule` to change them.
+
+- Foreground only. No updates, timers or uploads in the background.
+- Two accuracy modes. The GPS (`High`) runs only within 200 m of an attraction that can be checked in at (open, not claimed, not
+  dangerous) or while the scanner is open. It stays on until 250 m, so walking along the border does not switch every few
+  seconds. Everywhere else the cheap `Balanced` mode runs. Android 12 and later with the system fused provider: one request with
+  quality `BALANCED_POWER_ACCURACY` or `HIGH_ACCURACY`. Before that: the network provider (cell and Wi-Fi) in `Balanced`, the GPS
+  provider in `High`. iOS: `desiredAccuracy` of ten metres in `Balanced`, best in `High`, and automatic pausing off.
+- Few uploads: at most one per 5 s, none while the user has not moved 10 m (and one per minute when standing still).
+- A weak fix is reported to the user only in `High`. The cheap mode gives rough fixes by design, so nothing is flagged and the dot
+  is not dimmed there (check-in is off anyway, the user is far from any attraction).
+- **The 10 m filter is not given to the platform.** A platform filter sends nothing to a user who stands still or walks slowly (10 m
+  takes 7 s at walking speed), and the 5 s watchdog could not tell that from a lost signal: someone who stops at an attraction to
+  scan a code would be "without GPS". The filter is applied to the uploads instead, which is where it saves network and
+  battery. The platform is asked every 2 s with no distance filter. The GPS chip, not the wake-ups of the app, is the large cost.
+
+**The 15 % figure is not verified.** It needs a real mid-range phone. Android: charge to 100 %, install the debug build,
+`adb shell dumpsys batterystats --reset`, walk or replay a route for an hour with the map open, then `adb bugreport` and open
+it in Battery Historian (look at the app's GPS, wake lock and CPU rows, and the battery level over the hour), or read the share of
+the app in Settings > Battery. iOS: run the app from Xcode on a device, open the Energy Impact gauge in the Debug navigator, or
+record the "Energy Log" template in Instruments, for an hour. Run once near an attraction (precise mode) and once away from them
+(cheap mode), because the difference between the two modes is the point of the strategy. If the figure is over 15 %, raise
+`sampleIntervalMs`, `preciseRadiusM` or `minIntervalMs` in `LocationSettings`.
+
+Open points that only a device can answer: whether the network provider (older Android) and iOS in the cheap mode deliver a fix
+at least every 5 s to a user who stands still (otherwise the watchdog shows "lost" there; the cure is a longer `lostAfterMs`),
+and how GPS loss and recovery look in the real world (a tunnel, the forest park).
 
 ### Photos
 
