@@ -410,9 +410,8 @@ components:
         type:
           type: string
           description: >-
-            The kinds of the outbox of the tourist backend. `claim` and
-            `redemption` are sent so far; the route events are defined for the
-            tasks that write them.
+            The kinds of the outbox of the tourist backend. `claim`,
+            `redemption`, `route_generated` and `route_completed` are sent.
           enum:
             - claim
             - route_generated
@@ -430,8 +429,9 @@ components:
         Anonymous data of the event, without user identity. For `claim`,
         `attractionId` and `points` are required (checked by the admin
         backend). `redemption` carries `rewardId` (uuid), `partnerId` (uuid)
-        and `points` (the points spent), and no voucher or user. Other types add
-        their fields when they are defined.
+        and `points` (the points spent), and no voucher or user.
+        `route_generated` has `attractionIds` and `durationMinutes`;
+        `route_completed` adds `bonusPoints`.
       additionalProperties: true
       properties:
         attractionId:
@@ -449,6 +449,23 @@ components:
           format: date-time
           nullable: true
           description: Claim; when the check-in happened. Null or left out for other types
+        attractionIds:
+          type: array
+          nullable: true
+          items:
+            type: string
+            format: uuid
+          description: Route events; the stops of the route, in order
+        durationMinutes:
+          type: integer
+          format: int32
+          nullable: true
+          description: Route events; the chosen duration (30, 60 or 120)
+        bonusPoints:
+          type: integer
+          format: int32
+          nullable: true
+          description: route_completed; the 50% bonus that was paid
     EventBatchResult:
       type: object
       additionalProperties: false

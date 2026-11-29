@@ -287,8 +287,11 @@ In **one transaction** (the profile row is locked first, so scans of one account
 4. `outbox_events`: the `claim` event (below).
 
 Points are the attraction's `pointValue`, or the `pinned_points` when the attraction is a stop of the account's
-active route of today (Europe/Bucharest); the route id is then stored in `progress` and the ledger. Route
-completion and its bonus come with the route work (TODO in `ClaimRecorder`).
+active route of today (Europe/Bucharest); the route id is then stored in `progress` and the ledger. When that
+was the last open stop of the route, the route is completed in the same transaction (see Routes).
+
+The answer has two more fields: `routeCompleted` (true when this claim completed the route) and `bonusPoints`
+(the route bonus that was added, 0 otherwise). `pointsBalance` includes the bonus. Older clients ignore them.
 
 ### Balance
 
@@ -459,11 +462,113 @@ One `redemption` row in `outbox_events` per voucher, anonymous: `{"rewardId": "<
 "points": 150}`. No user id and no voucher id. The sender delivers it like the claim events; the admin backend records
 it (statistics come with its later aggregation task).
 
+## Routes
+
+Code: package `routes` (`RouteGenerator` is the pure algorithm, `RouteService` the use cases, `RouteTracker` the part
+that runs inside the claim transaction). All endpoints need a session.
+
+### `POST /routes?lang=ro|en`
+
+Body `{"lat": 45.36, "lon": 25.54, "durationMinutes": 30|60|120}`. It is also used for refresh and for a new
+duration. Anything else is a 400.
+
+Candidates: attractions of the cached catalogue that are open, not flagged as dangerous and not claimed by the
+user (one query for the claimed ids, the catalogue comes from the cache; the algorithm runs in memory).
+
+Algorithm (`RouteGenerator`): nearest neighbour. From the user's position it repeatedly picks the closest remaining
+candidate. The time of a leg is the straight-line (haversine) distance times a detour factor of **1.3**, at a
+walking speed of **4.5 km/h** (75 m/min), plus the `visitMinutes` of the attraction. A stop is added only if the
+total stays within the duration; the first one that does not fit ends the route. At most **7** stops. For 100
+attractions it takes well under a millisecond (a unit test checks it stays far below the 0.5 s of AC-14).
+
+The new route **replaces** the active one, which is ended as `dismissed` (the schema has no `replaced` status), with
+no penalty. Everything runs in one transaction with the profile row locked, like a claim.
+
+Answer `201`:
+
+```json
+{
+  "id": "…", "durationMinutes": 60, "totalMinutes": 50,
+  "expiresAt": "2026-12-16T00:00:00+02:00", "stopsLeft": 3,
+  "stops": [
+    {"attractionId": "…", "order": 1, "pinnedPoints": 10, "location": {"lat": 45.36, "lon": 25.54},
+     "name": "Peleș", "claimed": false}
+  ],
+  "reason": null
+}
+```
+
+`totalMinutes` is the estimate of walking and visiting. `expiresAt` is the end of the local day
+(Europe/Bucharest). `name` is in the language of `lang` (default `ro`) and is stored with the route.
+
+**Nothing in reach** (no candidate fits the duration, or none is left): `200` with `stops: []`, `stopsLeft: 0`,
+`id` and `expiresAt` null and `reason: "NO_ATTRACTIONS_IN_REACH"`. No route is stored and no event is written; the
+previous active route is still ended, so the backend matches what the app shows. 503 when there is no catalogue at
+all.
+
+### `GET /routes/current`
+
+The active route in the same shape, with `claimed` per stop (a stop is claimed when the user has a `progress` row
+for it, a scan or, later, a danger award) and `stopsLeft`. `204` when there is none. Routes made before V5 may have
+`totalMinutes` or `location` null.
+
+### `DELETE /routes/current`
+
+Dismisses the route at once: status `dismissed`, no confirmation, no penalty. Always `204`, also when there is no
+route.
+
+### Pinned stops (FR-18)
+
+A route stores its stops in `route_stops` when it is generated: attraction id, order, `pinned_points`, `pinned_name`
+and (V5) `lat` and `lon`. Edits of the attraction afterwards do not change the route or what a stop is worth: the
+claim uses `pinned_points` while the route is active and not expired. Only a danger flag changes a route; that comes
+with US-08 (`TODO(US-08)` in `RouteTracker`: award the points, insert the progress row, then call `onClaimed` so
+the stop counts as done).
+
+### Closed stops (AC-70)
+
+A stop that an administrator closes after the route was made can still be claimed, at its pinned points, and
+counts toward completion. `ClaimService` asks `RouteTracker.isActiveStop` before answering `CLOSED`. Closed
+attractions that are not a stop of the active route still get `CLOSED`, dangerous ones `DANGEROUS`, and the QR
+version check still applies.
+
+### Expiry
+
+A route is valid until the end of its local day (`route_date`, Europe/Bucharest, from the `Clock` bean). There is no
+job: an active route of an earlier day is ended as `expired`, without penalty, whenever the user generates a route,
+reads or dismisses it, or claims. A claim of the stop of an expired route is a normal claim at the current value.
+
+### Claims and the bonus
+
+A claim of a stop of the active route of today awards the pinned points and links the route. Claims of other
+attractions do not touch the route, and stops can be claimed in any order. When the last open stop is claimed
+(on the generation day), in the same transaction (`RouteTracker.onClaimed`):
+
+1. `points_ledger`: `+bonus`, reason `route_bonus`, with the route id. The bonus is **50% of the sum of the pinned
+   points of all stops, rounded down**; a bonus of 0 writes no ledger row.
+2. `user_profiles.points_balance += bonus`.
+3. The route gets status `completed` and `bonus_points`.
+4. `outbox_events`: the `route_completed` event.
+
+The claim answer then has `routeCompleted: true` and `bonusPoints`, so the app can show the completion screen.
+
+### Route events
+
+Anonymous rows in `outbox_events` (no user id, no route id, no names):
+
+| Type | Payload |
+| --- | --- |
+| `route_generated` | `{"attractionIds": ["<uuid>", …], "durationMinutes": 60}` |
+| `route_completed` | `{"attractionIds": ["<uuid>", …], "durationMinutes": 60, "bonusPoints": 30}` |
+
+They are described in [`api/internal-api.yaml`](../api/internal-api.yaml).
+
 ## Endpoints
 
 - `GET /attractions`, `GET /attractions/nearby`, `GET /attractions/{id}/photo`: see above
 - `POST /claims`: see QR check-in
 - `GET /rewards`, `POST /vouchers`, `GET /me/vouchers`: see Rewards and vouchers
+- `POST /routes`, `GET /routes/current`, `DELETE /routes/current`: see Routes
 - `POST /auth/session`, `POST /auth/logout`: see above
 - `/actuator/health`: health, including the database
 - `/v3/api-docs`: OpenAPI description
