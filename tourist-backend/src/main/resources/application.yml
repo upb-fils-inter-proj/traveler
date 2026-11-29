@@ -27,6 +27,11 @@ traveler:
     issuer: ${TRAVELER_SECURITY_ISSUER:}
     jwk-set-uri: ${TRAVELER_SECURITY_JWK_SET_URI:}
     audience: ${TRAVELER_SECURITY_AUDIENCE:traveler-app}
+  # How one-time codes for phone verification are sent. No default on purpose: the application
+  # does not start without a value. The only provider is "log" (test environment: the code is
+  # written to the log, no SMS is sent). Production needs a real provider.
+  sms:
+    provider: ${TRAVELER_SMS_PROVIDER:}
   admin-backend:
     base-url: ${TRAVELER_ADMIN_BACKEND_BASE_URL:http://admin-backend:8080}
   # Public key that checks the signature of QR tokens (Ed25519, X.509 SubjectPublicKeyInfo DER,
