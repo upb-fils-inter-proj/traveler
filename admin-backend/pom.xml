@@ -40,6 +40,9 @@
     <pdfbox.version>3.0.8</pdfbox.version>
     <!-- The contract between the two backends, shared by both modules. -->
     <internal-api.spec>${project.basedir}/../api/internal-api.yaml</internal-api.spec>
+    <!-- The contract of the calls from this backend to the tourist backend. -->
+    <tourist-internal-api.spec>${project.basedir}/../api/tourist-internal-api.yaml</tourist-internal-api.spec>
+    <jackson-databind-nullable.version>0.2.13</jackson-databind-nullable.version>
   </properties>
 
   <dependencyManagement>
@@ -142,7 +145,13 @@
       <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
       <version>${springdoc.version}</version>
     </dependency>
-    
+    <!-- Needed by the client generated from the tourist internal API contract. -->
+    <dependency>
+      <groupId>org.openapitools</groupId>
+      <artifactId>jackson-databind-nullable</artifactId>
+      <version>${jackson-databind-nullable.version}</version>
+    </dependency>
+
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
@@ -186,6 +195,7 @@
         <directory>${project.basedir}/../api</directory>
         <includes>
           <include>internal-api.yaml</include>
+          <include>tourist-internal-api.yaml</include>
         </includes>
       </testResource>
     </testResources>
@@ -195,7 +205,8 @@
         <artifactId>spring-boot-maven-plugin</artifactId>
       </plugin>
 
-      <!-- Provider side: the server interface generated from the internal API contract. -->
+      <!-- Provider side: the server interface generated from the internal API contract.
+           Consumer side: a client generated from the tourist internal API contract. -->
       <plugin>
         <groupId>org.openapitools</groupId>
         <artifactId>openapi-generator-maven-plugin</artifactId>
@@ -221,6 +232,29 @@
                 <useSpringBoot3>true</useSpringBoot3>
                 <useTags>true</useTags>
                 <skipDefaultInterface>true</skipDefaultInterface>
+                <openApiNullable>false</openApiNullable>
+                <hideGenerationTimestamp>true</hideGenerationTimestamp>
+              </configOptions>
+            </configuration>
+          </execution>
+          <execution>
+            <id>tourist-internal-api-client</id>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+            <configuration>
+              <inputSpec>${tourist-internal-api.spec}</inputSpec>
+              <generatorName>java</generatorName>
+              <library>restclient</library>
+              <invokerPackage>ro.upb.traveler.admin.touristclient</invokerPackage>
+              <apiPackage>ro.upb.traveler.admin.touristclient.api</apiPackage>
+              <modelPackage>ro.upb.traveler.admin.touristclient.model</modelPackage>
+              <generateApiTests>false</generateApiTests>
+              <generateModelTests>false</generateModelTests>
+              <generateApiDocumentation>false</generateApiDocumentation>
+              <generateModelDocumentation>false</generateModelDocumentation>
+              <configOptions>
+                <useJakartaEe>true</useJakartaEe>
                 <openApiNullable>false</openApiNullable>
                 <hideGenerationTimestamp>true</hideGenerationTimestamp>
               </configOptions>
