@@ -27,7 +27,7 @@ x-authentik-environment: &authentik-environment
 
 services:
   tourist-db:
-    image: postgis/postgis:16-3.6
+    image: postgis/postgis:16-3.7
     environment:
       POSTGRES_DB: tourist
       POSTGRES_USER: tourist
@@ -43,7 +43,7 @@ services:
     restart: unless-stopped
 
   admin-db:
-    image: postgis/postgis:16-3.6
+    image: postgis/postgis:16-3.7
     environment:
       POSTGRES_DB: admin
       POSTGRES_USER: admin
