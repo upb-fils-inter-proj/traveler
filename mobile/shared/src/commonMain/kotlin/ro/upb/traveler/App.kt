@@ -11,19 +11,31 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.savedstate.read
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import org.jetbrains.compose.resources.stringResource
 import ro.upb.traveler.auth.AuthManager
 import ro.upb.traveler.auth.AuthState
 import ro.upb.traveler.navigation.COMPLETE_PROFILE_ROUTE
+import ro.upb.traveler.map.MapModule
+import ro.upb.traveler.map.MapPlatform
+import ro.upb.traveler.map.apiLanguage
+import ro.upb.traveler.map.toMapAttraction
+import ro.upb.traveler.navigation.SCAN_ATTRACTION_ARG
 import ro.upb.traveler.navigation.SCAN_ROUTE
+import ro.upb.traveler.navigation.SCAN_ROUTE_PATTERN
 import ro.upb.traveler.navigation.TopLevelDestination
+import ro.upb.traveler.navigation.scanRoute
 import ro.upb.traveler.ui.CompleteProfileScreen
 import ro.upb.traveler.ui.LoginScreen
 import ro.upb.traveler.ui.MapScreen
@@ -35,7 +47,7 @@ import ro.upb.traveler.ui.VouchersScreen
 import ro.upb.traveler.ui.icon
 
 @Composable
-fun App(auth: AuthManager) {
+fun App(auth: AuthManager, map: MapPlatform) {
     MaterialTheme {
         LaunchedEffect(auth) { auth.start() }
         val state by auth.state.collectAsState()
@@ -43,18 +55,27 @@ fun App(auth: AuthManager) {
             AuthState.Restoring -> SplashScreen()
             AuthState.SigningIn -> LoginScreen(signingIn = true, error = null, onSignIn = {})
             is AuthState.SignedOut -> LoginScreen(signingIn = false, error = current.error, onSignIn = auth::login)
-            is AuthState.SignedIn -> MainContent(
-                startRoute = if (current.session.profileComplete) TopLevelDestination.start.route else COMPLETE_PROFILE_ROUTE,
-                signingOut = current.signingOut,
-                onSignOut = auth::logout,
-            )
+            is AuthState.SignedIn -> {
+                val scope = rememberCoroutineScope()
+                val module = remember(current.session.userId) { MapModule(auth.api, map, current.session.userId, scope) }
+                MainContent(
+                    startRoute = if (current.session.profileComplete) TopLevelDestination.start.route else COMPLETE_PROFILE_ROUTE,
+                    signingOut = current.signingOut,
+                    // The claims of this user must not stay on the phone for the next one.
+                    onSignOut = {
+                        module.cache.clear()
+                        auth.logout()
+                    },
+                    map = module,
+                )
+            }
         }
     }
 }
 
 /** The app after the sign-in: the bottom bar and its screens, or the profile form for a new account. */
 @Composable
-private fun MainContent(startRoute: String, signingOut: Boolean, onSignOut: () -> Unit) {
+private fun MainContent(startRoute: String, signingOut: Boolean, onSignOut: () -> Unit, map: MapModule) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -62,7 +83,7 @@ private fun MainContent(startRoute: String, signingOut: Boolean, onSignOut: () -
     Scaffold(
         bottomBar = {
             // The scan screen and the profile form are full screen, without the bottom bar.
-            if (currentDestination?.route != SCAN_ROUTE && currentDestination?.route != COMPLETE_PROFILE_ROUTE) {
+            if (currentDestination?.route?.startsWith(SCAN_ROUTE) != true && currentDestination?.route != COMPLETE_PROFILE_ROUTE) {
                 NavigationBar {
                     TopLevelDestination.entries.forEach { destination ->
                         val label = stringResource(destination.label)
@@ -89,13 +110,32 @@ private fun MainContent(startRoute: String, signingOut: Boolean, onSignOut: () -
             modifier = Modifier.padding(innerPadding),
         ) {
             composable(TopLevelDestination.Map.route) {
-                MapScreen(onScanClick = { navController.navigate(SCAN_ROUTE) })
+                MapScreen(
+                    module = map,
+                    onCheckIn = { attractionId -> navController.navigate(scanRoute(attractionId)) },
+                    onScanClick = { navController.navigate(scanRoute()) },
+                )
             }
             composable(TopLevelDestination.Marketplace.route) { MarketplaceScreen() }
             composable(TopLevelDestination.Vouchers.route) { VouchersScreen() }
             composable(TopLevelDestination.Profile.route) { ProfileScreen(onSignOut = onSignOut, signingOut = signingOut) }
             composable(COMPLETE_PROFILE_ROUTE) { CompleteProfileScreen() }
-            composable(SCAN_ROUTE) { ScanScreen(onBack = { navController.popBackStack() }) }
+            composable(
+                route = SCAN_ROUTE_PATTERN,
+                arguments = listOf(
+                    navArgument(SCAN_ATTRACTION_ARG) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                // The check-in shortcut preselects an attraction. The scan itself comes with US-06.
+                val name = entry.arguments?.read { getStringOrNull(SCAN_ATTRACTION_ARG) }?.let { id ->
+                    map.cache.attractions().firstOrNull { it.id == id }?.toMapAttraction(apiLanguage())?.name
+                }
+                ScanScreen(onBack = { navController.popBackStack() }, attractionName = name)
+            }
         }
     }
 }

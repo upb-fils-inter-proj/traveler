@@ -29,4 +29,24 @@
     <string name="signing_out">Signing out…</string>
     <string name="complete_profile_title">Complete your profile</string>
     <string name="complete_profile_message">The profile form will be available soon.</string>
+    <string name="map_first_run_title">Preparing the map</string>
+    <string name="map_first_run_message">We are downloading the Sinaia attractions and the map of the centre. It takes a few seconds.</string>
+    <string name="map_first_run_error">We could not download the attractions. Check your internet connection and try again.</string>
+    <string name="map_first_run_retry">Try again</string>
+    <string name="map_location_rationale">Allow location access so we can show your position on the map and tell you when you are within 50 m of an attraction. Your location is only used while the app is open.</string>
+    <string name="map_location_allow">Allow</string>
+    <string name="map_location_not_now">Not now</string>
+    <string name="map_location_denied">Location access is off, so we cannot show your position and the attractions near you. You can turn it on in the app settings.</string>
+    <string name="map_location_settings">Settings</string>
+    <string name="map_checkin_shortcut">Check in: %1$s</string>
+    <string name="card_close">Close</string>
+    <string name="card_photo_description">Photo: %1$s</string>
+    <string name="card_points">Points: %1$d</string>
+    <string name="card_distance">Distance: %1$s</string>
+    <string name="card_distance_unknown">The distance appears when your location is available</string>
+    <string name="card_closed">Closed for now</string>
+    <string name="card_visited">Visited</string>
+    <string name="card_danger_title">Dangerous area</string>
+    <string name="card_checkin">Check in</string>
+    <string name="scan_attraction">Check in at %1$s</string>
 </resources>

@@ -30,4 +30,24 @@
     <string name="signing_out">Se deconectează…</string>
     <string name="complete_profile_title">Completează-ți profilul</string>
     <string name="complete_profile_message">Formularul de profil va fi disponibil în curând.</string>
+    <string name="map_first_run_title">Pregătim harta</string>
+    <string name="map_first_run_message">Descărcăm atracțiile din Sinaia și harta zonei centrale. Durează câteva secunde.</string>
+    <string name="map_first_run_error">Nu am putut descărca atracțiile. Verifică conexiunea la internet și încearcă din nou.</string>
+    <string name="map_first_run_retry">Încearcă din nou</string>
+    <string name="map_location_rationale">Permite accesul la locație ca să îți arătăm poziția pe hartă și să te anunțăm când ești la mai puțin de 50 m de o atracție. Locația este folosită doar cât timp aplicația este deschisă.</string>
+    <string name="map_location_allow">Permite</string>
+    <string name="map_location_not_now">Nu acum</string>
+    <string name="map_location_denied">Accesul la locație este oprit, așa că nu putem arăta poziția ta și atracțiile din apropiere. Îl poți porni din setările aplicației.</string>
+    <string name="map_location_settings">Setări</string>
+    <string name="map_checkin_shortcut">Check-in: %1$s</string>
+    <string name="card_close">Închide</string>
+    <string name="card_photo_description">Fotografie: %1$s</string>
+    <string name="card_points">Puncte: %1$d</string>
+    <string name="card_distance">Distanță: %1$s</string>
+    <string name="card_distance_unknown">Distanța apare când locația ta este disponibilă</string>
+    <string name="card_closed">Închis momentan</string>
+    <string name="card_visited">Vizitat</string>
+    <string name="card_danger_title">Zonă periculoasă</string>
+    <string name="card_checkin">Check-in</string>
+    <string name="scan_attraction">Check-in la %1$s</string>
 </resources>

@@ -31,6 +31,10 @@ object MapGeoJson {
             },
         )
 
+    /** Only the highlighted attraction, for the halo behind its marker. */
+    fun halo(attractions: List<MapAttraction>, highlightedId: String?): String =
+        markers(attractions.filter { it.id == highlightedId && markerKind(it, highlightedId) == MarkerKind.Highlighted }, highlightedId)
+
     /** The danger area of each dangerous attraction: a circle of its danger radius. */
     fun dangerAreas(attractions: List<MapAttraction>): String =
         collection(

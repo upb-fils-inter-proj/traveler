@@ -101,7 +101,7 @@ class FirstRunCoordinator(
     }
 
     companion object {
-        /** True when the first-run screen is needed: the cache has no catalogue yet. */
-        fun isNeeded(cache: AttractionCache): Boolean = cache.isEmpty() && cache.catalogueState() == null
+        /** True when the first-run screen is needed: the cache holds no catalogue of [userId] yet. */
+        fun isNeeded(cache: AttractionCache, userId: String): Boolean = cache.catalogueState()?.userId != userId
     }
 }

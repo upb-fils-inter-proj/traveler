@@ -18,4 +18,11 @@ class TopLevelDestinationTest {
         val routes = TopLevelDestination.entries.map { it.route } + SCAN_ROUTE
         assertEquals(routes.size, routes.toSet().size)
     }
+
+    @Test
+    fun theScanRouteCarriesTheAttractionOfTheShortcut() {
+        assertEquals("scan", scanRoute())
+        assertEquals("scan?attractionId=2f1c", scanRoute("2f1c"))
+        assertEquals("scan?attractionId={attractionId}", SCAN_ROUTE_PATTERN)
+    }
 }
