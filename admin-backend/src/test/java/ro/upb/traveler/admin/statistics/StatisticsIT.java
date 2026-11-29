@@ -135,9 +135,9 @@ class StatisticsIT {
 
     assertThat(response.attractions())
         .containsExactly(
-            new StatisticsResponse.AttractionStats(castle, "Castle", 7, 2),
-            // No English name: the Romanian one.
-            new StatisticsResponse.AttractionStats(church, "Biserica", 1, 5));
+            // No English name: the Romanian one, and the order follows the name shown.
+            new StatisticsResponse.AttractionStats(church, "Biserica", 1, 5),
+            new StatisticsResponse.AttractionStats(castle, "Castle", 7, 2));
     assertThat(response.days()).hasSize(4);
     assertThat(response.days().get(0))
         .isEqualTo(new StatisticsResponse.DayStats(LocalDate.parse("2026-11-10"), 5, 7, 0, 6, 4));

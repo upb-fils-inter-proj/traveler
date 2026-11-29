@@ -49,7 +49,7 @@ class JdbcStatisticsRepository implements StatisticsRepository {
                 having a.status <> 'removed'
                     or coalesce(sum(s.claims), 0) + coalesce(sum(s.route_inclusions), 0) > 0
                 """)
-            + "order by name, a.id";
+            + "order by lower(coalesce(en.name, ro.name, '')), a.id";
     JdbcClient.StatementSpec spec = jdbc.sql(sql).param("from", from).param("to", to);
     if (one) {
       spec = spec.param("attraction", attractionId);
