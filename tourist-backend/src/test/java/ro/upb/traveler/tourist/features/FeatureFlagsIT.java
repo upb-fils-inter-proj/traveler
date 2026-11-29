@@ -40,22 +40,20 @@ class FeatureFlagsIT {
     assertThat(repository.saveAutomatic("profile", false, "unavailable: sms provider")).isTrue();
     assertThat(repository.findAll())
         .singleElement()
-        .satisfies(
-            flag -> {
-              assertThat(flag.key()).isEqualTo("profile");
-              assertThat(flag.enabled()).isFalse();
-              assertThat(flag.reason()).isEqualTo("unavailable: sms provider");
-              assertThat(flag.updatedAt()).isNotNull();
-            });
+        .satisfies(flag -> {
+          assertThat(flag.key()).isEqualTo("profile");
+          assertThat(flag.enabled()).isFalse();
+          assertThat(flag.reason()).isEqualTo("unavailable: sms provider");
+          assertThat(flag.updatedAt()).isNotNull();
+        });
 
     assertThat(repository.saveAutomatic("profile", true, null)).isTrue();
     assertThat(repository.findAll())
         .singleElement()
-        .satisfies(
-            flag -> {
-              assertThat(flag.enabled()).isTrue();
-              assertThat(flag.reason()).isNull();
-            });
+        .satisfies(flag -> {
+          assertThat(flag.enabled()).isTrue();
+          assertThat(flag.reason()).isNull();
+        });
   }
 
   @Test
@@ -68,12 +66,11 @@ class FeatureFlagsIT {
 
     assertThat(repository.findAll())
         .singleElement()
-        .satisfies(
-            flag -> {
-              assertThat(flag.enabled()).isFalse();
-              assertThat(flag.reason()).isEqualTo("manual: planned work");
-              assertThat(flag.isManual()).isTrue();
-            });
+        .satisfies(flag -> {
+          assertThat(flag.enabled()).isFalse();
+          assertThat(flag.reason()).isEqualTo("manual: planned work");
+          assertThat(flag.isManual()).isTrue();
+        });
   }
 
   @Test
