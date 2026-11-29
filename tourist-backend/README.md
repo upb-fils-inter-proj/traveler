@@ -277,7 +277,31 @@ One row per claim in `outbox_events`, anonymous (no user id, no route, nothing t
 | `payload` | `{"attractionId": "<uuid>", "points": 10, "claimedAt": "<ISO-8601 UTC>"}` |
 | `created_at`, `sent_at` | time of the claim, null until the sender job delivers it |
 
-The batch sender job and the admin inbox are separate tasks of EN-12.
+### Outbox sender
+
+`OutboxSender` (P2) delivers the outbox to the statistics engine of the admin backend. ShedLock (table `shedlock`,
+lock `outbox-sender`) makes only one backend instance run it.
+
+- Every 5 seconds it reads the oldest unsent rows, at most 500, in order, with `for update skip locked`.
+- It sends them in one batch to `POST /internal/v1/events` of the admin backend (client generated from
+  [`api/internal-api.yaml`](../api/internal-api.yaml)). The event is `{eventId, type, occurredAt (created_at), payload}`.
+- Reading, sending and marking happen in one transaction. The rows get `sent_at` only after a 200 answer whose
+  `accepted + duplicates` equals the number of events sent.
+- On any failure (connection error, timeout, non-200 answer, answer that does not add up) the rows stay unsent
+  and a warning is logged. The next attempts wait 10 seconds, then 20, 40 and so on up to 5 minutes; the first
+  success resets the wait. The admin backend counts an event id once, so sending a batch again after a lost
+  answer is safe.
+- Events carry no user identity. If a payload has a field that looks like a user identifier (`userId`, `email`,
+  `sub`, ...), the batch is not sent and an error is logged. That row blocks the queue until it is fixed.
+- Sent rows are not deleted yet.
+
+| Property | Default |
+| --- | --- |
+| `traveler.outbox.interval` | `5s` (pause between two runs) |
+| `traveler.outbox.batch-size` | `500` |
+| `traveler.outbox.backoff` | `10s` (wait after the first failure; doubles) |
+| `traveler.outbox.max-backoff` | `5m` |
+| `traveler.scheduling.enabled` | `true`; `false` turns off all scheduled jobs (tests call the job methods directly) |
 
 ### QR key
 
