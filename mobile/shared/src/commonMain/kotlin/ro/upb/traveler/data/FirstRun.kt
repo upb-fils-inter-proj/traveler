@@ -90,7 +90,8 @@ class FirstRunCoordinator(
     private suspend fun runTiles(prefetcher: TilePrefetcher) {
         try {
             prefetcher.prefetch().collect { progress ->
-                mutableState.update { (it as? FirstRunState.Running)?.copy(tiles = progress.coerceIn(0f, 1f)) ?: it }
+                // The engine can find more resources while it downloads, so its own fraction may fall: the bar must not.
+                mutableState.update { (it as? FirstRunState.Running)?.copy(tiles = maxOf(it.tiles, progress.coerceIn(0f, 1f))) ?: it }
             }
         } catch (e: CancellationException) {
             throw e

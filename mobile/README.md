@@ -5,8 +5,9 @@ Traveler mobile app for tourists.
 Its backend is [`tourist-backend/`](../tourist-backend). Tourists sign in
 through the Traveler app OIDC application in authentik.
 
-This is the skeleton of the app: sign-in, the bottom bar, the map of Sinaia and
-the local database. The other screens are empty placeholders.
+The app has the sign-in, the bottom bar, the map of Sinaia with the attractions
+(see [Map](#map)) and the local database. The other screens are empty
+placeholders.
 
 ## Stack
 
@@ -62,8 +63,8 @@ xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration Debug \
 | Path | Content |
 | ---- | ------- |
 | `shared/` | Kotlin Multiplatform module with the UI, navigation, map and database |
-| `shared/src/commonMain` | Code for both platforms: `App.kt`, `navigation/`, `ui/`, `map/`, `auth/`, `api/`, `data/`, the SQLDelight schema in `sqldelight/` and the texts in `composeResources/` |
-| `shared/src/androidMain`, `iosMain` | Platform code: database drivers, token storage, browser sessions, network checks and the iOS entry point |
+| `shared/src/commonMain` | Code for both platforms: `App.kt`, `navigation/`, `ui/`, `map/`, `location/`, `auth/`, `api/`, `data/`, the SQLDelight schema in `sqldelight/` and the texts in `composeResources/` |
+| `shared/src/androidMain`, `iosMain` | Platform code: database drivers, token storage, browser sessions, network checks, location trackers and the iOS entry point |
 | `shared/src/commonTest`, `androidHostTest` | Unit tests (the database tests use an in-memory SQLite) |
 | `androidApp/` | Android application: manifest, icons and `MainActivity` |
 | `iosApp/` | Xcode project with the SwiftUI shell that hosts the shared Compose UI |
@@ -90,6 +91,73 @@ TRAVELER_MAP_STYLE_URL=https://example.com/style.json ./gradlew assembleDebug
 Or put `traveler.mapStyleUrl=...` in `~/.gradle/gradle.properties`. Keep the
 attribution of the new provider visible. Do not put an API key in a file that is
 committed.
+
+### Attractions on the map
+
+The map screen (`ui/MapScreen.kt`) shows every attraction of the catalogue as soon as
+it opens, from the local database, then keeps it up to date.
+
+- **Markers** (`ui/MapLayers.kt`, `map/MapAttraction.kt`): unclaimed places are
+  hollow blue rings, claimed ones solid green, closed ones grey, the one within
+  50 m of the user orange with a halo, and dangerous ones red. A dangerous
+  attraction also has a red circle with its danger radius. The user is a point in
+  the accent colour of the app. `markerKind` decides the kind (danger first, then
+  highlight, claimed, closed).
+- **Catalogue sync** (`data/CatalogueSync.kt`): `GET /attractions?lang=&version=`
+  with the stored version. 304 keeps the cache, 200 replaces it, an error keeps it.
+  It runs when the map opens and then every 60 seconds while the app is in the
+  foreground (it stops in the background and runs again when the app returns). The
+  backend version depends on the language and on the claims of the user, so the
+  cache remembers both. A cache of another user or language is never used for a
+  `version`, and the cache is emptied at sign-out.
+- **Card**: a tap on a marker opens a card with the photo, description, points and
+  distance. The data is in memory (from the database), so the card does not wait for
+  the network. The distance is the haversine distance from the last position.
+- **Check-in shortcut**: `map/ProximityMonitor.kt` compares the position of the user
+  with the cached attractions that are open, not claimed and not dangerous. Within
+  50 m the marker is highlighted and a "Check-in" button opens the scan screen
+  (`scan?attractionId=...`) with the attraction preselected. It uses no network, so it
+  works offline. It does not use a fix that is less accurate than 50 m, because a
+  coarse position can be far from the real one. The scan itself is US-06.
+
+### Location
+
+`location/LocationTracker.kt` gives the position while the map is on screen
+(foreground only): a fix at most every 5 s and only after 10 m of movement. Android
+uses `LocationManager`: the app does not depend on Google Play services, which
+`FusedLocationProviderClient` needs, and nothing new has to be locked and
+scanned. iOS uses `CLLocationManager` ("when in use"; it has no minimum interval, the
+distance filter gives about one fix per second while walking). The map explains why
+it needs the location before the system dialog opens; if the user refuses, a card
+points to the settings of the app. The GPS states (OK, weak, lost), their banners and
+the upload of positions are part of US-03: they read `LocationTracker.location`,
+which has the accuracy and the time of each fix.
+
+### Photos
+
+`GET /attractions/{id}/photo` needs the Bearer token, so the photo is loaded by
+`data/PhotoStore.kt` through `ApiClient` (which also refreshes the token) and kept as
+bytes in the `photo` table, by its `photoUrl` (the url has the version of the photo,
+`?v=`). Photos of removed attractions are deleted with them, and the missing ones are
+downloaded in the background after each catalogue change. Coil 3 with the Ktor
+fetcher was not used: it adds libraries to lock and scan, and it would still need a
+custom fetcher to share the token refresh of `ApiClient`. The decoder is
+`decodeToImageBitmap` of Compose Multiplatform (WebP works on both platforms).
+
+### First start and offline tiles
+
+When the cache has no catalogue of the signed-in user, the map screen first shows a
+progress bar (`data/FirstRun.kt`). The catalogue and the tiles of central Sinaia load
+at the same time. The catalogue is required (on failure there is a retry button). The
+tiles are best effort: the app goes on when they are done, or when the 15 seconds of
+the first launch are used up (the download goes on in the background).
+
+The tiles use the offline pack API of MapLibre Compose 0.20
+(`map/SinaiaTilePrefetcher.kt`): one pack of the style, the sprites, the fonts and the
+vector tiles for zoom 10 to 15 between 25.525 E, 45.335 N and 25.570 E, 45.370 N
+(a few megabytes). The pack is created once and found again at the next start. Tiles
+outside the pack are cached by the ambient cache of MapLibre while the user pans. The
+pack and the ambient cache are managed by MapLibre, not by the SQLDelight database.
 
 ## Sign-in
 
@@ -179,13 +247,18 @@ same value as the app. If you change one, change the other.
 ## Local database
 
 SQLDelight creates `TravelerDatabase` (package `ro.upb.traveler.db`) from
-`shared/src/commonMain/sqldelight`. The first table, `attraction`, holds the
-catalogue of `GET /internal/v1/attractions` (InternalAttraction): position,
-points, danger flag, QR version, photo key, version and the Romanian and English
-texts. `catalogue_state` holds the highest version stored, which is sent as
-`since` on the next sync. `AttractionCache` applies one answer in a single
-transaction (removed attractions are deleted). The drivers are
+`shared/src/commonMain/sqldelight`. The table `attraction` holds the catalogue of
+`GET /attractions`: position, points, status, danger, `claimed`, the photo path
+(`photo_key`) and the texts, in the `_ro` or the `_en` columns, according to the
+language of the last sync. `catalogue_state` holds the version, the language and the
+user of the cache. `photo` holds the photos. `AttractionCache` replaces the catalogue
+in one transaction (`replaceAll`, HTTP 200). The drivers are
 `AndroidDatabaseDriverFactory` (SQLite) and `IosDatabaseDriverFactory`.
+
+The schema has version 2. `1.sqm` migrates the skeleton database (version 1): it adds
+`claimed`, the language and the user of the cache, and the `photo` table, and keeps
+the rows. When the schema changes, change the `.sq` files and add the next `.sqm`
+file; `MigrationTest` shows how to test it.
 
 ## Dependency locking
 

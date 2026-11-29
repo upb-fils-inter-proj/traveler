@@ -33,6 +33,14 @@ class MapGeoJsonTest {
     }
 
     @Test
+    fun theHaloIsOnlyForTheHighlightedAttraction() {
+        val items = listOf(attraction("a"), attraction("b"))
+        assertEquals(1, features(MapGeoJson.halo(items, "b")).size)
+        assertEquals(0, features(MapGeoJson.halo(items, null)).size)
+        assertEquals(0, features(MapGeoJson.halo(listOf(attraction("a", danger = true)), "a")).size)
+    }
+
+    @Test
     fun dangerAreasAreClosedCirclesOfTheDangerRadius() {
         val items = features(MapGeoJson.dangerAreas(listOf(attraction("ok"), attraction("bad", danger = true, dangerRadiusM = 150)))).map { it.jsonObject }
 

@@ -73,7 +73,7 @@ class FirstRunCoordinatorTest {
         val seen = mutableListOf<Float>()
 
         c.start()
-        for (p in listOf(0.2f, 0.6f, 0.9f)) {
+        for (p in listOf(0.2f, 0.6f, 0.4f, 0.9f)) {
             tiles.send(p)
             runCurrent()
             seen += (c.state.value as FirstRunState.Running).progress
