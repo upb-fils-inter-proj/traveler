@@ -69,6 +69,42 @@ xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration Debug \
 | `androidApp/` | Android application: manifest, icons and `MainActivity` |
 | `iosApp/` | Xcode project with the SwiftUI shell that hosts the shared Compose UI |
 
+## Your data (GDPR)
+
+The Profile tab ends with the area "Your data" (`ui/PrivacyScreens.kt`, logic in
+`shared/src/commonMain/kotlin/ro/upb/traveler/privacy`, calls in `api/PrivacyApi.kt`).
+It has a short text on what the app stores (name, surname, phone, age
+confirmation, claims and positions; positions are deleted after 30 days) and two
+actions. Texts are in Romanian and English.
+
+- **Download a copy of my data.** `POST /me/export` starts an export. The app
+  reads `GET /me/exports` and shows the status of the newest one (queued,
+  running, ready, failed, expired) in a live region for screen readers. While one
+  is queued or running and the screen is visible, it asks again every 10 s; it
+  stops when the export is ready or failed, and when the screen is hidden. When
+  ready, the screen says "available until ..." (UTC, from `expiresAt`; the file is
+  kept 7 days) and "Save the file" downloads `GET /me/exports/{id}/file` with the
+  Bearer token (the path is built from the id, the `downloadUrl` is not followed)
+  and gives it to `FileSaver` as `traveler-data-<date>.json`.
+  - Android: `PlatformFileSaver` uses the Storage Access Framework
+    (`ACTION_CREATE_DOCUMENT`). It needs no permission, no `FileProvider` and
+    leaves no copy of the personal data in the cache of the app; the user picks
+    the place.
+  - iOS: `UIActivityViewController` (share sheet with "Save to Files").
+- **Delete my account.** A dialog explains that the account is deactivated at
+  once and that profile, points, claims, vouchers and position history are
+  deleted for good within 30 days (vouchers and points are lost). The delete
+  button stays off until the user types the word `ȘTERGE` (RO) or `DELETE`
+  (EN); case, spaces and diacritics do not matter. Then `DELETE /me` is called
+  and `AuthManager` signs out locally (same code as the Sign out button: token
+  revocation, token wipe, profile and export state cleared). A final screen
+  shows the date from `deletionScheduledFor` and says that the user can sign in
+  again before it. If that sign-in ends with "account deactivated" (403), the
+  login screen offers "Cancel the account deletion", which calls
+  `POST /me/deletion/cancel` with the token of that sign-in (kept in memory for
+  this one call). If the backend answers 404 or 501 (or refuses), the option is
+  hidden and not offered again until the app restarts.
+
 ## Map
 
 The map uses vector tiles of OpenStreetMap data from

@@ -19,8 +19,14 @@ import ro.upb.traveler.api.ApiException
 import ro.upb.traveler.api.NetworkException
 import ro.upb.traveler.api.SessionResult
 import ro.upb.traveler.api.SessionStatus
+import ro.upb.traveler.api.CancelDeletionResult
 import ro.upb.traveler.api.TouristApi
+import ro.upb.traveler.api.cancelDeletion
 import ro.upb.traveler.api.createHttpClient
+import ro.upb.traveler.privacy.FileSaver
+import ro.upb.traveler.privacy.NoFileSaver
+import ro.upb.traveler.privacy.PrivacyModel
+import ro.upb.traveler.privacy.TouristPrivacyBackend
 import ro.upb.traveler.profile.ProfileSetupModel
 import ro.upb.traveler.profile.ProfileTabModel
 import ro.upb.traveler.profile.TouristProfileBackend
@@ -42,6 +48,8 @@ class AuthManager(
     sessionExpired: Flow<Unit>,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val logoutTimeoutMs: Long = LOGOUT_TIMEOUT_MS,
+    fileSaver: FileSaver = NoFileSaver,
+    clock: EpochClock = SystemEpochClock,
 ) {
     private val mutableState = MutableStateFlow<AuthState>(AuthState.Restoring)
     val state: StateFlow<AuthState> = mutableState.asStateFlow()
@@ -52,6 +60,20 @@ class AuthManager(
 
     /** The data of the Profile tab. */
     val profileTab = ProfileTabModel(TouristProfileBackend(api), scope)
+
+    /** "Your data" in the Profile tab: the export of the personal data and the deletion of the account. */
+    val privacy = PrivacyModel(TouristPrivacyBackend(api), fileSaver, scope, onAccountDeleted = ::accountDeleted, clock = clock)
+
+    private val mutableCancelOffer = MutableStateFlow(CancelDeletionOffer.None)
+
+    /** The option "cancel the deletion" of the login screen. */
+    val cancelOffer: StateFlow<CancelDeletionOffer> = mutableCancelOffer.asStateFlow()
+
+    /** The access token of a sign-in that ended with "account deactivated", kept in memory only for the cancel call. */
+    private var pendingCancelToken: String? = null
+
+    /** False once the backend answered 404 or 501 to the cancellation: the option stays hidden. */
+    private var cancelSupported = true
 
     init {
         // An API call found that the session cannot be renewed: back to the login screen.
@@ -81,6 +103,7 @@ class AuthManager(
     /** The user taps the sign-in button. */
     fun login() {
         if (mutableState.value !is AuthState.SignedOut) return
+        dropCancelOffer()
         mutableState.value = AuthState.SigningIn
         scope.launch { mutableState.value = runLogin() }
     }
@@ -89,7 +112,20 @@ class AuthManager(
      * Revokes the refresh token and ends the session on the backend (both best effort, together at most
      * [logoutTimeoutMs]), deletes the stored tokens and shows the login screen.
      */
-    fun logout() {
+    fun logout() = signOut(AuthState.SignedOut())
+
+    /**
+     * After `DELETE /me`: the account is deactivated and the backend revoked the sessions. The local sign-out is the
+     * same as [logout] (tokens and screens' data are wiped), and the app shows the final screen with the date.
+     */
+    private fun accountDeleted(scheduledFor: String) = signOut(AuthState.AccountDeleted(scheduledFor))
+
+    /** The final screen was read: back to the login. */
+    fun finishDeletion() {
+        if (mutableState.value is AuthState.AccountDeleted) mutableState.value = AuthState.SignedOut()
+    }
+
+    private fun signOut(next: AuthState) {
         val current = mutableState.value as? AuthState.SignedIn ?: return
         if (current.signingOut) return
         mutableState.value = current.copy(signingOut = true)
@@ -107,7 +143,7 @@ class AuthManager(
             } finally {
                 withContext(NonCancellable) { tokens.clear() }
                 clearProfileState()
-                mutableState.value = AuthState.SignedOut()
+                mutableState.value = next
             }
         }
     }
@@ -115,6 +151,44 @@ class AuthManager(
     private fun clearProfileState() {
         profileSetup.reset()
         profileTab.reset()
+        privacy.reset()
+    }
+
+    private fun dropCancelOffer() {
+        pendingCancelToken = null
+        mutableCancelOffer.value = CancelDeletionOffer.None
+    }
+
+    /**
+     * The login screen after "account deactivated": asks the backend to cancel the deletion with the token of the
+     * sign-in that just ended. If the backend has no such call (404, 501) or refuses, the option disappears.
+     * On success the user signs in again (the tokens were deleted, as for every deactivated account).
+     */
+    fun cancelDeletion() {
+        val token = pendingCancelToken ?: return
+        if (mutableCancelOffer.value != CancelDeletionOffer.Available && mutableCancelOffer.value != CancelDeletionOffer.NoInternet) return
+        mutableCancelOffer.value = CancelDeletionOffer.Working
+        scope.launch {
+            try {
+                when (api.cancelDeletion(token)) {
+                    CancelDeletionResult.Cancelled -> {
+                        pendingCancelToken = null
+                        mutableCancelOffer.value = CancelDeletionOffer.Done
+                        mutableState.value = AuthState.SignedOut()
+                    }
+                    CancelDeletionResult.Unsupported -> {
+                        cancelSupported = false
+                        dropCancelOffer()
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NetworkException) {
+                mutableCancelOffer.value = CancelDeletionOffer.NoInternet
+            } catch (e: Exception) {
+                dropCancelOffer()
+            }
+        }
     }
 
     /**
@@ -197,6 +271,10 @@ class AuthManager(
         val result = api.startSession()
         val route = routeFor(result)
         if (route is SessionRoute.Login) {
+            // 403: the account is deactivated, maybe by a deletion that can still be cancelled. The token is kept
+            // in memory for that one call only; the stored tokens are deleted as always.
+            pendingCancelToken = if (route.error == AuthError.AccountDeactivated && cancelSupported) tokens.current()?.accessToken else null
+            mutableCancelOffer.value = if (pendingCancelToken != null) CancelDeletionOffer.Available else CancelDeletionOffer.None
             tokens.clear()
             return AuthState.SignedOut(route.error)
         }
@@ -257,5 +335,6 @@ fun createAuthManager(
         browser = platform.browser,
         connectivity = platform.connectivity,
         sessionExpired = client.sessionExpired,
+        fileSaver = platform.fileSaver,
     )
 }

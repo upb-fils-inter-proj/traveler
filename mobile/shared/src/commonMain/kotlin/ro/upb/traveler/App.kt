@@ -25,6 +25,7 @@ import ro.upb.traveler.auth.AuthState
 import ro.upb.traveler.navigation.COMPLETE_PROFILE_ROUTE
 import ro.upb.traveler.navigation.SCAN_ROUTE
 import ro.upb.traveler.navigation.TopLevelDestination
+import ro.upb.traveler.ui.AccountDeletedScreen
 import ro.upb.traveler.ui.CompleteProfileScreen
 import ro.upb.traveler.ui.LoginScreen
 import ro.upb.traveler.ui.MapScreen
@@ -43,7 +44,17 @@ fun App(auth: AuthManager) {
         when (val current = state) {
             AuthState.Restoring -> SplashScreen()
             AuthState.SigningIn -> LoginScreen(signingIn = true, error = null, onSignIn = {})
-            is AuthState.SignedOut -> LoginScreen(signingIn = false, error = current.error, onSignIn = auth::login)
+            is AuthState.SignedOut -> {
+                val cancelOffer by auth.cancelOffer.collectAsState()
+                LoginScreen(
+                    signingIn = false,
+                    error = current.error,
+                    onSignIn = auth::login,
+                    cancelOffer = cancelOffer,
+                    onCancelDeletion = auth::cancelDeletion,
+                )
+            }
+            is AuthState.AccountDeleted -> AccountDeletedScreen(current.scheduledFor, onContinue = auth::finishDeletion)
             // The key starts a new navigation when the profile gets saved: the map opens and the back stack is empty.
             is AuthState.SignedIn -> key(current.session.profileComplete) {
                 MainContent(
@@ -97,7 +108,7 @@ private fun MainContent(auth: AuthManager, startRoute: String, signingOut: Boole
             }
             composable(TopLevelDestination.Marketplace.route) { MarketplaceScreen() }
             composable(TopLevelDestination.Vouchers.route) { VouchersScreen() }
-            composable(TopLevelDestination.Profile.route) { ProfileScreen(model = auth.profileTab, onSignOut = auth::logout, signingOut = signingOut) }
+            composable(TopLevelDestination.Profile.route) { ProfileScreen(model = auth.profileTab, privacy = auth.privacy, onSignOut = auth::logout, signingOut = signingOut) }
             composable(COMPLETE_PROFILE_ROUTE) { CompleteProfileScreen(auth.profileSetup) }
             composable(SCAN_ROUTE) { ScanScreen(onBack = { navController.popBackStack() }) }
         }
