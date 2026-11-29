@@ -36,7 +36,7 @@ import ro.upb.traveler.tourist.adminclient.api.InternalApi;
 class OutboxContractTest {
 
   private static final String PATH = "/internal/v1/events";
-  private static final String ANSWER = "{\"accepted\":2,\"duplicates\":1}";
+  private static final String ANSWER = "{\"accepted\":3,\"duplicates\":1}";
 
   private final OpenApiInteractionValidator validator =
       OpenApiInteractionValidator.createFor("internal-api.yaml").build();
@@ -47,6 +47,10 @@ class OutboxContractTest {
     outbox.addClaim();
     outbox.addClaim();
     outbox.add("claim", "{\"attractionId\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"points\":0}");
+    outbox.add(
+        "redemption",
+        "{\"rewardId\":\"7c9e6679-7425-40de-944b-e07fc1f90ae7\","
+            + "\"partnerId\":\"0f8fad5b-d9cb-469f-a165-70867728950e\",\"points\":150}");
     AtomicReference<String> sent = new AtomicReference<>();
     // Like the one of Spring Boot: dates are written as ISO-8601 text, not as numbers.
     ObjectMapper mapper =
@@ -79,7 +83,7 @@ class OutboxContractTest {
             Duration.ofSeconds(10),
             Duration.ofMinutes(5));
 
-    assertThat(sender.sendBatch()).isEqualTo(3);
+    assertThat(sender.sendBatch()).isEqualTo(4);
 
     server.verify();
     ValidationReport report =

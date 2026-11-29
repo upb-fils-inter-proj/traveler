@@ -19,6 +19,8 @@ import ro.upb.traveler.tourist.adminclient.ApiClient;
 import ro.upb.traveler.tourist.adminclient.api.InternalApi;
 import ro.upb.traveler.tourist.adminclient.model.AttractionChanges;
 import ro.upb.traveler.tourist.adminclient.model.InternalAttraction;
+import ro.upb.traveler.tourist.adminclient.model.InternalReward;
+import ro.upb.traveler.tourist.adminclient.model.RewardChanges;
 import ro.upb.traveler.tourist.adminclient.model.ServiceStatus;
 
 /**
@@ -47,6 +49,20 @@ class AdminBackendClientContractTest {
       "photoKey":null,"version":41,
       "translations":{"ro":{"name":"A","description":"B","history":"C"},
       "en":{"name":"D","description":"E","history":null}}}]}
+      """;
+
+  private static final String REWARDS_PATH = "/internal/v1/rewards";
+  private static final String REWARDS_BODY =
+      """
+      {"version":17,"rewards":[{"id":"7c9e6679-7425-40de-944b-e07fc1f90ae7","status":"active",
+      "title":"Free coffee","description":"One coffee of your choice","pointCost":150,
+      "voucherValidDays":30,"availableFrom":null,"availableUntil":"2027-06-30T21:00:00Z",
+      "version":17,"locations":[{"partnerId":"0f8fad5b-d9cb-469f-a165-70867728950e",
+      "name":"Cafe Central","address":"Strada Republicii 1, Brasov",
+      "location":{"lat":45.64,"lon":25.59}}]},
+      {"id":"8c9e6679-7425-40de-944b-e07fc1f90ae7","status":"deactivated",
+      "title":"Old offer","description":"Gone","pointCost":10,"voucherValidDays":7,
+      "availableFrom":null,"availableUntil":null,"version":16,"locations":[]}]}
       """;
 
   private final OpenApiInteractionValidator validator =
@@ -122,5 +138,66 @@ class AdminBackendClientContractTest {
                 .build());
 
     assertThat(report.hasErrors()).as(report.toString()).isFalse();
+  }
+
+  @Test
+  void clientCallsTheDocumentedRewardsOperation() {
+    RestClient.Builder builder = RestClient.builder().baseUrl("http://admin-backend");
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    server
+        .expect(requestTo("http://admin-backend" + REWARDS_PATH))
+        .andExpect(method(HttpMethod.GET))
+        .andRespond(withSuccess(REWARDS_BODY, MediaType.APPLICATION_JSON));
+    server
+        .expect(requestTo("http://admin-backend" + REWARDS_PATH + "?since=16"))
+        .andExpect(method(HttpMethod.GET))
+        .andRespond(withSuccess(REWARDS_BODY, MediaType.APPLICATION_JSON));
+
+    InternalApi api = new InternalApi(new ApiClient(builder.build()));
+    RewardChanges all = api.getRewards(null);
+    api.getRewards(16L);
+
+    assertThat(all.getVersion()).isEqualTo(17);
+    assertThat(all.getRewards()).hasSize(2);
+    InternalReward coffee = all.getRewards().get(0);
+    assertThat(coffee.getStatus()).isEqualTo(InternalReward.StatusEnum.ACTIVE);
+    assertThat(coffee.getPointCost()).isEqualTo(150);
+    assertThat(coffee.getVoucherValidDays()).isEqualTo(30);
+    assertThat(coffee.getAvailableFrom()).isNull();
+    assertThat(coffee.getLocations()).hasSize(1);
+    assertThat(coffee.getLocations().get(0).getName()).isEqualTo("Cafe Central");
+    assertThat(coffee.getLocations().get(0).getLocation().getLon()).isEqualTo(25.59);
+    InternalReward old = all.getRewards().get(1);
+    assertThat(old.getStatus()).isEqualTo(InternalReward.StatusEnum.DEACTIVATED);
+    assertThat(old.getLocations()).isEmpty();
+    server.verify();
+  }
+
+  @Test
+  void rewardsAnswerUsedInTheTestIsValidForTheContract() {
+    ValidationReport report =
+        validator.validate(
+            SimpleRequest.Builder.get(REWARDS_PATH).withQueryParam("since", "16").build(),
+            SimpleResponse.Builder.status(200)
+                .withContentType(MediaType.APPLICATION_JSON_VALUE)
+                .withBody(REWARDS_BODY)
+                .build());
+
+    assertThat(report.hasErrors()).as(report.toString()).isFalse();
+  }
+
+  @Test
+  void aRewardsAnswerThatBreaksTheContractIsCaught() {
+    String withoutLocations = REWARDS_BODY.replace("\"locations\":[]", "\"places\":[]");
+
+    ValidationReport report =
+        validator.validate(
+            SimpleRequest.Builder.get(REWARDS_PATH).build(),
+            SimpleResponse.Builder.status(200)
+                .withContentType(MediaType.APPLICATION_JSON_VALUE)
+                .withBody(withoutLocations)
+                .build());
+
+    assertThat(report.hasErrors()).isTrue();
   }
 }
