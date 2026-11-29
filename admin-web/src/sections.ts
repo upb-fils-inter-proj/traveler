@@ -1,6 +1,9 @@
 /** Route of the City Administrator section, which holds the attractions. */
 export const CITY_ADMINISTRATOR_PATH = '/city-administrator'
 
+/** Route of the Traveler Administration section, which holds the staff accounts. */
+export const TRAVELER_ADMINISTRATION_PATH = '/traveler-administration'
+
 /** The staff roles the admin backend reports in `GET /admin/me`. */
 export type StaffRole = 'city_admin' | 'traveler_admin' | 'partner'
 
@@ -17,7 +20,7 @@ export const SECTIONS = [
   },
   { path: '/partner', titleKey: 'sections.partner', roles: ['partner', 'traveler_admin'] },
   {
-    path: '/traveler-administration',
+    path: TRAVELER_ADMINISTRATION_PATH,
     titleKey: 'sections.travelerAdministration',
     roles: ['traveler_admin'],
   },

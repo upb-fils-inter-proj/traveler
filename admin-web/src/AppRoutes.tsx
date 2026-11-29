@@ -12,7 +12,13 @@ import { useStaff } from './auth/staff.ts'
 import AppLayout from './layout/AppLayout.tsx'
 import { CALLBACK_PATH, LOGIN_PATH } from './paths.ts'
 import SectionPage from './sections/SectionPage.tsx'
-import { CITY_ADMINISTRATOR_PATH, defaultSectionPath, SECTIONS } from './sections.ts'
+import {
+  CITY_ADMINISTRATOR_PATH,
+  defaultSectionPath,
+  SECTIONS,
+  TRAVELER_ADMINISTRATION_PATH,
+} from './sections.ts'
+import StaffAccountsPage from './staff/StaffAccountsPage.tsx'
 
 /** The root path opens the first section the user's role may use. */
 function StaffHome() {
@@ -43,6 +49,15 @@ export default function AppRoutes() {
                     <Route path="attractions/new" element={<NewAttractionPage />} />
                     <Route path="attractions/:id" element={<EditAttractionPage />} />
                   </Route>
+                ) : section.path === TRAVELER_ADMINISTRATION_PATH ? (
+                  <Route
+                    path={section.path}
+                    element={
+                      <SectionPage titleKey={section.titleKey}>
+                        <StaffAccountsPage />
+                      </SectionPage>
+                    }
+                  />
                 ) : (
                   <Route
                     path={section.path}

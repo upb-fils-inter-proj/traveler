@@ -110,6 +110,32 @@ In the City Administrator section:
 - "Print QR code" downloads the PDF with the QR code. "Generate new QR code"
   asks first, because the codes already printed stop working.
 
+## Staff accounts
+
+In the Traveler Administration section (Traveler administrators only, the
+backend checks the role on every `/admin/staff` call too):
+
+- The list shows email, name, role, status, whether two-factor authentication
+  is required, the creation date and the last sign-in. A checkbox also shows
+  deactivated accounts (`includeDeactivated=true`).
+- "New staff account" asks for email, name (1 to 120 characters) and role. The
+  checks match the API contract. The server's field errors are shown next to
+  the fields, and an email that is already used (`EMAIL_TAKEN`) is shown on the
+  email field. A partner role shows a note: the partner's store is created
+  separately.
+- After a successful create, and after "New setup link", the one-time setup
+  link is shown in the dialog with a Copy button and a warning. The link is
+  only kept in the dialog: it is gone when the dialog closes and is never
+  stored or logged.
+- Per row: change role, deactivate or reactivate (each asks first;
+  deactivating explains that the person loses access within a minute) and new
+  setup link (not for deactivated accounts). Change role and deactivate are
+  disabled on your own row (compared by the email from `GET /admin/me`). If
+  the server refuses anyway (`SELF_CHANGE`), its message is shown. The row is
+  updated from the server's answer.
+- The dialogs move the focus inside, keep it there, close with Escape and give
+  the focus back to the button that opened them.
+
 ## Languages
 
 The app is available in Romanian and English (`i18next` with `react-i18next`).
