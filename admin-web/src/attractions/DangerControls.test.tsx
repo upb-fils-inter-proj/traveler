@@ -279,9 +279,9 @@ describe('Safety panel', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Flag as dangerous' }))
 
     expect(
-      await screen.findByText('Tourists were warned and 7 tourists received the points.'),
+      await screen.findByText('Tourists were warned. Tourists who received the points: 7.'),
     ).toBeInTheDocument()
-    expect(screen.getByText('Tourists were warned and 7 tourists received the points.').parentElement).toHaveAttribute('role', 'status')
+    expect(screen.getByText('Tourists were warned. Tourists who received the points: 7.').parentElement).toHaveAttribute('role', 'status')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(bodyOf(requestsTo(fetchMock, 'PUT', DANGER_URL)[0])).toEqual({
       dangerFlag: true,

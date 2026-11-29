@@ -516,7 +516,7 @@
       "removed": "This attraction was removed, so its danger flag can no longer be changed."
     },
     "result": {
-      "immediate": "Tourists were warned and {{count}} tourists received the points.",
+      "immediate": "Tourists were warned. Tourists who received the points: {{count}}.",
       "immediateNoCount": "Tourists were warned.",
       "pending": "The flag is saved and will reach the app within a minute.",
       "removed": "The danger flag was removed.",

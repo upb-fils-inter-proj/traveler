@@ -516,7 +516,7 @@
       "removed": "Această atracție a fost eliminată, deci marcajul de pericol nu mai poate fi schimbat."
     },
     "result": {
-      "immediate": "Turiștii au fost avertizați și {{count}} turiști au primit punctele.",
+      "immediate": "Turiștii au fost avertizați. Turiști care au primit punctele: {{count}}.",
       "immediateNoCount": "Turiștii au fost avertizați.",
       "pending": "Marcajul este salvat și va ajunge în aplicație în cel mult un minut.",
       "removed": "Marcajul de pericol a fost eliminat.",
