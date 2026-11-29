@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -24,6 +25,7 @@ import ro.upb.traveler.auth.AuthState
 import ro.upb.traveler.navigation.COMPLETE_PROFILE_ROUTE
 import ro.upb.traveler.navigation.SCAN_ROUTE
 import ro.upb.traveler.navigation.TopLevelDestination
+import ro.upb.traveler.ui.AccountDeletedScreen
 import ro.upb.traveler.ui.CompleteProfileScreen
 import ro.upb.traveler.ui.LoginScreen
 import ro.upb.traveler.ui.MapScreen
@@ -42,19 +44,32 @@ fun App(auth: AuthManager) {
         when (val current = state) {
             AuthState.Restoring -> SplashScreen()
             AuthState.SigningIn -> LoginScreen(signingIn = true, error = null, onSignIn = {})
-            is AuthState.SignedOut -> LoginScreen(signingIn = false, error = current.error, onSignIn = auth::login)
-            is AuthState.SignedIn -> MainContent(
-                startRoute = if (current.session.profileComplete) TopLevelDestination.start.route else COMPLETE_PROFILE_ROUTE,
-                signingOut = current.signingOut,
-                onSignOut = auth::logout,
-            )
+            is AuthState.SignedOut -> {
+                val cancelOffer by auth.cancelOffer.collectAsState()
+                LoginScreen(
+                    signingIn = false,
+                    error = current.error,
+                    onSignIn = auth::login,
+                    cancelOffer = cancelOffer,
+                    onCancelDeletion = auth::cancelDeletion,
+                )
+            }
+            is AuthState.AccountDeleted -> AccountDeletedScreen(current.scheduledFor, onContinue = auth::finishDeletion)
+            // The key starts a new navigation when the profile gets saved: the map opens and the back stack is empty.
+            is AuthState.SignedIn -> key(current.session.profileComplete) {
+                MainContent(
+                    auth = auth,
+                    startRoute = if (current.session.profileComplete) TopLevelDestination.start.route else COMPLETE_PROFILE_ROUTE,
+                    signingOut = current.signingOut,
+                )
+            }
         }
     }
 }
 
 /** The app after the sign-in: the bottom bar and its screens, or the profile form for a new account. */
 @Composable
-private fun MainContent(startRoute: String, signingOut: Boolean, onSignOut: () -> Unit) {
+private fun MainContent(auth: AuthManager, startRoute: String, signingOut: Boolean) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -93,8 +108,8 @@ private fun MainContent(startRoute: String, signingOut: Boolean, onSignOut: () -
             }
             composable(TopLevelDestination.Marketplace.route) { MarketplaceScreen() }
             composable(TopLevelDestination.Vouchers.route) { VouchersScreen() }
-            composable(TopLevelDestination.Profile.route) { ProfileScreen(onSignOut = onSignOut, signingOut = signingOut) }
-            composable(COMPLETE_PROFILE_ROUTE) { CompleteProfileScreen() }
+            composable(TopLevelDestination.Profile.route) { ProfileScreen(model = auth.profileTab, privacy = auth.privacy, onSignOut = auth::logout, signingOut = signingOut) }
+            composable(COMPLETE_PROFILE_ROUTE) { CompleteProfileScreen(auth.profileSetup) }
             composable(SCAN_ROUTE) { ScanScreen(onBack = { navController.popBackStack() }) }
         }
     }
