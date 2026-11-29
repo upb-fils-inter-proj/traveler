@@ -1,3 +1,4 @@
+import java.net.URI
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -21,6 +22,11 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "0.1.0"
+        // The scheme of the redirect URI of the sign-in, for the intent filter of MainActivity. It is the same
+        // setting that shared/ compiles into BuildConfig (see the root build.gradle.kts).
+        @Suppress("UNCHECKED_CAST")
+        val redirect = URI((rootProject.extra["traveler.oidcRedirectUri"] as Provider<String>).get())
+        manifestPlaceholders["oidcRedirectScheme"] = redirect.scheme
     }
     androidResources {
         // Romanian is the default language, English is the other one.

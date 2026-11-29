@@ -48,11 +48,14 @@ fun tokenJson(access: String = "access", refresh: String? = "refresh", expiresIn
     """{"access_token":"$access",${refresh?.let { "\"refresh_token\":\"$it\"," } ?: ""}"token_type":"Bearer","expires_in":$expiresIn}"""
 
 /** Records the requests and answers with [handler]. The discovery document is answered by default. */
-class Recorder(private val handler: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) {
+class Recorder(private val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) {
     val requests = mutableListOf<HttpRequestData>()
+
+    /** Status of the discovery document. */
+    var discoveryStatus = HttpStatusCode.OK
     val engine = MockEngine { request ->
         requests += request
-        if (request.url.encodedPath.endsWith("/.well-known/openid-configuration")) json(DISCOVERY_JSON) else handler(request)
+        if (request.url.encodedPath.endsWith("/.well-known/openid-configuration")) json(if (discoveryStatus == HttpStatusCode.OK) DISCOVERY_JSON else "{}", discoveryStatus) else handler(request)
     }
     val client = createHttpClient(engine)
 
