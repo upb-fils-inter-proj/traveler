@@ -90,6 +90,7 @@ class TouristInternalApiContractTest {
   @Autowired private RequestMappingHandlerMapping handlerMapping;
   @MockitoBean private CurrentUserResolver resolver;
   @MockitoBean private AccountService accountService;
+  @MockitoBean private ro.upb.traveler.tourist.danger.DangerService danger;
 
   private void assertValid(Request request, int status, String body) {
     SimpleResponse.Builder response = SimpleResponse.Builder.status(status);

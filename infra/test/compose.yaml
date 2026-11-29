@@ -24,7 +24,7 @@ x-authentik-environment: &authentik-environment
 
 services:
   tourist-db:
-    image: postgis/postgis:16-3.6
+    image: postgis/postgis:16-3.7
     environment:
       POSTGRES_DB: tourist
       POSTGRES_USER: tourist
@@ -40,7 +40,7 @@ services:
     restart: unless-stopped
 
   admin-db:
-    image: postgis/postgis:16-3.6
+    image: postgis/postgis:16-3.7
     environment:
       POSTGRES_DB: admin
       POSTGRES_USER: admin
@@ -106,6 +106,12 @@ services:
       TRAVELER_QR_PUBLIC_KEY: ${TRAVELER_QR_PUBLIC_KEY:?Set TRAVELER_QR_PUBLIC_KEY in .env}
       # Signs the QR codes of the vouchers (see .env.example).
       TRAVELER_VOUCHER_SIGNING_KEY: ${TRAVELER_VOUCHER_SIGNING_KEY:?Set TRAVELER_VOUCHER_SIGNING_KEY in .env}
+      # Danger alert pushes: log (no push is sent) or fcm, see DEPLOY.md.
+      TRAVELER_PUSH_PROVIDER: ${TRAVELER_PUSH_PROVIDER:-log}
+      TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON: ${TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON:-}
+      # The test stack has no real SMS: phone verification codes are written to the log.
+      # Find them with: docker compose logs tourist-backend | grep "SMS code"
+      TRAVELER_SMS_PROVIDER: log
     depends_on:
       tourist-db:
         condition: service_healthy
@@ -224,7 +230,7 @@ services:
   # reach it (the admin backend writes, the tourist backend reads), and nothing is
   # published. The admin backend creates the bucket.
   object-storage:
-    image: rustfs/rustfs:1.0.6
+    image: rustfs/rustfs:1.0.7
     environment:
       RUSTFS_VOLUMES: /data
       RUSTFS_ADDRESS: 0.0.0.0:9000
@@ -270,7 +276,7 @@ services:
   # (ak healthcheck), and deploy.sh waits for it like for the backends.
   # Plain HTTP: the tunnel or a proxy in front of it provides HTTPS.
   authentik-server:
-    image: ghcr.io/goauthentik/server:2026.8.5
+    image: ghcr.io/goauthentik/server:2026.8.7
     command: server
     environment: *authentik-environment
     volumes:
@@ -285,7 +291,7 @@ services:
     restart: unless-stopped
 
   authentik-worker:
-    image: ghcr.io/goauthentik/server:2026.8.5
+    image: ghcr.io/goauthentik/server:2026.8.7
     command: worker
     environment:
       <<: *authentik-environment

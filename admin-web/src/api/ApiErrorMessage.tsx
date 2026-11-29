@@ -5,6 +5,12 @@ const CODE_KEYS = {
   EMAIL_TAKEN: 'api.errors.emailTaken',
   ACCOUNT_DEACTIVATED: 'api.errors.accountDeactivated',
   SELF_CHANGE: 'api.errors.selfChange',
+  NOT_A_PARTNER: 'api.errors.notAPartner',
+  STORE_EXISTS: 'api.errors.storeExists',
+  PARTNER_DEACTIVATED: 'api.errors.partnerDeactivated',
+  ALREADY_REMOVED: 'api.errors.alreadyRemoved',
+  STORE_DEACTIVATED: 'api.errors.storeDeactivated',
+  NO_STORE: 'api.errors.noStore',
 } as const
 
 function summaryKey(status: number, code: string | null) {

@@ -61,6 +61,20 @@ class CatalogCache {
     }
   }
 
+  /**
+   * Drops the fresh copies, so the next read asks the admin backend. The last copies stay as the
+   * fallback while the admin backend is down.
+   */
+  void evictFresh() {
+    try {
+      for (Language language : Language.values()) {
+        redis.delete(freshKey(language));
+      }
+    } catch (RuntimeException e) {
+      warn(e);
+    }
+  }
+
   private Optional<Catalog> read(String key) {
     try {
       String json = redis.opsForValue().get(key);
