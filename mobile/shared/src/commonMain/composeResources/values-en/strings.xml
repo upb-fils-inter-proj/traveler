@@ -105,4 +105,17 @@
     <string name="alert_title">Warning: %1$s</string>
     <string name="alert_points">You received %1$d points</string>
     <string name="alert_dismiss">Got it</string>
+    <string name="feature_unavailable_title">Temporarily unavailable</string>
+    <string name="feature_unavailable_message">This feature is not available right now. It comes back by itself as soon as the service works again.</string>
+    <string name="feature_maintenance_title">Under maintenance</string>
+    <string name="feature_maintenance_message">We are working on this feature. Please try again soon.</string>
+    <string name="feature_banner_checkin">Check-in is temporarily unavailable.</string>
+    <string name="feature_banner_routes">Recommended routes are temporarily unavailable.</string>
+    <string name="feature_banner_marketplace">The rewards shop is temporarily unavailable.</string>
+    <string name="feature_banner_vouchers">Vouchers are temporarily unavailable.</string>
+    <string name="feature_banner_profile">Editing the profile is temporarily unavailable.</string>
+    <string name="feature_scan_unavailable">Scan a QR code, temporarily unavailable</string>
+    <string name="feature_route_unavailable">Recommended route, temporarily unavailable</string>
+    <string name="feature_checkin_unavailable">Check-in temporarily unavailable</string>
+    <string name="scan_error_feature_unavailable">Check-in is temporarily unavailable. Please try again later.</string>
 </resources>

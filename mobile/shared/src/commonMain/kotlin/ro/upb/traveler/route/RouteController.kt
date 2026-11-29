@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ro.upb.traveler.api.ApiException
 import ro.upb.traveler.api.CurrentRoute
+import ro.upb.traveler.api.FeatureUnavailableException
 import ro.upb.traveler.api.NetworkException
 import ro.upb.traveler.api.RouteGeneration
 import ro.upb.traveler.api.RouteRequestDto
@@ -273,6 +274,7 @@ class RouteController(
     private fun fail(e: Exception) {
         val problem = when (e) {
             is NetworkException, is OidcException -> RouteProblem.Network
+            is FeatureUnavailableException -> RouteProblem.Unavailable
             is ApiException -> if (e.status >= 500) RouteProblem.Unavailable else RouteProblem.Unexpected
             // The session ended: the app opens the login screen by itself.
             is SessionExpiredException -> RouteProblem.Network

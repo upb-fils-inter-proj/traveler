@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import ro.upb.traveler.api.ClaimRefusal
 import ro.upb.traveler.api.ClaimRequestDto
 import ro.upb.traveler.api.ClaimResponse
+import ro.upb.traveler.api.FeatureUnavailableException
 import ro.upb.traveler.api.NetworkException
 import ro.upb.traveler.api.TouristApi
 import ro.upb.traveler.auth.OidcException
@@ -33,6 +34,9 @@ sealed interface CheckInOutcome {
 
     /** No answer from the backend (no connection, timeout). The same scan can be sent again. */
     data object NoConnection : CheckInOutcome
+
+    /** The backend switched check-in off (503 `FEATURE_UNAVAILABLE`). The user is not signed out. */
+    data object FeatureUnavailable : CheckInOutcome
 
     /** The session ended: the app opens the login screen by itself. */
     data object SessionEnded : CheckInOutcome
@@ -60,6 +64,8 @@ class CheckIn(
             api.claim(ClaimRequestDto(code, fix.latitude, fix.longitude, (fix.accuracyM ?: 0f).toDouble()))
         } catch (e: CancellationException) {
             throw e
+        } catch (_: FeatureUnavailableException) {
+            return CheckInOutcome.FeatureUnavailable
         } catch (_: NetworkException) {
             return CheckInOutcome.NoConnection
         } catch (_: SessionExpiredException) {

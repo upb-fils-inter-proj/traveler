@@ -9,6 +9,7 @@ import ro.upb.traveler.location.UserLocation
 import ro.upb.traveler.map.MapFixtures
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -36,6 +37,16 @@ class ScanControllerTest {
             outcome()
         },
     )
+
+    @Test
+    fun aSwitchedOffCheckInIsAnErrorThatCannotBeRetried() = runTest {
+        outcome = { CheckInOutcome.FeatureUnavailable }
+        val c = controller()
+        c.onCode(code)
+        testScheduler.runCurrent()
+        assertEquals(ScanState.Error(ScanFailure.FeatureUnavailable), c.state.value)
+        assertFalse(ScanFailure.FeatureUnavailable.canRetry)
+    }
 
     @Test
     fun startsIdle() = runTest {

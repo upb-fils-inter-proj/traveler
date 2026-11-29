@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import ro.upb.traveler.api.ApiException
 import ro.upb.traveler.api.CurrentRoute
+import ro.upb.traveler.api.FeatureUnavailableException
 import ro.upb.traveler.api.NetworkException
 import ro.upb.traveler.api.RouteDto
 import ro.upb.traveler.api.RouteGeneration
@@ -130,6 +131,24 @@ class RouteControllerTest {
         assertEquals(3, state.route.stopsLeft)
         // It is stored at once, so it survives a restart.
         assertEquals("r1", store.route!!.id)
+    }
+
+    @Test
+    fun aSwitchedOffRouteServiceIsTheUnavailableProblemAndTheRouteOnScreenStays() = runTest {
+        val c = controller()
+        c.start()
+        runCurrent()
+        val shown = c.state.value.route
+        assertNotNull(shown)
+        // The routes are off: the route on screen stays, with its actions disabled.
+        assertEquals(ro.upb.traveler.ui.RouteEntry.FrozenPanel, ro.upb.traveler.ui.routeEntry(false, c.state.value))
+        assertEquals(ro.upb.traveler.ui.RouteEntry.Panel, ro.upb.traveler.ui.routeEntry(true, c.state.value))
+
+        backend.generateAnswer = { throw FeatureUnavailableException("routes", 30) }
+        c.refresh()
+        runCurrent()
+        assertEquals(RouteProblem.Unavailable, c.state.value.problem)
+        assertEquals(shown, c.state.value.route)
     }
 
     @Test

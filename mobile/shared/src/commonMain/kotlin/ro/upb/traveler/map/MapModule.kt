@@ -4,7 +4,11 @@ import androidx.compose.ui.text.intl.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import ro.upb.traveler.features.FeatureFlags
+import ro.upb.traveler.features.FeatureKey
+import ro.upb.traveler.features.TouristFeatureBackend
 import ro.upb.traveler.alerts.AlertCenter
 import ro.upb.traveler.alerts.AlertPoller
 import ro.upb.traveler.alerts.PushMessageHandler
@@ -70,6 +74,12 @@ class MapModule(
 
     private val sync = CatalogueSync(api, cache, userId, language)
 
+    /**
+     * Which features work: read from `GET /features` and from what the calls of this user find out. Only the actions are
+     * gated, the cache of the catalogue and the route that is on screen stay as they are.
+     */
+    val features = FeatureFlags(scope, TouristFeatureBackend(api), SystemEpochClock).also { api.reportFeaturesTo(it) }
+
     /** The active recommended route: restored from the database, kept up to date after each check-in. */
     val routes = RouteController(
         scope = scope,
@@ -93,8 +103,10 @@ class MapModule(
         cursor = AlertCursorStore(platform.database),
         userId = userId,
         center = alerts,
-        routeKey = routes.state.map { it.route?.id },
+        // No route key while the alerts are switched off: the poll pauses, and starts again by itself.
+        routeKey = combine(routes.state.map { it.route?.id }, features.enabledFlow(FeatureKey.Alerts)) { id, on -> id.takeIf { on } },
         onNoRoute = { routes.sync() },
+        enabled = { features.isEnabled(FeatureKey.Alerts) },
     )
 
     /** For the push service of the platform, through [ro.upb.traveler.alerts.PushDispatcher]. */
