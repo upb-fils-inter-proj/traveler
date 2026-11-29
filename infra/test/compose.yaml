@@ -82,10 +82,17 @@ services:
       SPRING_DATASOURCE_USERNAME: tourist
       SPRING_DATASOURCE_PASSWORD: ${TOURIST_DB_PASSWORD}
       TRAVELER_ADMIN_BACKEND_BASE_URL: http://admin-backend:8080
+      # Sign-in: tokens of the "Traveler app" application in authentik. The issuer is
+      # the public address; the signing keys are read from authentik directly.
+      TRAVELER_SECURITY_ISSUER: ${AUTHENTIK_PUBLIC_URL:?Set AUTHENTIK_PUBLIC_URL in .env}/application/o/traveler-app/
+      TRAVELER_SECURITY_JWK_SET_URI: http://authentik-server:9000/application/o/traveler-app/jwks/
+      # Cache of the account status. The backend works without it, only slower.
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     depends_on:
       tourist-db:
         condition: service_healthy
-    networks: [tourist-edge, tourist-data, backends]
+    networks: [tourist-edge, tourist-data, backends, authentik-edge]
     healthcheck:
       # The runtime image has no curl, so the check talks to the port with bash.
       test:
