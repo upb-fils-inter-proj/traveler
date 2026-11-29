@@ -1,19 +1,14 @@
 package ro.upb.traveler.tourist.rewards;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Reads and inserts vouchers. Inserting is part of the redemption transaction, see {@link
- * RedemptionRecorder}.
- *
- * <p>TODO(partner scan, spec 3.1.8 and POST /internal/vouchers/redeem, AC-33): the admin backend
- * sends the token hash and the partner id; the tourist backend looks the row up by {@code
- * token_hash} (unique), rejects a voucher of another store, an expired one ({@code expires_at}) or
- * a used one ({@code used_at} not null), and sets {@code used_at} once with {@code update ... where
- * used_at is null}, in one transaction with the idempotency key in {@code processed_requests}. That
- * is a later story; nothing here marks a voucher as used.
+ * Reads and inserts vouchers, and marks them as used by the partner scan. Inserting is part of the
+ * redemption transaction, see {@link RedemptionRecorder}; marking is part of {@link
+ * VoucherScanService}.
  */
 interface VoucherRepository {
 
@@ -24,4 +19,13 @@ interface VoucherRepository {
 
   /** The vouchers of the tourist, newest first. */
   List<Voucher> findByUser(UUID userId);
+
+  /**
+   * The voucher with this token hash, with its row locked ({@code for update}) until the end of the
+   * transaction: two scans of one voucher run one after the other.
+   */
+  Optional<Voucher> findByTokenHashForUpdate(byte[] tokenHash);
+
+  /** Sets {@code used_at} once ({@code where used_at is null}); false when it was already set. */
+  boolean markUsed(UUID voucherId, Instant usedAt);
 }

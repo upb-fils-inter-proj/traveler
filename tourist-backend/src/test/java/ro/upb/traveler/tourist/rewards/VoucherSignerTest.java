@@ -108,4 +108,78 @@ class VoucherSignerTest {
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("traveler.voucher.signing-key");
   }
+
+  // ---- verify ----
+
+  @Test
+  void aTokenOfOursIsVerifiedAndGivesItsPayload() {
+    String token = signer.token(voucher, partner, expires);
+
+    assertThat(signer.verify(token)).contains(new VoucherSigner.Scanned(voucher, partner, expires));
+  }
+
+  @Test
+  void aTokenSignedWithAnotherKeyIsNotVerified() {
+    VoucherSigner other = new VoucherSigner(RewardFixtures.newKeyPair().getPrivate());
+
+    assertThat(signer.verify(other.token(voucher, partner, expires))).isEmpty();
+  }
+
+  @Test
+  void aChangedPayloadIsNotVerified() {
+    String token = signer.token(voucher, partner, expires);
+    String[] parts = token.split("\\.");
+    // Another store in the payload, the old signature.
+    String forged =
+        VoucherSigner.PREFIX
+            + signer.token(voucher, UUID.randomUUID(), expires).split("\\.")[1]
+            + "."
+            + parts[2];
+
+    assertThat(signer.verify(forged)).isEmpty();
+    // Later expiry, the old signature.
+    String later =
+        "TRVV1."
+            + signer.token(voucher, partner, expires.plusSeconds(60)).split("\\.")[1]
+            + "."
+            + parts[2];
+    assertThat(signer.verify(later)).isEmpty();
+  }
+
+  @Test
+  void aChangedSignatureIsNotVerified() {
+    String token = signer.token(voucher, partner, expires);
+    char last = token.charAt(token.length() - 1);
+    String changed = token.substring(0, token.length() - 1) + (last == 'A' ? 'B' : 'A');
+
+    assertThat(signer.verify(changed)).isEmpty();
+  }
+
+  @Test
+  void malformedTokensAreNotVerified() {
+    String token = signer.token(voucher, partner, expires);
+    String[] parts = token.split("\\.");
+
+    assertThat(signer.verify(null)).isEmpty();
+    assertThat(signer.verify("")).isEmpty();
+    assertThat(signer.verify("garbage")).isEmpty();
+    assertThat(signer.verify("TRVV1.")).isEmpty();
+    assertThat(signer.verify("TRVV1.AAAA.BBBB")).isEmpty();
+    assertThat(signer.verify("TRVV2." + parts[1] + "." + parts[2])).isEmpty();
+    assertThat(signer.verify(token + ".extra")).isEmpty();
+    assertThat(signer.verify(parts[1] + "." + parts[2])).isEmpty();
+    assertThat(signer.verify("TRVV1." + parts[1])).isEmpty();
+    assertThat(signer.verify("TRVV1.%%%." + parts[2])).isEmpty();
+    assertThat(signer.verify(token + "=")).isEmpty();
+    assertThat(signer.verify(token + " ")).isEmpty();
+    assertThat(signer.verify(token + "A".repeat(300))).isEmpty();
+  }
+
+  @Test
+  void withoutAKeyNothingCanBeVerified() {
+    VoucherSigner none = new VoucherSigner("");
+
+    assertThatThrownBy(() -> none.verify(signer.token(voucher, partner, expires)))
+        .isInstanceOf(IllegalStateException.class);
+  }
 }

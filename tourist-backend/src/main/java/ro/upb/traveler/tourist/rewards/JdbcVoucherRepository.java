@@ -1,5 +1,6 @@
 package ro.upb.traveler.tourist.rewards;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -64,6 +65,23 @@ class JdbcVoucherRepository implements VoucherRepository {
         .param("user", userId)
         .query(JdbcVoucherRepository::map)
         .list();
+  }
+
+  @Override
+  public Optional<Voucher> findByTokenHashForUpdate(byte[] tokenHash) {
+    return jdbc.sql("select " + COLUMNS + " from vouchers where token_hash = :hash for update")
+        .param("hash", tokenHash)
+        .query(JdbcVoucherRepository::map)
+        .optional();
+  }
+
+  @Override
+  public boolean markUsed(UUID voucherId, Instant usedAt) {
+    return jdbc.sql("update vouchers set used_at = :at where id = :id and used_at is null")
+            .param("at", OffsetDateTime.ofInstant(usedAt, java.time.ZoneOffset.UTC))
+            .param("id", voucherId)
+            .update()
+        == 1;
   }
 
   private static Voucher map(java.sql.ResultSet rs, int row) throws java.sql.SQLException {

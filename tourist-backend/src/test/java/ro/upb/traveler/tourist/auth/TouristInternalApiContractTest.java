@@ -30,6 +30,7 @@ import ro.upb.traveler.tourist.internal.AppUsersInternalController;
 import ro.upb.traveler.tourist.internal.AttractionsInternalController;
 import ro.upb.traveler.tourist.internal.StatusInternalController;
 import ro.upb.traveler.tourist.internal.VouchersInternalController;
+import ro.upb.traveler.tourist.rewards.VoucherScanService;
 
 /**
  * Provider side of api/tourist-internal-api.yaml: the controllers map every operation of the
@@ -88,6 +89,7 @@ class TouristInternalApiContractTest {
   @Autowired private MockMvc mvc;
   @Autowired private RequestMappingHandlerMapping handlerMapping;
   @MockitoBean private CurrentUserResolver resolver;
+  @MockitoBean private VoucherScanService voucherScans;
 
   private void assertValid(Request request, int status, String body) {
     SimpleResponse.Builder response = SimpleResponse.Builder.status(status);
@@ -191,6 +193,16 @@ class TouristInternalApiContractTest {
         new String[] {"VOUCHER_USED", "VOUCHER_EXPIRED", "WRONG_STORE", "INVALID_VOUCHER"}) {
       assertValid(post, 409, problem(409, "Conflict", code));
     }
+    assertValid(
+        post,
+        409,
+        problem(409, "Conflict", "VOUCHER_USED")
+            .replace("}", ",\"usedAt\":\"2026-12-05T14:02:11Z\"}"));
+    assertValid(
+        post,
+        409,
+        problem(409, "Conflict", "VOUCHER_EXPIRED")
+            .replace("}", ",\"expiresAt\":\"2026-12-31T00:00:00Z\"}"));
   }
 
   @Test

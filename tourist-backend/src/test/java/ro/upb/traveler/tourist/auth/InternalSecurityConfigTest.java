@@ -23,14 +23,17 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import ro.upb.traveler.tourist.internal.AppUsersInternalController;
 import ro.upb.traveler.tourist.internal.StatusInternalController;
 import ro.upb.traveler.tourist.internal.VouchersInternalController;
+import ro.upb.traveler.tourist.rewards.VoucherScanService;
 
 /** /internal/** accepts the service token of the admin backend and nothing else. */
 @WebMvcTest(
     controllers = {
       StatusInternalController.class,
       VouchersInternalController.class,
+      AppUsersInternalController.class,
       InternalSecurityConfigTest.ProbeController.class
     })
 @Import({
@@ -69,6 +72,7 @@ class InternalSecurityConfigTest {
 
   @Autowired private MockMvc mvc;
   @MockitoBean private CurrentUserResolver resolver;
+  @MockitoBean private VoucherScanService voucherScans;
 
   private static String bearer(String token) {
     return "Bearer " + token;
@@ -89,10 +93,8 @@ class InternalSecurityConfigTest {
   @Test
   void anOperationNobodyImplementedYetAnswers501ToAValidCaller() throws Exception {
     mvc.perform(
-            post("/internal/v1/vouchers/redeem")
-                .header(HttpHeaders.AUTHORIZATION, SERVICE.bearer())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"qrToken\":\"t\",\"partnerId\":\"" + UUID.randomUUID() + "\"}"))
+            post("/internal/v1/app-users/" + UUID.randomUUID() + "/deactivate")
+                .header(HttpHeaders.AUTHORIZATION, SERVICE.bearer()))
         .andExpect(status().isNotImplemented());
   }
 
