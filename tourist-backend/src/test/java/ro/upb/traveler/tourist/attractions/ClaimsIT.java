@@ -120,10 +120,9 @@ class ClaimsIT {
             CatalogCache.freshKey(Language.EN),
             CatalogCache.lastKey(Language.RO),
             CatalogCache.lastKey(Language.EN)));
+    String catalogue = catalogue();
     ADMIN.answer(path ->
-        path.startsWith("/internal/v1/attractions")
-            ? Answer.json(catalogue())
-            : Answer.status(404));
+        path.startsWith("/internal/v1/attractions") ? Answer.json(catalogue) : Answer.status(404));
     subject = "tourist-" + UUID.randomUUID();
     userId =
         UUID.fromString(
