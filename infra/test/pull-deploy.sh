@@ -63,7 +63,8 @@ main() {
 
   # Deploy unless it is known that the change touches nothing that is deployed.
   if [ -n "$deployed" ] && git cat-file -e "${deployed}^{commit}" 2>/dev/null \
-    && git diff --quiet "$deployed" "origin/$branch" -- tourist-backend admin-backend api infra/test; then
+    && git diff --quiet "$deployed" "origin/$branch" -- \
+      tourist-backend admin-backend admin-web api infra/test .dockerignore; then
     echo "$target changes nothing that is deployed (running: $deployed)."
     [ "$dry" = 1 ] || echo "$target" > "$state/last-checked"
     return 0
