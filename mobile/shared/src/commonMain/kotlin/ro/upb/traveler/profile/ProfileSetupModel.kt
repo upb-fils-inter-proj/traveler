@@ -14,9 +14,6 @@ import ro.upb.traveler.api.ProfileDto
 import ro.upb.traveler.api.ProfileRequest
 import ro.upb.traveler.api.SaveProfileResult
 import ro.upb.traveler.api.SendCodeResult
-import ro.upb.traveler.api.TouristApi
-import ro.upb.traveler.api.saveProfile
-import ro.upb.traveler.api.sendPhoneCode
 
 enum class ProfileStep { Form, Code }
 
@@ -86,7 +83,7 @@ data class ProfileSetupState(
  * screen and every error. [onSaved] runs after `PUT /me/profile` succeeded and refreshes the session.
  */
 class ProfileSetupModel(
-    private val api: TouristApi,
+    private val backend: ProfileBackend,
     private val scope: CoroutineScope,
     private val onSaved: suspend (ProfileDto) -> Unit,
     private val resendCooldownSeconds: Int = RESEND_COOLDOWN_SECONDS,
@@ -146,7 +143,7 @@ class ProfileSetupModel(
         mutableState.update { it.copy(busy = true, message = null) }
         scope.launch {
             val result = try {
-                api.saveProfile(
+                backend.save(
                     ProfileRequest(
                         firstName = current.firstName.trim(),
                         lastName = current.lastName.trim(),
@@ -178,7 +175,7 @@ class ProfileSetupModel(
         mutableState.update { it.copy(busy = true, message = null, serverPhoneError = null) }
         scope.launch {
             val result = try {
-                api.sendPhoneCode(phone)
+                backend.sendCode(phone)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -9,8 +9,6 @@ import kotlinx.coroutines.launch
 import ro.upb.traveler.api.NetworkException
 import ro.upb.traveler.api.ProfileDto
 import ro.upb.traveler.api.ProfileResult
-import ro.upb.traveler.api.TouristApi
-import ro.upb.traveler.api.loadProfile
 
 /** What the Profile tab shows. */
 sealed interface ProfileTabState {
@@ -27,7 +25,7 @@ sealed interface ProfileTabState {
 }
 
 /** Loads `GET /me/profile` for the Profile tab. [load] is called each time the tab opens. */
-class ProfileTabModel(private val api: TouristApi, private val scope: CoroutineScope) {
+class ProfileTabModel(private val backend: ProfileBackend, private val scope: CoroutineScope) {
     private val mutableState = MutableStateFlow<ProfileTabState>(ProfileTabState.Loading)
     val state: StateFlow<ProfileTabState> = mutableState.asStateFlow()
 
@@ -36,7 +34,7 @@ class ProfileTabModel(private val api: TouristApi, private val scope: CoroutineS
         if (mutableState.value !is ProfileTabState.Loaded) mutableState.value = ProfileTabState.Loading
         scope.launch {
             mutableState.value = try {
-                when (val result = api.loadProfile()) {
+                when (val result = backend.load()) {
                     is ProfileResult.Found -> ProfileTabState.Loaded(result.profile)
                     ProfileResult.NotFound -> ProfileTabState.NotFound
                 }

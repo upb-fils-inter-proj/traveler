@@ -6,7 +6,8 @@ Its backend is [`tourist-backend/`](../tourist-backend). Tourists sign in
 through the Traveler app OIDC application in authentik.
 
 This is the skeleton of the app: sign-in, the bottom bar, the map of Sinaia and
-the local database. The other screens are empty placeholders.
+the profile form, the Profile tab and the local database. The other screens are
+empty placeholders.
 
 ## Stack
 
@@ -112,9 +113,9 @@ Flow:
    `ASWebAuthenticationSession`). The redirect `ro.upb.traveler:/oauth2redirect`
    brings the code back. The `state` is checked, then the code is exchanged.
 3. `POST /auth/session` starts the session on the backend. The answer decides the
-   screen: `profileComplete=true` opens the map, `false` the placeholder "Complete
-   your profile" (route `complete-profile`, built in US-02.4), and 403
-   (deactivated account) the login screen with a message.
+   screen: `profileComplete=true` opens the map, `false` the profile form (route
+   `complete-profile`, see "Profile" below), and 403 (deactivated account) the
+   login screen with a message.
 4. At the next start, a refresh token that is under 30 days old is used to go
    straight to the app (refresh if the access token has expired, then
    `POST /auth/session`). The 30 days count from the login, or from the last
@@ -133,6 +134,37 @@ session is started, which happens at each login and cold start.
 Errors on the login screen are in Romanian (default) and English: cancelled,
 no internet, provider unavailable, account deactivated, session expired and
 unknown.
+
+## Profile
+
+A new account (`profileComplete=false`) lands on the profile form, in
+`shared/src/commonMain/kotlin/ro/upb/traveler/profile` (logic) and `.../ui/ProfileScreens.kt`
+(screens). Texts are in Romanian and English; the language sent with the profile
+is the one of the app (`ro` or `en`).
+
+1. Form: first name, last name, phone and the checkbox "I am at least 16".
+   Names are trimmed and have 1 to 80 characters. The phone follows the backend
+   rules: E.164 (`+40721234567`), `00` instead of `+`, or a Romanian mobile
+   number `07xx xxx xxx` (spaces, dashes, dots and brackets are ignored). The
+   app sends the E.164 form. Errors show under the fields after the first try.
+   Without the checkbox nothing is sent and a warning says the app is for users
+   aged 16 and over (the server's `AGE_NOT_CONFIRMED` shows the same warning).
+2. "Send code" calls `POST /me/phone/send-code` and opens the code step. "Send a
+   new code" is enabled after a 60 s countdown. On 429 the `Retry-After` seconds
+   are counted down on screen (60 s if the header is missing or not a number).
+3. "Confirm and save" calls `PUT /me/profile`. `CODE_INVALID`, `CODE_EXPIRED` and
+   `TOO_MANY_ATTEMPTS` have their own messages (the last two offer a new code at
+   once). `PHONE_ALREADY_USED` and `AGE_NOT_CONFIRMED` send the user back to the
+   form. The typed values are never cleared by an error.
+4. On success `AuthManager` calls `POST /auth/session` again. The state then says
+   `profileComplete=true` and the app starts its navigation again from the map,
+   so the form is not in the back stack. If that call fails, the state is
+   updated locally (the profile is saved on the backend).
+
+`ProfileSetupModel` holds the form and `ProfileTabModel` the Profile tab. Both
+live in `AuthManager`, which lives in the application, so they survive rotation.
+Sign-out clears them. The Profile tab shows name, phone and points from
+`GET /me/profile` (404 shows "profile not completed") and the Sign out button.
 
 ### Why not AppAuth
 

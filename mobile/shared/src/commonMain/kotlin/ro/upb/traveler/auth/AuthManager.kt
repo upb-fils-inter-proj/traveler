@@ -23,6 +23,7 @@ import ro.upb.traveler.api.TouristApi
 import ro.upb.traveler.api.createHttpClient
 import ro.upb.traveler.profile.ProfileSetupModel
 import ro.upb.traveler.profile.ProfileTabModel
+import ro.upb.traveler.profile.TouristProfileBackend
 
 /**
  * Runs the sign-in and keeps the session: [start] looks for a stored session (auto-login), [login] runs the
@@ -47,10 +48,10 @@ class AuthManager(
     private var started = false
 
     /** The profile form. It is kept here so that it survives the rotation of the screen and every error. */
-    val profileSetup = ProfileSetupModel(api, scope, onSaved = { refreshSession() })
+    val profileSetup = ProfileSetupModel(TouristProfileBackend(api), scope, onSaved = { refreshSession() })
 
     /** The data of the Profile tab. */
-    val profileTab = ProfileTabModel(api, scope)
+    val profileTab = ProfileTabModel(TouristProfileBackend(api), scope)
 
     init {
         // An API call found that the session cannot be renewed: back to the login screen.
