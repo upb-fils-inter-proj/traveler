@@ -159,6 +159,10 @@ authentik interface are overwritten the next time it is applied.
   only when the client asks for the `offline_access` scope.
 - `aud` is the client ID, so each backend accepts only its own application's
   tokens.
+- The tourist backend checks the issuer `${AUTHENTIK_PUBLIC_URL}/application/o/traveler-app/`
+  and reads the signing keys from `authentik-server` over the `authentik-edge`
+  network. Set `AUTHENTIK_PUBLIC_URL` (public address of authentik, without a
+  trailing slash) in `/opt/traveler/.env`; the deployment stops without it.
 - `sub` is the authentik user's UUID (`sub_mode: user_uuid`) instead of the
   default hashed ID, because the admin backend maps (`iss`, `sub`) to a row in
   `staff_users`, and those rows are seeded by hand on the test environment. The

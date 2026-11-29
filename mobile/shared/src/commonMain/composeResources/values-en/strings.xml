@@ -14,4 +14,19 @@
     <string name="vouchers_title">My vouchers</string>
     <string name="profile_title">My profile</string>
     <string name="coming_soon">This screen will be available soon.</string>
+    <string name="login_subtitle">Discover Sinaia, visit its attractions and earn rewards.</string>
+    <string name="login_button">Sign in</string>
+    <string name="login_retry">Try again</string>
+    <string name="login_progress">Opening the sign-in page…</string>
+    <string name="restoring_progress">Loading…</string>
+    <string name="auth_error_cancelled">Sign-in was cancelled.</string>
+    <string name="auth_error_no_internet">You have no internet connection. Check your network and try again.</string>
+    <string name="auth_error_provider_unavailable">The sign-in service is not responding right now. Try again in a few moments.</string>
+    <string name="auth_error_deactivated">Your account is deactivated. Contact the Traveler team.</string>
+    <string name="auth_error_session_expired">Your session has expired. Sign in again.</string>
+    <string name="auth_error_unknown">Sign-in failed. Try again.</string>
+    <string name="sign_out">Sign out</string>
+    <string name="signing_out">Signing out…</string>
+    <string name="complete_profile_title">Complete your profile</string>
+    <string name="complete_profile_message">The profile form will be available soon.</string>
 </resources>

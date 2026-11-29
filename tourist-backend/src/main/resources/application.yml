@@ -4,6 +4,15 @@ spring:
   # The database comes from the environment: SPRING_DATASOURCE_URL,
   # SPRING_DATASOURCE_USERNAME and SPRING_DATASOURCE_PASSWORD.
   # Flyway runs the migrations in db/migration when the application starts.
+  # Redis (cache of the account status) comes from SPRING_DATA_REDIS_HOST,
+  # SPRING_DATA_REDIS_PORT and SPRING_DATA_REDIS_PASSWORD. Short timeouts: when Redis is
+  # down, requests fall back to the database instead of waiting.
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 500ms
+      connect-timeout: 500ms
 
 server:
   port: 8080
@@ -12,6 +21,12 @@ app:
   version: "@project.version@"
 
 traveler:
+  # Access tokens of the "Traveler app" provider in authentik. Without an issuer and a
+  # JWKS URL every token is rejected, so protected endpoints answer 401.
+  security:
+    issuer: ${TRAVELER_SECURITY_ISSUER:}
+    jwk-set-uri: ${TRAVELER_SECURITY_JWK_SET_URI:}
+    audience: ${TRAVELER_SECURITY_AUDIENCE:traveler-app}
   admin-backend:
     base-url: ${TRAVELER_ADMIN_BACKEND_BASE_URL:http://admin-backend:8080}
 
@@ -20,6 +35,10 @@ management:
     web:
       exposure:
         include: health,info
+  health:
+    # A Redis outage must not make the backend unhealthy: it falls back to the database.
+    redis:
+      enabled: false
   endpoint:
     health:
       probes:
