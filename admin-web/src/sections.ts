@@ -52,3 +52,9 @@ export const STAFF_PATH = TRAVELER_ADMINISTRATION_PATH
 export const PARTNERS_PATH = `${TRAVELER_ADMINISTRATION_PATH}/partners`
 export const REWARDS_PATH = `${TRAVELER_ADMINISTRATION_PATH}/rewards`
 export const REMOVALS_PATH = `${TRAVELER_ADMINISTRATION_PATH}/removals`
+
+/** The statistics page, inside the City Administrator section. */
+export const STATISTICS_PATH = `${CITY_ADMINISTRATOR_PATH}/statistics`
+
+/** The tourist accounts page, inside Traveler Administration. */
+export const TOURISTS_PATH = `${TRAVELER_ADMINISTRATION_PATH}/tourists`
