@@ -31,7 +31,7 @@ runs the migrations when it starts.
 | `TRAVELER_SECURITY_ISSUER` | Exact issuer of the access tokens, `<authentik>/application/o/traveler-app/` |
 | `TRAVELER_SECURITY_JWK_SET_URI` | JWKS of the same provider, `.../application/o/traveler-app/jwks/` |
 | `TRAVELER_SECURITY_AUDIENCE` | Required `aud`, default `traveler-app` (the client ID of the "Traveler app" provider) |
-| `SPRING_DATA_REDIS_HOST`, `_PORT`, `_PASSWORD` | Redis of the account status and attraction caches (default `localhost:6379`, no password) |
+| `SPRING_DATA_REDIS_HOST`, `_PORT`, `_PASSWORD` | Redis of the account status and attraction caches, the one-time codes and the rate limits (default `localhost:6379`, no password) |
 | `TRAVELER_QR_PUBLIC_KEY` | Ed25519 public key that checks the QR tokens, base64 of the X.509 SubjectPublicKeyInfo DER (44 bytes). Without it `POST /claims` answers 503 |
 | `TRAVELER_VOUCHER_SIGNING_KEY` | Ed25519 private key that signs the QR tokens of vouchers, base64 of the PKCS#8 DER. Without it `POST /vouchers` answers 503 |
 | `TRAVELER_INTERNAL_AUTH_ISSUER`, `_JWK_SET_URI`, `_AUDIENCE` | Service token check on `/internal/**`: issuer and JWKS of `traveler-admin-backend`, audience default `traveler-admin-backend` |
@@ -39,7 +39,13 @@ runs the migrations when it starts.
 | `TRAVELER_SERVICE_CLIENT_TOKEN_URI`, `_CLIENT_ID`, `_CLIENT_SECRET` | This backend as a client of the admin backend: token endpoint of authentik, `traveler-tourist-backend` and its secret. Without a secret calls carry no token |
 | `TRAVELER_S3_ENDPOINT` | Address of the S3-compatible object storage with the attraction photos, e.g. `http://object-storage:9000` |
 | `TRAVELER_S3_REGION` | Region for request signing, default `us-east-1` |
-| `TRAVELER_S3_BUCKET`, `TRAVELER_S3_ACCESS_KEY`, `TRAVELER_S3_SECRET_KEY` | Bucket and key of the storage (same names as in the admin backend) |
+| `TRAVELER_S3_BUCKET`, `TRAVELER_S3_ACCESS_KEY`, `TRAVELER_S3_SECRET_KEY` | Bucket and key of the storage (same names as in the admin backend). The key can read and write: the photos are read, the data exports are written under `exports/` |
+| `TRAVELER_ACCOUNT_DELETION_GRACE_PERIOD` | Days between `DELETE /me` and the erasure of the account, default `7d`; the backend refuses to start with 30 days or more |
+| `TRAVELER_ACCOUNT_EXPORT_RETENTION` | How long a finished data export can be downloaded, default `7d` |
+| `TRAVELER_ADMIN_BACKEND_CONNECT_TIMEOUT`, `_READ_TIMEOUT` | Timeouts of the calls to the admin backend, default `500ms` and `1s` |
+| `TRAVELER_HEALTH_INTERVAL` | How often the health monitor runs, default `5s` |
+| `TRAVELER_FEATURES_CACHE_TTL` | How long the feature flags are kept in memory, default `3s` |
+| `TRAVELER_SMS_PROVIDER` | How phone verification codes are sent. Required, no default. The only value is `log` (test environment) |
 
 Without an issuer and a JWKS URL every token is rejected (401). In the test
 environment the compose file sets them; the backend reads the keys from
@@ -67,7 +73,7 @@ backend.
 
 For its own calls to the admin backend, `ServiceTokenProvider` (package
 `serviceauth`) gets a client-credentials token with `traveler.service-client.*`
-(2 second timeouts), keeps it until 30 seconds before it expires, and a
+(0.5 second timeouts), keeps it until 30 seconds before it expires, and a
 `ServiceTokenInterceptor` on the generated client adds it. After a 401 it gets a
 new token and sends the request once more. Setup of authentik: `infra/test/DEPLOY.md`,
 "Service clients".
@@ -81,8 +87,9 @@ new token and sends the request once more. Setup of authentik: `infra/test/DEPLO
 (`AttractionsApi`, `VouchersApi`, `AppUsersApi`, `StatusApi` in
 `ro.upb.traveler.tourist.internalapi`) with a default method for each operation
 that answers 501. One controller per interface is in package `internal`; a story
-implements its operations by overriding the methods there. Only `status` is
-implemented. `TouristInternalApiContractTest` (`mvn test -Dgroups=contract`)
+implements its operations by overriding the methods there. `status`, the danger
+operation (see "Danger alerts and push") and the app-users operations (see "Data
+protection and accounts") are implemented. `TouristInternalApiContractTest` (`mvn test -Dgroups=contract`)
 checks that every operation is mapped and that the examples are valid.
 
 ### Session flow
@@ -134,6 +141,168 @@ The tourist backend only serves tourists, so every account is a tourist and
 there is no role table. The security context carries `ROLE_TOURIST`. Partners and
 staff use the admin web app; their tokens have the `traveler-admin` audience and
 never get past this backend's token check.
+
+## Profile and phone verification
+
+Code: packages `ro.upb.traveler.tourist.profile`, `.sms` and `.ratelimit`.
+
+A new account is `profile_pending`. The app collects first name, last name and
+phone number, sends an SMS code to the phone, and saves the profile with the
+code. Saving makes the account `active`. All three endpoints work for
+`profile_pending` and `active` accounts (not for deactivated ones).
+
+### Endpoints
+
+| Endpoint | Meaning |
+| --- | --- |
+| `POST /me/phone/send-code` `{"phone": "+40721234567"}` | Sends a code. 202 without a body: the code is never returned |
+| `PUT /me/profile` `{firstName, lastName, phone, code, ageConfirmed, language}` | Verifies the code and saves the profile. 200 with the profile |
+| `GET /me/profile` | The profile, or 404 `PROFILE_NOT_FOUND` before the first save |
+
+The profile is `{userId, firstName, lastName, phone, language, pointsBalance, status}`.
+
+Rules:
+
+- The phone must be E.164 (`^\+[1-9]\d{7,14}$`). Spaces, dashes, dots and brackets
+  are ignored, `00` is read as `+`, and the Romanian mobile format
+  `07xx xxx xxx` becomes `+407xxxxxxxx`. Any other national format is refused:
+  send `+` and the country code. The profile stores the E.164 form.
+- Names are trimmed and must be 1 to 80 characters. `language` is `ro` or `en`;
+  when missing it is `ro` for a new profile and unchanged for an existing one.
+- `ageConfirmed` must be `true` (the app is for users aged 16 and over).
+- A phone number belongs to one account only (unique `phone_e164`).
+- A profile that exists is updated by the same `PUT`, also with another phone.
+  The code is always required, so a change of name alone also needs a code.
+- `PUT` saves the profile and activates the account in one transaction, and
+  sets the verified and age timestamps to the time of the request. After the commit
+  it removes the cached status, so the next request already sees `active`.
+- A wrong code stores nothing and changes nothing else. A phone of another
+  account is refused before the code is checked, so the code is not used up.
+
+### Rate limits
+
+`POST /me/phone/send-code` allows at most 5 codes per hour for one phone number
+and 10 per hour for one account (every request counts for the account, also a
+refused one, so an account cannot probe numbers faster than that). Both are fixed
+one-hour windows in Redis (`rl:otp-phone:{phone}`, `rl:otp-user:{userId}`), class
+`RedisRateLimiter`. Above the limit the answer is 429 with a `Retry-After`
+header in seconds. If Redis is down the request fails (500): a limit is never
+skipped silently. The gateway has its own rate limit on top.
+
+### Errors
+
+Errors are `application/problem+json` with the property `code`:
+
+| Status | `code` | When |
+| --- | --- | --- |
+| 400 | `VALIDATION_FAILED` | A field is wrong. `errors` lists `{field, code}`: `REQUIRED`, `TOO_LONG`, `INVALID_LANGUAGE`, `PHONE_INVALID`, `CODE_INVALID` (code longer than 10), and `AGE_NOT_CONFIRMED` for `ageConfirmed` false or missing |
+| 400 | `CODE_INVALID` | The code is wrong, the user may try again |
+| 400 | `CODE_EXPIRED` | No active code: it timed out (10 minutes), was used, or was never sent. The user asks for a new code |
+| 400 | `TOO_MANY_ATTEMPTS` | 5 wrong codes: the code is burned, the user asks for a new one |
+| 400 | `MALFORMED_REQUEST` | The body is not valid JSON |
+| 404 | `PROFILE_NOT_FOUND` | `GET /me/profile` before the profile exists |
+| 409 | `PHONE_ALREADY_USED` | The phone belongs to another account |
+| 429 | `RATE_LIMITED` | Too many codes, see `Retry-After` |
+
+### SMS provider
+
+`SmsVerificationClient` is the interface to the provider, which creates and
+checks the code (as Twilio Verify does), so the application never handles a
+code itself:
+
+```java
+void sendCode(String phoneE164);
+VerificationResult checkCode(String phoneE164, String code); // VALID, INVALID, EXPIRED, TOO_MANY_ATTEMPTS
+```
+
+`traveler.sms.provider` (`TRAVELER_SMS_PROVIDER`) selects the implementation.
+There is no default: the application does not start when it is missing or
+unknown. The only value is `log`.
+
+The **log provider** is for the test environment. It sends no SMS:
+
+- the code has 6 digits (`SecureRandom`);
+- Redis holds only a salted SHA-256 hash, in the hash `otp:{phone}`, for 10
+  minutes; a new code replaces the old one;
+- after 5 wrong attempts the code is burned; a right code works once;
+- one WARN line is logged with the masked phone and the code.
+
+**Production needs a real provider.** With the log provider anyone who can read
+the log can verify any number. To add Twilio Verify: write a class that
+implements `SmsVerificationClient` (send with the Verify API, map its check
+result to `VerificationResult`), add its name to the switch in `SmsConfig`, and
+read its credentials from `traveler.sms.*` / environment variables. Nothing
+else changes.
+
+Testers find the code in the log of the test stack:
+
+```bash
+docker compose logs tourist-backend | grep "SMS code"
+```
+
+The line looks like `SMS code for +4072****678: 123456 (log provider, ...)`.
+The integration tests read the code the same way, from this log line.
+
+## Location reports
+
+`POST /me/location` (package `ro.upb.traveler.tourist.location`) takes the current
+position of the signed-in tourist and answers 204.
+
+```json
+{"lat": 44.4268, "lon": 26.1025, "accuracyM": 12.5, "recordedAt": "2026-06-01T10:00:00Z"}
+```
+
+- `lat` -90..90, `lon` -180..180, `accuracyM` above 0 and at most 10000. A weak
+  accuracy (above 50 m) is stored anyway: the app handles the WEAK and LOST states
+  and the check-in checks the accuracy itself.
+- `recordedAt` is the time of the fix on the device (ISO-8601) and is optional; it
+  defaults to the server time. It is rejected with 400 when it is more than 2 minutes
+  in the future or more than 10 minutes old (not clamped, so a wrong device clock is
+  noticed and no stale position is shown as current).
+- The app sends at most one fix every 5 seconds. Above 2 fixes per second for one
+  user the answer is 429 with `Retry-After: 1`.
+- Errors are `application/problem+json`: 400 invalid body, 401 no valid token, 403
+  account unknown or deactivated.
+
+### Redis keys
+
+| Key | Value | Expires |
+| --- | --- | --- |
+| `pos:{userId}` | latest position, JSON `{lat, lon, accuracyM, recordedAt}` | 10 minutes |
+| `pos-hist:{userId}` | time (epoch millis) of the last history row | 1 minute |
+| `pos-rate:{userId}:{second}` | fixes received in that second | 2 seconds |
+
+`LocationService.latestPosition(userId)` returns the `pos:` entry as an
+`Optional<LatestPosition>` (empty after 10 minutes without a fix). Later features
+(routes, danger alerts) use it; there is no endpoint for it.
+
+Redis is best effort. When it fails a warning is logged and the request still gets
+204: the rate limit is skipped, the latest position is not stored and the history
+rule asks the database.
+
+### History rule
+
+The `locations` table keeps at most one position per user per minute. A fix is
+inserted when the user's newest history row is a minute old or older, or there is
+none. `pos-hist:{userId}` answers this without touching the database; when it is
+missing (Redis restart or failure) the newest row is read from the index on
+`(user_id, recorded_at)`. The row gets the `recordedAt` of the fix. Two requests of
+the same user at the very same moment could both insert a row; the rate limit keeps
+this rare and it is harmless.
+
+### Cleanup job (P4)
+
+`LocationCleanup` deletes `locations` rows older than 30 days, in statements of at
+most 10,000 rows, until nothing is left to delete. ShedLock (table `shedlock`, lock
+`locations-cleanup`) makes sure only one backend instance runs it.
+
+| Property | Default |
+| --- | --- |
+| `traveler.location.cleanup.cron` | `0 30 3 * * *` (every night) |
+| `traveler.location.cleanup.zone` | `Europe/Bucharest` |
+| `traveler.location.cleanup.retention-days` | `30` |
+| `traveler.location.cleanup.batch-size` | `10000` |
+| `traveler.scheduling.enabled` | `true`; `false` turns off all scheduled jobs (tests call the job methods directly) |
 
 ## Attractions
 
@@ -231,8 +400,10 @@ The catalogue comes from `GET /internal/v1/attractions` of the admin backend
   `since`: with 10 to 100 attractions it is small, and a full copy needs no
   merging) and both languages are cached. A change made by an administrator
   reaches the app within about a minute.
-- Timeouts of the call: 1 s to connect, 2 s to read. After a failure the admin
-  backend is not asked again for 10 seconds (`traveler.attractions.retry-backoff`).
+- Timeouts of the call: 0.5 s to connect, 1 s to read (`TRAVELER_ADMIN_BACKEND_CONNECT_TIMEOUT`,
+  `_READ_TIMEOUT`), so that a hung admin backend costs less than 2 s. After a failure the admin
+  backend is not asked again for 10 seconds (`traveler.attractions.retry-backoff`), and
+  while its circuit breaker is open (see Resilience) the call is not even tried.
 - **Fallback.** If the admin backend cannot be reached or answers with an error,
   the last copy is served and a warning is logged. Only when there is no copy at
   all, the answer is `503` (ProblemDetail). If Redis is down, the admin backend is
@@ -287,8 +458,11 @@ In **one transaction** (the profile row is locked first, so scans of one account
 4. `outbox_events`: the `claim` event (below).
 
 Points are the attraction's `pointValue`, or the `pinned_points` when the attraction is a stop of the account's
-active route of today (Europe/Bucharest); the route id is then stored in `progress` and the ledger. Route
-completion and its bonus come with the route work (TODO in `ClaimRecorder`).
+active route of today (Europe/Bucharest); the route id is then stored in `progress` and the ledger. When that
+was the last open stop of the route, the route is completed in the same transaction (see Routes).
+
+The answer has two more fields: `routeCompleted` (true when this claim completed the route) and `bonusPoints`
+(the route bonus that was added, 0 otherwise). `pointsBalance` includes the bonus. Older clients ignore them.
 
 ### Balance
 
@@ -346,6 +520,107 @@ echo "$TRAVELER_QR_PRIVATE_KEY" | base64 -d | openssl pkey -inform DER -pubout -
 Set the output as `TRAVELER_QR_PUBLIC_KEY`. The code is `QrTokenVerifier`; the token format is
 `TRV1.<payload>.<signature>` (16 bytes attraction id + 4 bytes big-endian QR version, base64url without padding;
 signature over the ASCII string `TRV1.<payload>`).
+
+## Routes
+
+Code: package `routes` (`RouteGenerator` is the pure algorithm, `RouteService` the use cases, `RouteTracker` the part
+that runs inside the claim transaction). All endpoints need a session.
+
+### `POST /routes?lang=ro|en`
+
+Body `{"lat": 45.36, "lon": 25.54, "durationMinutes": 30|60|120}`. It is also used for refresh and for a new
+duration. Anything else is a 400.
+
+Candidates: attractions of the cached catalogue that are open, not flagged as dangerous and not claimed by the
+user (one query for the claimed ids, the catalogue comes from the cache; the algorithm runs in memory).
+
+Algorithm (`RouteGenerator`): nearest neighbour. From the user's position it repeatedly picks the closest remaining
+candidate. The time of a leg is the straight-line (haversine) distance times a detour factor of **1.3**, at a
+walking speed of **4.5 km/h** (75 m/min), plus the `visitMinutes` of the attraction. A stop is added only if the
+total stays within the duration; the first one that does not fit ends the route. At most **7** stops. For 100
+attractions it takes well under a millisecond (a unit test checks it stays far below the 0.5 s of AC-14).
+
+The new route **replaces** the active one, which is ended as `dismissed` (the schema has no `replaced` status), with
+no penalty. Everything runs in one transaction with the profile row locked, like a claim.
+
+Answer `201`:
+
+```json
+{
+  "id": "…", "durationMinutes": 60, "totalMinutes": 50,
+  "expiresAt": "2026-12-16T00:00:00+02:00", "stopsLeft": 3,
+  "stops": [
+    {"attractionId": "…", "order": 1, "pinnedPoints": 10, "location": {"lat": 45.36, "lon": 25.54},
+     "name": "Peleș", "claimed": false}
+  ],
+  "reason": null
+}
+```
+
+`totalMinutes` is the estimate of walking and visiting. `expiresAt` is the end of the local day
+(Europe/Bucharest). `name` is in the language of `lang` (default `ro`) and is stored with the route.
+
+**Nothing in reach** (no candidate fits the duration, or none is left): `200` with `stops: []`, `stopsLeft: 0`,
+`id` and `expiresAt` null and `reason: "NO_ATTRACTIONS_IN_REACH"`. No route is stored and no event is written; the
+previous active route is still ended, so the backend matches what the app shows. 503 when there is no catalogue at
+all.
+
+### `GET /routes/current`
+
+The active route in the same shape, with `claimed` per stop (a stop is claimed when the user has a `progress` row
+for it, a scan or, later, a danger award) and `stopsLeft`. `204` when there is none. Routes made before V5 may have
+`totalMinutes` or `location` null.
+
+### `DELETE /routes/current`
+
+Dismisses the route at once: status `dismissed`, no confirmation, no penalty. Always `204`, also when there is no
+route.
+
+### Pinned stops (FR-18)
+
+A route stores its stops in `route_stops` when it is generated: attraction id, order, `pinned_points`, `pinned_name`
+and (V5) `lat` and `lon`. Edits of the attraction afterwards do not change the route or what a stop is worth: the
+claim uses `pinned_points` while the route is active and not expired. Only a danger flag changes a route; that comes
+with US-08 (`TODO(US-08)` in `RouteTracker`: award the points, insert the progress row, then call `onClaimed` so
+the stop counts as done).
+
+### Closed stops (AC-70)
+
+A stop that an administrator closes after the route was made can still be claimed, at its pinned points, and
+counts toward completion. `ClaimService` asks `RouteTracker.isActiveStop` before answering `CLOSED`. Closed
+attractions that are not a stop of the active route still get `CLOSED`, dangerous ones `DANGEROUS`, and the QR
+version check still applies.
+
+### Expiry
+
+A route is valid until the end of its local day (`route_date`, Europe/Bucharest, from the `Clock` bean). There is no
+job: an active route of an earlier day is ended as `expired`, without penalty, whenever the user generates a route,
+reads or dismisses it, or claims. A claim of the stop of an expired route is a normal claim at the current value.
+
+### Claims and the bonus
+
+A claim of a stop of the active route of today awards the pinned points and links the route. Claims of other
+attractions do not touch the route, and stops can be claimed in any order. When the last open stop is claimed
+(on the generation day), in the same transaction (`RouteTracker.onClaimed`):
+
+1. `points_ledger`: `+bonus`, reason `route_bonus`, with the route id. The bonus is **50% of the sum of the pinned
+   points of all stops, rounded down**; a bonus of 0 writes no ledger row.
+2. `user_profiles.points_balance += bonus`.
+3. The route gets status `completed` and `bonus_points`.
+4. `outbox_events`: the `route_completed` event.
+
+The claim answer then has `routeCompleted: true` and `bonusPoints`, so the app can show the completion screen.
+
+### Route events
+
+Anonymous rows in `outbox_events` (no user id, no route id, no names):
+
+| Type | Payload |
+| --- | --- |
+| `route_generated` | `{"attractionIds": ["<uuid>", …], "durationMinutes": 60}` |
+| `route_completed` | `{"attractionIds": ["<uuid>", …], "durationMinutes": 60, "bonusPoints": 30}` |
+
+They are described in [`api/internal-api.yaml`](../api/internal-api.yaml).
 
 ## Rewards and vouchers
 
@@ -459,12 +734,311 @@ One `redemption` row in `outbox_events` per voucher, anonymous: `{"rewardId": "<
 "points": 150}`. No user id and no voucher id. The sender delivers it like the claim events; the admin backend records
 it (statistics come with its later aggregation task).
 
+## Danger alerts and push (US-09)
+
+Code: package `danger` (the flow and the alert check), `push` (providers and device tokens). Migration `V7`
+adds the table `danger_alerts` and `routes.created_at`.
+
+### `POST /internal/v1/attractions/{id}/danger` (admin backend only, service token)
+
+Body `{"dangerFlag", "dangerMessage", "dangerRadiusM"}`, answer `{"affectedTourists", "pointsAwarded"}`
+(`400 INVALID_REQUEST`, `404 ATTRACTION_NOT_FOUND`; contract in `api/tourist-internal-api.yaml`).
+
+1. The cached catalogue is evicted (the last copy stays as the fallback) and read again from the admin backend, so the
+   next `GET /attractions` shows the flag. If the admin backend does not answer, the old copy is patched with the
+   requested state and cached again. Check-ins are refused for a flagged attraction (`DANGEROUS`) and new routes leave
+   it out, both from this copy.
+2. `DangerRecorder` runs ONE transaction: it stores the alert (`danger_alerts`), then for every active route of today
+   that has the attraction as a stop the user has not claimed it inserts a `progress` row (source `danger_award`), a
+   `points_ledger` row (reason `danger_award`, the points pinned in the route), updates the balance (profile row
+   locked, like a claim) and calls `RouteTracker.onClaimed`, which completes the route with the 50% bonus when it was
+   the last stop. `route_completed` goes to the outbox; no `claim` event is written, because a danger award is not a
+   visit. Routes of an earlier day are expired and get nothing.
+3. After the commit the tourists who got points are notified (below). A failed push is logged and never fails the call.
+4. `pointsAwarded` is the total of the stop points; the route bonus is not counted in it.
+
+Clearing the flag evicts the cache again, marks the alert cleared and takes no points back. The call is idempotent by
+state: the same state again awards nothing and sends nothing (the `Idempotency-Key` is not stored). Changing only
+the message or the radius updates the alert and its `flaggedAt`.
+
+`DangerReconciler` (every 30 s, ShedLock, `traveler.danger.reconcile-interval`) compares the catalogue with
+`danger_alerts` and applies every difference the same way. So a flag the admin backend could not deliver (status
+`pending` there) is applied within about a minute, with the points and the pushes.
+
+### `GET /routes/current/alerts?since=<ISO instant>`
+
+The app polls it every 15 s during an active route. `200 {"alerts": [...], "serverTime"}`, `204` when there is no
+active route of today, `400` for a bad `since`. An alert is returned while its attraction is flagged and is a stop of
+the active route, with `attractionId`, `name` (language of the profile), `dangerMessage`, `dangerRadiusM`, `location`,
+`flaggedAt` and `pointsAwarded` (0 when the stop was already claimed).
+
+- With `since`: alerts with `flaggedAt` after it.
+- **Without `since`** (the first poll): only alerts flagged after the active route was made (`routes.created_at`),
+  never a warning from before the route.
+- `serverTime` is five seconds in the past on purpose: an alert is stamped when its transaction starts and shows up
+  when it commits, so a poll in between must not miss it. The app can see an alert twice and shows it once per
+  `attractionId` and `flaggedAt`.
+- If a danger award completes the route, the route is no longer active and the check answers 204; the tourist still
+  gets the push, and the red area comes from the catalogue.
+
+### `PUT /me/device-token`, `DELETE /me/device-token?token=`
+
+`PUT` body `{"platform": "android"|"ios", "token": "<up to 4096 characters>"}` answers 204 (upsert by token; a token
+registered for another account moves to this one). `DELETE` removes the token of the caller (204 also when unknown).
+Tokens go with the account (cascade).
+
+### Push providers
+
+`traveler.push.provider` (env `TRAVELER_PUSH_PROVIDER`, default `log`) picks the `PushSender`; an unknown or blank
+value stops the startup, like the SMS provider.
+
+| Provider | What it does |
+| --- | --- |
+| `log` | Test environment. One INFO line per push: user id, platform and the masked token (`****` and the last 4 characters). Nothing is sent. |
+| `fcm` | Firebase Cloud Messaging HTTP v1 (reaches iOS through APNs). Needs `TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON`, the content of the service account key file; without it the startup fails. |
+
+The push has title "Atenție: <name>" or "Warning: <name>" (language of the profile), body the warning and data
+`{"type": "danger", "attractionId": "..."}`, high priority. `FcmPushSender` signs the service account JWT with the JDK,
+keeps the access token until a minute before it expires and treats 404 `UNREGISTERED` as a dead token (the row is
+deleted). Keys and tokens are never logged. `FcmPushSenderTest` runs it against a fake HTTP server.
+
+## Data protection and accounts
+
+Code: package `ro.upb.traveler.tourist.account` (and `internal` for the admin
+backend's calls). Requirements: AC-43 (deletion within 30 days), AC-44 (data
+export), AC-52 (a deactivated account loses access within 1 minute).
+
+### Data export (`POST /me/export`)
+
+| Call | Answer |
+| --- | --- |
+| `POST /me/export` | 202 `{"exportId", "status": "queued"}`. If an export is already queued or running, that one is returned |
+| `GET /me/exports` | `[{"exportId", "status", "requestedAt", "completedAt", "expiresAt", "downloadUrl"}]`, newest first, without expired ones. `status` is `queued`, `running`, `ready` or `failed`; `downloadUrl` (`/me/exports/{id}/file`) only when `ready` |
+| `GET /me/exports/{id}/file` | Streams the JSON file (`Content-Disposition: attachment`) to its owner. 404 for anyone else, 409 `EXPORT_NOT_READY`, 410 `EXPORT_EXPIRED`, 503 when the storage is down |
+
+The job `ExportJob` (ShedLock `data-export`) runs every 5 seconds, takes up to 5
+queued rows of `data_exports` and writes the package. The AC allows 30 days; it
+finishes within seconds. A failed export is queued again and fails for good after
+3 attempts; one that has been running for more than 10 minutes is queued again.
+The package is JSON only (no PDF): the AC and the spec ask for JSON.
+
+The file is `exports/{userId}/{exportId}.json` in the object storage (the bucket
+of `traveler.s3.*`, written with the same key the photos are read with) and is
+kept for 7 days (`expires_at`). `ExportCleanupJob` (hourly, ShedLock
+`data-export-cleanup`) deletes the files and rows of expired exports, and the
+rows of exports that failed more than 7 days ago.
+
+What the JSON holds (`formatVersion` 1): `account` (id, status, created, last
+login), `profile` (name, phone, age confirmation, language, points balance; null
+without a profile), `pointsLedger`, `claims`, `routes` with their `stops`,
+`vouchers`, `locations` of the last 30 days and `deviceTokens`. Left out on
+purpose: the token hash of a voucher, the sign-in identity at authentik, and the
+full device tokens (only `tokenMasked`, the last 4 characters). The outbox events
+carry no user identity and are not part of it.
+
+### Account deletion (`DELETE /me`)
+
+`DELETE /me` answers 202 `{"deletionScheduledFor": <instant>}`. It deactivates the
+account at once (status `deactivated`, the cached status is dropped, so the app
+is refused on its next request and `POST /auth/session` answers 403) and stores
+the time in `app_users.deletion_requested_at` (migration V8). Asking again keeps
+the first time. The app signs the user out; it should also revoke the refresh
+token itself, like on logout.
+
+`AccountErasureJob` (daily at 03:30 UTC, ShedLock `account-erasure`) deletes the
+accounts whose request is older than `traveler.account.deletion-grace-period`
+(7 days by default, always less than 30):
+
+1. The export files of the account (`exports/{userId}/`) are deleted from the
+   object storage. If the storage cannot be reached the account is kept and the
+   next run tries again, so no file is left behind.
+2. The `app_users` row is deleted; the foreign keys' cascades delete the profile,
+   device tokens, routes and stops, claims, locations, vouchers, points ledger and
+   export requests. A test checks every table that references `app_users`, found
+   in the catalogue, so a table added later is covered as long as it has
+   `on delete cascade`.
+3. An account with an export that is still running is skipped until it finishes.
+
+What stays: the `outbox_events` (the statistics events carry no user identity,
+and a payload with an identity is refused by the sender) and `processed_requests`.
+Backups that contain the data expire within 30 days (spec, section 8).
+
+There is no `POST /me/deletion/cancel`: a deactivated account is refused by
+`AccountStatusFilter` on every path, and an exception for one path would let
+accounts that an administrator deactivated through. The grace period is therefore
+only a safety margin; set `TRAVELER_ACCOUNT_DELETION_GRACE_PERIOD=0d` to erase at
+the next daily run.
+
+### Deactivation by the admin backend
+
+`GET /internal/v1/app-users`, `POST .../{id}/deactivate` and `.../reactivate`
+(see `api/tourist-internal-api.yaml`; service token of the admin backend).
+
+- The list matches `query` (case-insensitive, part of the text) against the first
+  name, last name and account id, newest first. It returns only id, status,
+  dates, names and `phoneMasked`: `+40712345123` is `+40 7** *** 123`, other
+  numbers show the last 3 digits only. No email, points, location or routes.
+- Deactivation sets `app_users.status` to `deactivated` and then drops
+  `user-status:{id}` from Redis (`AuthService.evictStatus`). The next request reads
+  the database and gets 403. If the eviction fails (Redis flaky), the 60 second
+  TTL ends the session at the latest: within 1 minute. Reactivation sets `active`
+  (`profile_pending` without a profile) and drops the cache too. Both are
+  idempotent and change a status only, so the `Idempotency-Key` header is not
+  needed. Reactivation does not undo a deletion request: that account stays
+  `deactivated` and is erased.
+- Logs hold account ids only, never names, phone numbers or tokens.
+
+### Refresh tokens after a deactivation or deletion (design decision)
+
+This backend has no authentik API token, and this branch adds no authentik
+permissions. The AC ("open sessions end within 1 minute") is met without
+revoking: every request is checked against the account status (cache of 60
+seconds), and an access token (15 minutes) or a refresh token of a deactivated
+account is useless, because the refresh only produces a new access token that
+`AccountStatusFilter` refuses with 403, and `POST /auth/session` answers 403.
+Revoking the refresh tokens in authentik is a defence in depth that is **not
+done yet** (TODO in `AccountService`). What it needs:
+
+- The admin backend's service account (US-13) calls authentik, so the revocation
+  belongs there: `AuthentikClient` gets `revokeRefreshTokens(userPk)` (authentik
+  API `/api/v3/oauth2/refresh_tokens/` filtered by user, or `setActive(pk,
+  false)`, which the client already has, because a deactivated authentik user
+  cannot refresh) and the tourist deactivation calls it after the tourist
+  backend answered.
+- The admin backend must know the authentik user of a tourist. The tourist
+  backend stores only `(oidc_issuer, oidc_subject)` and the contract does not
+  return them. Either the "Traveler app" provider uses the user UUID as subject
+  (and the contract returns it), or the contract gets a field for it.
+- For deletion through `DELETE /me` (no admin involved) the tourist backend would
+  need to ask the admin backend, or have its own authentik token with the
+  permission to delete refresh tokens of the tourist provider's users.
+- The authentik service account needs permission on the users of the tourist
+  group (today it manages the staff groups). That is a blueprint change.
+
+## Resilience and feature flags
+
+NFR-06 and AC-39: when a dependency fails, the feature that needs it is switched
+off and marked "temporarily unavailable" in the app, and everything else keeps
+working. Three parts: circuit breakers, a health monitor, and the feature flags.
+
+### Circuit breakers
+
+Resilience4j (`resilience4j-spring-boot3`). One breaker per dependency, all with
+the same settings in `application.yml` (`resilience4j.circuitbreaker`):
+
+| Breaker | Calls | Timeouts |
+| --- | --- | --- |
+| `adminBackend` | catalogue, rewards, events, status (the generated client; a service token that cannot be fetched counts as a failure) | 0.5 s connect, 1 s read, token call 0.5 s |
+| `objectStorage` | photo reads and the health check (S3) | 2 s connect, 10 s read, 20 s per call; 2 s for the check |
+| `smsProvider` | phone verification. The breaker is defined; the SMS client of the profile work (US-02) goes through it, see below | set by that client |
+
+- The window is the last 10 calls. From 3 calls on, the breaker opens at 50 %
+  failures (connection errors, timeouts, answers 5xx; 4xx and a missing photo
+  do not count) or 80 % slow calls (over 2 s, 3 s for storage and SMS).
+- **Open** for 30 s: calls fail at once (`CallNotPermittedException`), without
+  a connection. Then it turns **half-open** by itself (no call is needed) and lets
+  2 trial calls through: both fine closes it, a failing one opens it again.
+- Open breaker, what the callers do: the catalogue and the rewards serve the last
+  known copy (`cache:attractions:last:*`, `cache:rewards:last`, see above) and
+  check-in and routes keep working on it; the event outbox waits with its backoff;
+  a photo answers 503. The partner scan of the admin backend answers 502 at once.
+- Where to see the state: `GET /actuator/health/resilience` shows the state of
+  every breaker. An open breaker does not make `/actuator/health` DOWN. The
+  gateway does not publish `/actuator`, so this stays internal.
+- To put a new external call behind a breaker, take `registry.circuitBreaker(Breakers.SMS_PROVIDER)`
+  from the `CircuitBreakerRegistry` and wrap the call with `executeSupplier`
+  (or add `CircuitBreakerInterceptor` to its `RestClient`, first in the chain).
+
+### Feature flags
+
+Table `feature_flags` (`key`, `enabled`, `reason`, `updated_at`). Keys: `checkin`,
+`routes`, `marketplace`, `vouchers`, `profile`, `alerts`. A key without a row is on.
+`FeatureFlagService` keeps the table in memory for 3 s, so reading a flag costs
+nothing; if the table cannot be read, every flag is reported off ("database").
+
+An endpoint marked `@RequiresFeature(Feature.X)` answers `503` with code
+`FEATURE_UNAVAILABLE` (and `feature`, `Retry-After: 10`) while `x` is off, and its
+handler does not run. Wired now:
+
+| Feature | Endpoints |
+| --- | --- |
+| `checkin` | `POST /claims` |
+| `marketplace` | `GET /rewards`, `POST /vouchers` |
+| `vouchers` | `GET /me/vouchers` |
+| `profile`, `routes`, `alerts` | not on this branch yet: the code of those stories puts the annotation on its endpoints |
+
+### `GET /features`
+
+Any signed-in tourist, also one whose profile is not complete. Answered from memory.
+
+```json
+{"flags": [{"key": "checkin", "enabled": true, "reason": null}, ... ],
+ "updatedAt": "2026-12-20T10:00:05Z"}
+```
+
+`reason` is `null` while the feature is on; when it is off it is `unavailable` (a
+failing dependency) or `maintenance` (set by hand). The details are in the table
+and the log, not in the answer.
+
+### Health monitor
+
+`HealthMonitor` runs every 5 s (ShedLock `health-monitor`, one instance at a time).
+It probes the dependencies in parallel, reads the breaker states and writes the
+flags. A flag is only written when it changes. The mapping, in `Dependency` and here:
+
+| Dependency down | Watched through | Flags off |
+| --- | --- | --- |
+| Admin backend | status call, `adminBackend` breaker | none: the catalogue and the rewards are served from the last copy, so marketplace and check-in keep working |
+| Redis | ping | none: falls back to the database |
+| Object storage | bucket check, `objectStorage` breaker | none: only the photo endpoint answers 503 (there is no `photos` key) |
+| SMS provider | `smsProvider` breaker | `profile` |
+| Push provider | not watched | none: alerts are polled, push is a bonus |
+| Tourist database | the flags cannot be read | all (the backend is unhealthy then anyway) |
+
+A dependency is down when its probe fails or its breaker is open; a half-open
+breaker counts as up, so the flag comes back when the 30 s are over, and goes off
+again if the trial calls fail. Failure is noticed in one run (5 s) and the flag is
+written in the same run; recovery takes at most about 30 s plus one run, well
+inside the minute. The app polls `GET /features` every 60 s and on errors.
+
+Limits: breaker states are per instance, and only the instance that holds the
+lock runs the monitor. With one instance (today) that is exact. The SMS breaker only
+moves when the SMS client calls it, so while `profile` is off no calls reach the
+provider: the breaker turns half-open on its own after 30 s, the flag comes back,
+and the next verification is the trial.
+
+### Switching a flag by hand
+
+A flag whose reason starts with `manual:` is never changed by the monitor, on or
+off. There is no endpoint on this backend (the admin backend's `PUT /admin/features`
+changes the flags of the admin backend only); use SQL:
+
+```sql
+-- switch off, with a note
+insert into feature_flags (key, enabled, reason, updated_at)
+values ('marketplace', false, 'manual: partner maintenance until 14:00', now())
+on conflict (key) do update
+set enabled = excluded.enabled, reason = excluded.reason, updated_at = now();
+
+-- hand it back to the monitor
+delete from feature_flags where key = 'marketplace';
+```
+
+The apps see the change within about 3 s (cache) plus their poll.
+
 ## Endpoints
 
-- `GET /attractions`, `GET /attractions/nearby`, `GET /attractions/{id}/photo`: see above
+- `POST /auth/session`, `POST /auth/logout`: see Authentication
+- `POST /me/phone/send-code`, `PUT /me/profile`, `GET /me/profile`: see Profile and phone verification
+- `POST /me/location`: see Location reports
+- `GET /attractions`, `GET /attractions/nearby`, `GET /attractions/{id}/photo`: see Attractions
 - `POST /claims`: see QR check-in
+- `POST /routes`, `GET /routes/current`, `DELETE /routes/current`: see Routes
 - `GET /rewards`, `POST /vouchers`, `GET /me/vouchers`: see Rewards and vouchers
-- `POST /auth/session`, `POST /auth/logout`: see above
-- `/actuator/health`: health, including the database
+- `GET /routes/current/alerts`, `PUT` and `DELETE /me/device-token`: see Danger alerts and push
+- `POST /internal/v1/attractions/{id}/danger`: see Danger alerts and push
+- `POST /me/export`, `GET /me/exports`, `GET /me/exports/{id}/file`, `DELETE /me`: see Data protection and accounts
+- `GET /features`: see Resilience and feature flags
+- `/actuator/health`: health, including the database; `/actuator/health/resilience`: circuit breaker states (internal)
 - `/v3/api-docs`: OpenAPI description
 - `/swagger-ui.html`: browsable OpenAPI description

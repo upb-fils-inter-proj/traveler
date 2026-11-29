@@ -56,13 +56,16 @@ describe('AppRoutes', () => {
     expect(document.title).toBe('City Administrator - Traveler Admin')
   })
 
-  it('shows the empty page of the Partner section to a Traveler administrator', async () => {
+  it('explains the Partner section to a Traveler administrator and links to the stores', async () => {
     mockStaff({ ...CITY_ADMIN, role: 'traveler_admin' })
 
     renderAt('/partner')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Partner' })).toBeInTheDocument()
-    expect(screen.getByText('This section is empty for now.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to Partner stores' })).toHaveAttribute(
+      'href',
+      '/traveler-administration/partners',
+    )
     expect(document.title).toBe('Partner - Traveler Admin')
   })
 

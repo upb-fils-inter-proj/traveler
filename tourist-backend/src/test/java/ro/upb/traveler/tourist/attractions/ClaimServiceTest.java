@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ro.upb.traveler.tourist.auth.AccountStatus;
 import ro.upb.traveler.tourist.auth.CurrentUser;
+import ro.upb.traveler.tourist.routes.RouteTracker;
 
 /** The order of the checks of a claim, with every collaborator replaced. */
 class ClaimServiceTest {
@@ -30,6 +31,7 @@ class ClaimServiceTest {
   private final ClaimRepository claims = mock(ClaimRepository.class);
   private final DistanceRepository distances = mock(DistanceRepository.class);
   private final ClaimRecorder recorder = mock(ClaimRecorder.class);
+  private final RouteTracker routes = mock(RouteTracker.class);
   private ClaimService service;
   private final CurrentUser user = new CurrentUser(userId, AccountStatus.ACTIVE);
 
@@ -37,7 +39,7 @@ class ClaimServiceTest {
   void setUp() {
     service =
         new ClaimService(
-            new QrTokenVerifier(keys.getPublic()), catalogs, claims, distances, recorder);
+            new QrTokenVerifier(keys.getPublic()), catalogs, claims, distances, recorder, routes);
     serve(attraction("open", false, 1));
     when(claims.claimedAttractionIds(userId)).thenReturn(Set.of());
     nearBy(10);
@@ -78,7 +80,8 @@ class ClaimServiceTest {
   @Test
   void withoutAKeyTheAnswerIsNotConfigured() {
     service =
-        new ClaimService(new QrTokenVerifier((String) null), catalogs, claims, distances, recorder);
+        new ClaimService(
+            new QrTokenVerifier((String) null), catalogs, claims, distances, recorder, routes);
     assertRefused(user, request(1, 5), ClaimError.QR_NOT_CONFIGURED);
   }
 
@@ -167,5 +170,35 @@ class ClaimServiceTest {
         .isInstanceOf(InvalidRequestException.class);
     assertThatThrownBy(() -> service.claim(user, new ClaimRequest(" ", 45.0, 25.0, 5.0)))
         .isInstanceOf(InvalidRequestException.class);
+  }
+
+  @Test
+  void aClosedStopOfTheActiveRouteCanStillBeClaimed() {
+    serve(attraction("closed", false, 1));
+    when(routes.isActiveStop(userId, id)).thenReturn(true);
+    ClaimResult result = new ClaimResult(id, 10, 10, Instant.now());
+    when(recorder.record(userId, attraction("closed", false, 1), 10)).thenReturn(result);
+    assertThat(service.claim(user, request(1, 5))).isSameAs(result);
+  }
+
+  @Test
+  void aClosedAttractionOffTheRouteIsStillClosed() {
+    serve(attraction("closed", false, 1));
+    when(routes.isActiveStop(userId, id)).thenReturn(false);
+    assertRefused(user, request(1, 5), ClaimError.CLOSED);
+  }
+
+  @Test
+  void aDangerousStopIsRefusedEvenOnTheRoute() {
+    serve(attraction("closed", true, 1));
+    when(routes.isActiveStop(userId, id)).thenReturn(true);
+    assertRefused(user, request(1, 5), ClaimError.DANGEROUS);
+  }
+
+  @Test
+  void theQrVersionStillAppliesToAClosedStop() {
+    serve(attraction("closed", false, 2));
+    when(routes.isActiveStop(userId, id)).thenReturn(true);
+    assertRefused(user, request(1, 5), ClaimError.INVALID_CODE);
   }
 }

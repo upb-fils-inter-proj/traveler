@@ -1,7 +1,7 @@
 package ro.upb.traveler.tourist.attractions;
 
 /** A position on the map (WGS 84), checked for range. */
-record Coordinates(double lat, double lon) {
+public record Coordinates(double lat, double lon) {
 
   /**
    * The position of the optional {@code lat} and {@code lon} parameters, or null when neither is
@@ -17,7 +17,7 @@ record Coordinates(double lat, double lon) {
   /**
    * The position of the {@code lat} and {@code lon} parameters; both must be given and in range.
    */
-  static Coordinates required(Double lat, Double lon) {
+  public static Coordinates required(Double lat, Double lon) {
     if (lat == null || lon == null) {
       throw new InvalidRequestException("lat and lon must be given together");
     }

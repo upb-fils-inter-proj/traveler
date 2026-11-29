@@ -56,6 +56,16 @@ class AppUserRepository {
         .optional();
   }
 
+  /** The token identity of an account, to drop its cache entries. */
+  Optional<Identity> findIdentityById(UUID id) {
+    return jdbc.sql("select oidc_issuer, oidc_subject from app_users where id = :id")
+        .param("id", id)
+        .query((rs, row) -> new Identity(rs.getString("oidc_issuer"), rs.getString("oidc_subject")))
+        .optional();
+  }
+
+  record Identity(String issuer, String subject) {}
+
   private static final String SELECT =
       """
       select u.id, u.status,

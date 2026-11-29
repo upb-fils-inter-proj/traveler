@@ -334,12 +334,43 @@ Add to `/opt/traveler/.env` (see `.env.example` for how to generate each value):
 - `TRAVELER_QR_PUBLIC_KEY`, its public key for the tourist backend (derivation in `.env.example`).
 - `TRAVELER_VOUCHER_SIGNING_KEY`, the Ed25519 key that signs the QR codes of vouchers, for the
   tourist backend only (generation in `.env.example`). Keep it: a new key changes every voucher's code.
+- Push notifications: the compose file sets `TRAVELER_PUSH_PROVIDER=log` for the tourist backend, so a danger alert
+  writes one log line per device (user id and the masked token) and sends nothing. To switch to Firebase later:
+  create a Firebase project, download a service account key, add its JSON on ONE line to `/opt/traveler/.env` as
+  `TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON`, set `TRAVELER_PUSH_PROVIDER=fcm` (in `.env`; compose reads it) and
+  redeploy. With `fcm` and no key the tourist backend does not start; an unknown provider does not start either.
 - `OBJECT_STORAGE_ACCESS_KEY` and `OBJECT_STORAGE_SECRET_KEY` for RustFS. The
   admin backend creates the bucket (`OBJECT_STORAGE_BUCKET`, default `traveler`).
 
 Only staff listed in the admin database can use the admin web app. Until staff
 accounts can be managed in the app, give a person a staff role with
 `./seed-staff.sh <authentik-username> <role>` (see "Test users" above).
+
+## Data exports and account deletion (US-10)
+
+The tourist backend writes the personal data exports of tourists to the same
+object storage as the photos: bucket `OBJECT_STORAGE_BUCKET`, key
+`exports/{userId}/{exportId}.json`, with the same `OBJECT_STORAGE_ACCESS_KEY` and
+`OBJECT_STORAGE_SECRET_KEY` (RustFS root key, so it can write). There is nothing
+more to set up, but:
+
+- The bucket must exist: the admin backend creates it when it starts, so start it
+  at least once before tourists request exports.
+- Exports are kept for 7 days (`TRAVELER_ACCOUNT_EXPORT_RETENTION`, default
+  `7d`); an hourly job deletes expired files and rows. If the storage is down,
+  exports fail and are retried 3 times, and the download answers 503.
+- Account deletion: `DELETE /me` deactivates the account at once, and a daily job
+  (03:30 UTC) deletes it after `TRAVELER_ACCOUNT_DELETION_GRACE_PERIOD` (default
+  `7d`, must be less than 30 days) with all its rows, and deletes its export
+  files first. The files of a deleted account must not stay in the bucket: if
+  the storage is down, the account is kept and the job retries the next day.
+- Database backups still hold the data of a deleted account. Keep them no longer
+  than 30 days, so that the data is gone within 30 days (AC-43).
+- The tourist backend's migration V7 adds the columns for this; it runs when the
+  backend starts, like the others.
+
+The test environment's bucket is not public: files are only reachable through the
+tourist backend, which streams a file to its owner after checking the token.
 
 ## Check a deployment
 

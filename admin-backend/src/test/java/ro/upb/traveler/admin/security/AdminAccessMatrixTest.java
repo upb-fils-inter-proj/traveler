@@ -19,18 +19,23 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import ro.upb.traveler.admin.attraction.AttractionService;
+import ro.upb.traveler.admin.attraction.DangerService;
+import ro.upb.traveler.admin.features.FeatureAdminService;
 import ro.upb.traveler.admin.inbox.InboxService;
 import ro.upb.traveler.admin.partner.PartnerService;
 import ro.upb.traveler.admin.reward.RewardService;
 import ro.upb.traveler.admin.staff.StaffAccountService;
 import ro.upb.traveler.admin.statistics.StatisticsService;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
+import ro.upb.traveler.admin.tourist.TouristService;
+import ro.upb.traveler.admin.touristclient.api.AttractionsApi;
 
 /**
  * Walks every mapped /admin endpoint and checks who may call it. The table below is the decision: a
@@ -41,14 +46,20 @@ import ro.upb.traveler.admin.testsupport.AdminTestBeans;
 @Import({
   SecurityConfig.class,
   AttractionService.class,
+  DangerService.class,
   StaffAccountService.class,
   PartnerService.class,
   RewardService.class,
   InboxService.class,
   StatisticsService.class,
+  TouristService.class,
+  FeatureAdminService.class,
   AdminTestBeans.class
 })
 class AdminAccessMatrixTest {
+
+  /** The tourist backend client used by the danger flow. */
+  @MockitoBean private AttractionsApi touristAttractions;
 
   private static final String PARTNER = "partner";
   private static final String CITY_ADMIN = "city_admin";
@@ -59,16 +70,18 @@ class AdminAccessMatrixTest {
    * decides.
    */
   private static final Map<String, Set<String>> ALLOWED =
-      Map.of(
-          "/admin/me", Set.of(PARTNER, CITY_ADMIN, TRAVELER_ADMIN),
-          "/admin/attractions", Set.of(CITY_ADMIN, TRAVELER_ADMIN),
-          "/admin/staff", Set.of(TRAVELER_ADMIN),
-          "/admin/partners", Set.of(TRAVELER_ADMIN),
-          "/admin/rewards", Set.of(TRAVELER_ADMIN),
-          "/admin/reward-removals", Set.of(TRAVELER_ADMIN),
-          "/admin/my-store", Set.of(PARTNER),
-          "/admin/statistics", Set.of(CITY_ADMIN, TRAVELER_ADMIN),
-          "/admin/statistics/rewards", Set.of(TRAVELER_ADMIN));
+      Map.ofEntries(
+          Map.entry("/admin/me", Set.of(PARTNER, CITY_ADMIN, TRAVELER_ADMIN)),
+          Map.entry("/admin/attractions", Set.of(CITY_ADMIN, TRAVELER_ADMIN)),
+          Map.entry("/admin/staff", Set.of(TRAVELER_ADMIN)),
+          Map.entry("/admin/partners", Set.of(TRAVELER_ADMIN)),
+          Map.entry("/admin/rewards", Set.of(TRAVELER_ADMIN)),
+          Map.entry("/admin/reward-removals", Set.of(TRAVELER_ADMIN)),
+          Map.entry("/admin/features", Set.of(TRAVELER_ADMIN)),
+          Map.entry("/admin/my-store", Set.of(PARTNER)),
+          Map.entry("/admin/statistics", Set.of(CITY_ADMIN, TRAVELER_ADMIN)),
+          Map.entry("/admin/statistics/rewards", Set.of(TRAVELER_ADMIN)),
+          Map.entry("/admin/tourists", Set.of(TRAVELER_ADMIN)));
 
   private static final Map<String, RequestPostProcessor> TOKENS =
       Map.of(PARTNER, partner(), CITY_ADMIN, cityAdmin(), TRAVELER_ADMIN, travelerAdmin());
@@ -150,6 +163,7 @@ class AdminAccessMatrixTest {
             "GET /admin/attractions",
             "POST /admin/attractions",
             "PUT /admin/attractions/{id}/photo",
+            "PUT /admin/attractions/{id}/danger",
             "GET /admin/staff",
             "POST /admin/staff",
             "PUT /admin/staff/{id}/role",
@@ -172,7 +186,10 @@ class AdminAccessMatrixTest {
             "GET /admin/my-store/rewards",
             "POST /admin/my-store/rewards/{rewardId}/removal",
             "GET /admin/statistics",
-            "GET /admin/statistics/rewards");
+            "GET /admin/statistics/rewards",
+            "GET /admin/tourists",
+            "POST /admin/tourists/{id}/deactivate",
+            "POST /admin/tourists/{id}/reactivate");
   }
 
   @Test

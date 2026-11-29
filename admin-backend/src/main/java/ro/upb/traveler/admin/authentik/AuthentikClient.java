@@ -30,6 +30,9 @@ public interface AuthentikClient {
 
   void removeFromGroup(int pk, String groupName);
 
+  /** Checks that the API answers (health monitor). Does nothing while it is not configured. */
+  default void ping() {}
+
   /** A new one-time recovery link that opens in the browser of the staff member. */
   String createRecoveryLink(int pk);
 }

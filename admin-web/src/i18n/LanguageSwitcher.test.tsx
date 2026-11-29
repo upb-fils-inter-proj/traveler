@@ -47,7 +47,7 @@ describe('language switch', () => {
     await userEvent.selectOptions(screen.getByRole('combobox'), 'ro')
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Partener')
-    expect(screen.getByText('Această secțiune este goală deocamdată.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Mergi la Magazine partenere' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Navigare principală' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Administrator de oraș' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Administrare turiști' })).toBeInTheDocument()
@@ -60,7 +60,7 @@ describe('language switch', () => {
     await userEvent.selectOptions(screen.getByRole('combobox'), 'en')
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Partner')
-    expect(screen.getByText('This section is empty for now.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to Partner stores' })).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('en')
   })
 

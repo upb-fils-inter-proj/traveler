@@ -26,6 +26,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import ro.upb.traveler.tourist.account.AccountService;
 import ro.upb.traveler.tourist.internal.AppUsersInternalController;
 import ro.upb.traveler.tourist.internal.AttractionsInternalController;
 import ro.upb.traveler.tourist.internal.StatusInternalController;
@@ -88,6 +89,8 @@ class TouristInternalApiContractTest {
   @Autowired private MockMvc mvc;
   @Autowired private RequestMappingHandlerMapping handlerMapping;
   @MockitoBean private CurrentUserResolver resolver;
+  @MockitoBean private AccountService accountService;
+  @MockitoBean private ro.upb.traveler.tourist.danger.DangerService danger;
 
   private void assertValid(Request request, int status, String body) {
     SimpleResponse.Builder response = SimpleResponse.Builder.status(status);

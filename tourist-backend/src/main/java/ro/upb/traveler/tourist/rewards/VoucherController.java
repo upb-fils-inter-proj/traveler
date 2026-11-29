@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import ro.upb.traveler.tourist.auth.CurrentUser;
+import ro.upb.traveler.tourist.features.Feature;
+import ro.upb.traveler.tourist.features.RequiresFeature;
 
 /** Redeeming points for a voucher and the voucher list. */
 @RestController
@@ -29,6 +31,7 @@ class VoucherController {
    * again with the same voucher ({@code Idempotent-Replayed: true}) and deducts nothing.
    */
   @PostMapping("/vouchers")
+  @RequiresFeature(Feature.MARKETPLACE)
   ResponseEntity<VoucherDto> redeem(
       CurrentUser user,
       @RequestHeader(name = IDEMPOTENCY_KEY, required = false) String idempotencyKey,
@@ -43,6 +46,7 @@ class VoucherController {
 
   /** The tourist's vouchers, newest first. */
   @GetMapping("/me/vouchers")
+  @RequiresFeature(Feature.VOUCHERS)
   List<VoucherDto> mine(CurrentUser user) {
     return vouchers.list(user.id());
   }

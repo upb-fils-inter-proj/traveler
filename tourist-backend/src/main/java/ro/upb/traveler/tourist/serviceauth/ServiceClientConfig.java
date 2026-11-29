@@ -15,7 +15,7 @@ import org.springframework.web.client.RestClient;
 public class ServiceClientConfig {
 
   /** Longest wait for the token endpoint, to connect and to answer. */
-  static final Duration TOKEN_TIMEOUT = Duration.ofSeconds(2);
+  static final Duration TOKEN_TIMEOUT = Duration.ofMillis(500);
 
   @Bean
   ServiceTokenProvider serviceTokenProvider(ServiceClientProperties properties) {

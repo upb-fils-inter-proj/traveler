@@ -6,19 +6,22 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import ro.upb.traveler.tourist.routes.RouteTracker;
 
 /**
- * Writes a claim: progress, points ledger, balance, route link and outbox event, all in one
- * transaction. The profile row is locked first, so two scans of the same account run one after the
- * other and the balance always equals the ledger.
+ * Writes a claim: progress, points ledger, balance, route link, route completion and outbox event,
+ * all in one transaction. The profile row is locked first, so two scans of the same account run one
+ * after the other and the balance always equals the ledger.
  */
 @Repository
 class ClaimRecorder {
 
   private final JdbcClient jdbc;
+  private final RouteTracker routes;
 
-  ClaimRecorder(JdbcClient jdbc) {
+  ClaimRecorder(JdbcClient jdbc, RouteTracker routes) {
     this.jdbc = jdbc;
+    this.routes = routes;
   }
 
   /**
@@ -35,23 +38,9 @@ class ClaimRecorder {
             .orElseThrow(() -> new ClaimException(ClaimError.PROFILE_INCOMPLETE));
 
     // A stop of today's active route keeps the points pinned when the route was made.
-    // TODO(US-05): when the route is complete (every stop claimed), add the route bonus.
-    Optional<PinnedStop> stop =
-        jdbc.sql(
-                """
-                select r.id as route_id, s.pinned_points
-                from routes r
-                join route_stops s on s.route_id = r.id
-                where r.user_id = :user and r.status = 'active'
-                  and r.route_date = (now() at time zone 'Europe/Bucharest')::date
-                  and s.attraction_id = :attraction
-                """)
-            .param("user", userId)
-            .param("attraction", attraction.id())
-            .query((rs, row) -> new PinnedStop(rs.getObject("route_id", UUID.class), rs.getInt(2)))
-            .optional();
-    int points = stop.map(PinnedStop::points).orElse(attraction.pointValue());
-    UUID routeId = stop.map(PinnedStop::routeId).orElse(null);
+    Optional<RouteTracker.PinnedStop> stop = routes.findStop(userId, attraction.id());
+    int points = stop.map(RouteTracker.PinnedStop::points).orElse(attraction.pointValue());
+    UUID routeId = stop.map(RouteTracker.PinnedStop::routeId).orElse(null);
 
     Instant claimedAt =
         jdbc.sql(
@@ -89,6 +78,11 @@ class ClaimRecorder {
         .param("user", userId)
         .update();
 
+    // The last stop of the route: completes it and adds the 50% bonus (ledger and balance).
+    Optional<RouteTracker.Completion> completion =
+        routeId == null ? Optional.empty() : routes.onClaimed(userId, routeId);
+    int bonus = completion.map(RouteTracker.Completion::bonusPoints).orElse(0);
+
     // Anonymous: no user id, no route. The sender wraps it with event_id and created_at.
     jdbc.sql(
             """
@@ -103,8 +97,12 @@ class ClaimRecorder {
         .param("claimedAt", claimedAt.toString())
         .update();
 
-    return new ClaimResult(attraction.id(), points, balance + points, claimedAt);
+    return new ClaimResult(
+        attraction.id(),
+        points,
+        balance + points + bonus,
+        claimedAt,
+        completion.isPresent(),
+        bonus);
   }
-
-  private record PinnedStop(UUID routeId, int points) {}
 }

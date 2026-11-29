@@ -5,8 +5,8 @@ Traveler mobile app for tourists.
 Its backend is [`tourist-backend/`](../tourist-backend). Tourists sign in
 through the Traveler app OIDC application in authentik.
 
-This is the skeleton of the app: the bottom bar, the map of Sinaia, and the
-local database. The other screens are empty placeholders.
+This is the skeleton of the app: sign-in, the bottom bar, the map of Sinaia and
+the local database. The other screens are empty placeholders.
 
 ## Stack
 
@@ -62,8 +62,8 @@ xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration Debug \
 | Path | Content |
 | ---- | ------- |
 | `shared/` | Kotlin Multiplatform module with the UI, navigation, map and database |
-| `shared/src/commonMain` | Code for both platforms: `App.kt`, `navigation/`, `ui/`, `map/`, `data/`, the SQLDelight schema in `sqldelight/` and the texts in `composeResources/` |
-| `shared/src/androidMain`, `iosMain` | Platform code: database drivers and the iOS entry point |
+| `shared/src/commonMain` | Code for both platforms: `App.kt`, `navigation/`, `ui/`, `map/`, `auth/`, `api/`, `data/`, the SQLDelight schema in `sqldelight/` and the texts in `composeResources/` |
+| `shared/src/androidMain`, `iosMain` | Platform code: database drivers, token storage, browser sessions, network checks and the iOS entry point |
 | `shared/src/commonTest`, `androidHostTest` | Unit tests (the database tests use an in-memory SQLite) |
 | `androidApp/` | Android application: manifest, icons and `MainActivity` |
 | `iosApp/` | Xcode project with the SwiftUI shell that hosts the shared Compose UI |
@@ -90,6 +90,91 @@ TRAVELER_MAP_STYLE_URL=https://example.com/style.json ./gradlew assembleDebug
 Or put `traveler.mapStyleUrl=...` in `~/.gradle/gradle.properties`. Keep the
 attribution of the new provider visible. Do not put an API key in a file that is
 committed.
+
+## Sign-in
+
+Tourists sign in with the "Traveler app" provider of authentik: a public client
+(`traveler-app`), authorization code with PKCE (S256), scopes
+`openid profile email offline_access`. Access tokens last 15 minutes and refresh
+tokens 30 days. Sign-in is with authentik accounts for now. Google sign-in comes
+later through authentik and needs no change in the app.
+
+The code is in `shared/src/commonMain/kotlin/ro/upb/traveler/auth` (flow) and
+`.../api` (backend calls).
+
+Flow:
+
+1. The login button first checks the network and that the discovery document of
+   the provider answers within 1.5 s (`ConnectivityGate`). If not, the app shows
+   "no internet" or "sign-in service unavailable" within 2 s and does not open
+   the provider page.
+2. The system browser opens the provider page (Android: Custom Tabs, iOS:
+   `ASWebAuthenticationSession`). The redirect `ro.upb.traveler:/oauth2redirect`
+   brings the code back. The `state` is checked, then the code is exchanged.
+3. `POST /auth/session` starts the session on the backend. The answer decides the
+   screen: `profileComplete=true` opens the map, `false` the placeholder "Complete
+   your profile" (route `complete-profile`, built in US-02.4), and 403
+   (deactivated account) the login screen with a message.
+4. At the next start, a refresh token that is under 30 days old is used to go
+   straight to the app (refresh if the access token has expired, then
+   `POST /auth/session`). The 30 days count from the login, or from the last
+   refresh that returned a new refresh token. If the provider refuses the token,
+   the login screen opens.
+5. Sign out (Profile tab) revokes the refresh token, calls `POST /auth/logout`
+   (both best effort, 1.5 s at most), deletes the tokens and shows the login
+   screen.
+
+`ApiClient` adds `Authorization: Bearer` to every backend call. On 401 it
+refreshes the token once and repeats the call. If that fails, the login screen
+opens. New features call `apiClient.request("/path")`. The backend answers 403
+("No session for this account") to every call except `/auth/session` until the
+session is started, which happens at each login and cold start.
+
+Errors on the login screen are in Romanian (default) and English: cancelled,
+no internet, provider unavailable, account deactivated, session expired and
+unknown.
+
+### Why not AppAuth
+
+The spec names AppAuth. The OIDC steps are in common Kotlin instead (Ktor, about
+300 lines, all covered by tests with a mock server), and only the browser part
+is native. Reasons: AppAuth-Android and AppAuth-iOS have different APIs, so each
+would need its own wrapper and the token logic would exist twice; AppAuth-iOS
+comes as a CocoaPods or Swift package, which means editing the Xcode project by
+hand, and the iOS build only runs in CI. The native parts are small:
+`CustomTabsBrowserSession` (androidx.browser) and
+`WebAuthenticationBrowserSession` (AuthenticationServices from Kotlin/Native).
+The ID token is not used: the backend validates the access token.
+
+### Token storage
+
+- Android: the tokens are JSON, encrypted with AES-256-GCM. The key lives in the
+  Android Keystore (alias `traveler_token_key`) and never leaves it. The file is
+  `auth_tokens.bin` in the app's no-backup folder. `EncryptedSharedPreferences`
+  is deprecated and not used. A file that cannot be decrypted counts as empty.
+- iOS: one generic password item in the Keychain, readable after the first
+  unlock and only on this device (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`).
+
+Nothing else stores or logs tokens.
+
+### Settings
+
+Set at build time, like the map style: a Gradle property (`-P...` or
+`~/.gradle/gradle.properties`) or an environment variable.
+
+| Setting | Gradle property | Environment variable | Default |
+| ------- | --------------- | -------------------- | ------- |
+| Issuer | `traveler.oidcIssuer` | `TRAVELER_OIDC_ISSUER` | `https://traveller-auth.lucasain.dev/application/o/traveler-app/` |
+| API base URL | `traveler.apiBaseUrl` | `TRAVELER_API_BASE_URL` | `https://traveller.lucasain.dev` |
+| Redirect URI | `traveler.oidcRedirectUri` | `TRAVELER_OIDC_REDIRECT_URI` | `ro.upb.traveler:/oauth2redirect` |
+
+The discovery document is read from `<issuer>/.well-known/openid-configuration`.
+Its issuer must equal the setting and its endpoints must use https. The scheme of
+the redirect URI is also put in the Android manifest.
+
+Server side: the provider "Traveler app" in authentik reads its redirect URI from
+`TRAVELER_APP_REDIRECT_URI`. It must be `ro.upb.traveler:/oauth2redirect`, the
+same value as the app. If you change one, change the other.
 
 ## Local database
 
