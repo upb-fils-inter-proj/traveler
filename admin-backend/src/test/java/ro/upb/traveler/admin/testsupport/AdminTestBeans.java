@@ -5,11 +5,14 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.time.Clock;
+import java.time.Duration;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.transaction.support.TransactionOperations;
 import ro.upb.traveler.admin.authentik.AuthentikProperties;
+import ro.upb.traveler.admin.features.FeatureFlagService;
 import ro.upb.traveler.admin.partner.PartnerRepository;
 import ro.upb.traveler.admin.qr.QrCodeService;
 import ro.upb.traveler.admin.reward.RewardRepository;
@@ -44,6 +47,17 @@ public class AdminTestBeans {
   @Bean
   public RewardRepository rewardRepository(InMemoryRewardStore store) {
     return store.rewardRepository;
+  }
+
+  @Bean
+  public InMemoryFeatureFlags featureFlagTable() {
+    return new InMemoryFeatureFlags();
+  }
+
+  @Bean
+  public FeatureFlagService featureFlagService(InMemoryFeatureFlags table) {
+    // No caching: a test sees a change at once.
+    return new FeatureFlagService(table, Clock.systemUTC(), Duration.ZERO);
   }
 
   @Bean

@@ -48,7 +48,7 @@ public final class TestTokens {
     return token(ISSUER, List.of(AUDIENCE), subject, Instant.now().plusSeconds(300));
   }
 
-  String token(String issuer, List<String> audience, String subject, Instant expiresAt) {
+  public String token(String issuer, List<String> audience, String subject, Instant expiresAt) {
     try {
       JWTClaimsSet claims =
           new JWTClaimsSet.Builder()

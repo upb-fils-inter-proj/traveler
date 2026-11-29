@@ -70,6 +70,15 @@ class UserStatusCache {
     }
   }
 
+  /** Removes only the status. The token identity keeps pointing to the same user id. */
+  void evictStatus(UUID id) {
+    try {
+      redis.delete(statusKey(id));
+    } catch (RuntimeException e) {
+      warn(e);
+    }
+  }
+
   private static void warn(RuntimeException e) {
     log.warn("Redis is not available, using the database for the account status: {}", e.toString());
   }

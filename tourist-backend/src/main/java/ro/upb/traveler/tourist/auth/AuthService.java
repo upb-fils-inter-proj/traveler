@@ -1,5 +1,6 @@
 package ro.upb.traveler.tourist.auth;
 
+import java.util.UUID;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
@@ -36,5 +37,13 @@ public class AuthService {
     users
         .findByIdentity(issuer, token.getSubject())
         .ifPresent(user -> cache.evict(issuer, token.getSubject(), user.id()));
+  }
+
+  /**
+   * Forgets the cached status of the account, so the next request reads it from the database. Call
+   * it after the status changed, e.g. after the profile made the account active.
+   */
+  public void evictStatus(UUID userId) {
+    cache.evictStatus(userId);
   }
 }
