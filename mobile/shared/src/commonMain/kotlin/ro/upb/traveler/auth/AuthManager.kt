@@ -74,9 +74,9 @@ class AuthManager(
 
     /**
      * Revokes the refresh token and ends the session on the backend (both best effort, together at most
-     * [logoutTimeoutMs]), deletes the stored tokens and shows the login screen.
+     * [logoutTimeoutMs]; [beforeSignOut] runs first, while the session is still valid), deletes the stored tokens and shows the login screen.
      */
-    fun logout() {
+    fun logout(beforeSignOut: suspend () -> Unit = {}) {
         val current = mutableState.value as? AuthState.SignedIn ?: return
         if (current.signingOut) return
         mutableState.value = current.copy(signingOut = true)
@@ -85,6 +85,8 @@ class AuthManager(
                 val stored = tokens.current()
                 if (stored != null) {
                     withTimeoutOrNull(logoutTimeoutMs) {
+                        // First, because it needs the session that the next call ends (it deletes the push token).
+                        bestEffort { withTimeoutOrNull(BEFORE_SIGN_OUT_TIMEOUT_MS) { beforeSignOut() } }
                         coroutineScope {
                             launch { bestEffort { stored.refreshToken?.let { oidc.revoke(it) } } }
                             launch { bestEffort { api.logout(stored.accessToken) } }
@@ -188,6 +190,9 @@ class AuthManager(
     private companion object {
         /** The whole logout, with the revocation and the call to the backend, must end within 2 seconds. */
         const val LOGOUT_TIMEOUT_MS = 1_500L
+
+        /** The share of it that [AuthManager.logout] gives to its `beforeSignOut` step. */
+        const val BEFORE_SIGN_OUT_TIMEOUT_MS = 600L
         val NETWORK_KINDS = setOf(OidcException.Kind.Network, OidcException.Kind.Unavailable)
     }
 }

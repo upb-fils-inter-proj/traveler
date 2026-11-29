@@ -267,6 +267,18 @@ class AuthManagerTest {
     }
 
     @Test
+    fun logoutRunsTheStepBeforeSignOutBeforeTheSessionIsEnded() = runTest {
+        store.tokens = stored()
+        val m = manager().also { it.start() }
+        m.settled()
+        var requestsSeenByTheStep = -1
+        m.logout(beforeSignOut = { requestsSeenByTheStep = rec.to("/auth/logout").size })
+        m.state.first { it is AuthState.SignedOut }
+        assertEquals(0, requestsSeenByTheStep)
+        assertEquals(1, rec.to("/auth/logout").size)
+    }
+
+    @Test
     fun logoutEndsWithin2SecondsEvenIfTheServersDoNotAnswer() = runTest {
         store.tokens = stored()
         val m = manager().also { it.start() }
