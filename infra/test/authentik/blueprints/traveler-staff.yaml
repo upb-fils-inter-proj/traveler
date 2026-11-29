@@ -1,0 +1,129 @@
+# yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+#
+# Staff accounts of the Traveler admin application in authentik 2026.8.5:
+#   1. the two staff groups and the role of the admin backend,
+#   2. two-factor authentication for administrators (the authorization flow of
+#      the Traveler admin provider, see traveler.yaml),
+#   3. the recovery flow behind the "setup link" and the brand's recovery flow,
+#   4. the service account the admin backend uses to manage staff accounts.
+# The worker applies this file on its own. See ../../DEPLOY.md, "Staff accounts
+# and two-factor authentication".
+version: 1
+metadata:
+  name: Traveler - Staff access
+entries:
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Brand
+      required: false
+
+  # ---------------------------------------------------------------- groups
+  # The admin backend puts every staff user in exactly one of these groups,
+  # according to the role it keeps in the admin database. They grant nothing
+  # inside authentik; they only decide who is asked for a second factor.
+  # The role of the admin backend (defined first, the groups attach object-level
+  # permissions to it) may view these two groups and change their members.
+  - model: authentik_rbac.role
+    id: backend-role
+    identifiers:
+      name: traveler-admin-backend-api
+    attrs:
+      # On all users: view, add, change (this is how an account is deactivated)
+      # and reset password (this is what creates a recovery link). Nothing else:
+      # no deleting users, no editing groups, flows, providers or applications.
+      permissions:
+        - authentik_core.view_user
+        - authentik_core.add_user
+        - authentik_core.change_user
+        - authentik_core.reset_user_password
+  - model: authentik_core.group
+    id: administrators-group
+    identifiers:
+      name: traveler-administrators
+    attrs:
+      is_superuser: false
+      attributes:
+        notes: City Administrators and Traveler Administration. Must use two-factor authentication.
+    permissions:
+      - permission: authentik_core.view_group
+        role: !KeyOf backend-role
+      - permission: authentik_core.add_user_to_group
+        role: !KeyOf backend-role
+      - permission: authentik_core.remove_user_from_group
+        role: !KeyOf backend-role
+  - model: authentik_core.group
+    id: partners-group
+    identifiers:
+      name: traveler-partners
+    attrs:
+      is_superuser: false
+      attributes:
+        notes: Partner stores. No second factor.
+    permissions:
+      - permission: authentik_core.view_group
+        role: !KeyOf backend-role
+      - permission: authentik_core.add_user_to_group
+        role: !KeyOf backend-role
+      - permission: authentik_core.remove_user_from_group
+        role: !KeyOf backend-role
+
+  # ------------------------------------------------- two-factor authentication
+  # The authorization flow of the Traveler admin provider. authentik runs it
+  # every time the admin web app asks for a token, whatever flow created the
+  # browser session, and sessions are shared between applications. A session
+  # that signed in without a second factor (for example through the Traveler
+  # app) therefore does not get a Traveler admin token for an administrator.
+  # The validation stage is bound to the group, so partners and everybody else
+  # pass straight through (implicit consent, like the default flow).
+  - model: authentik_stages_authenticator_totp.authenticatortotpstage
+    id: totp-setup-stage
+    identifiers:
+      name: traveler-admin-totp-setup
+    attrs:
+      friendly_name: Traveler admin
+      digits: 6
+  - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
+    id: mfa-validate-stage
+    identifiers:
+      name: traveler-admin-mfa-validate
+    attrs:
+      device_classes: [totp, webauthn]
+      # No device yet: the person enrols a TOTP device in the same flow.
+      not_configured_action: configure
+      configuration_stages:
+        - !KeyOf totp-setup-stage
+      # Ask every time: a code used a moment ago in another session does not count.
+      last_auth_threshold: seconds=0
+      webauthn_user_verification: preferred
+  - model: authentik_flows.flow
+    id: admin-authorization-flow
+    identifiers:
+      slug: traveler-admin-authorization
+    attrs:
+      name: Traveler admin authorization
+      title: Sign in to Traveler admin
+      designation: authorization
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    id: mfa-validate-binding
+    identifiers:
+      target: !KeyOf admin-authorization-flow
+      stage: !KeyOf mfa-validate-stage
+      order: 10
+    attrs:
+      evaluate_on_plan: true
+      re_evaluate_policies: false
+      policy_engine_mode: any
+      invalid_response_action: retry
+  # The stage runs only when the user is in traveler-administrators.
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf mfa-validate-binding
+      group: !KeyOf administrators-group
+      order: 0
+    attrs:
+      negate: false
+      enabled: true
+      timeout: 30
+      failure_result: false

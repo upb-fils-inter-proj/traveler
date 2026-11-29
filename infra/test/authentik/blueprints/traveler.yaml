@@ -31,13 +31,21 @@ entries:
         name: System - OAuth2 Provider - Scopes
       required: false
 
+  # The authorization flow of the Traveler admin provider (two-factor
+  # authentication for administrators) is defined in traveler-staff.yaml.
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Traveler - Staff access
+      required: true
+
   # Staff accounts, used by the admin web app (admin-web/).
   - model: authentik_providers_oauth2.oauth2provider
     id: traveler-admin-provider
     identifiers:
       name: Traveler admin
     attrs:
-      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      authorization_flow: !Find [authentik_flows.flow, [slug, traveler-admin-authorization]]
       invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
       client_type: public
       client_id: traveler-admin

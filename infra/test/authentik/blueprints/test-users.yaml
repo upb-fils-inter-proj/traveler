@@ -10,6 +10,11 @@ version: 1
 metadata:
   name: Traveler - Test users
 entries:
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Traveler - Staff access
+      required: true
   - model: authentik_core.user
     identifiers:
       username: traveler-test-tourist
@@ -23,6 +28,8 @@ entries:
     identifiers:
       username: traveler-test-partner
     attrs:
+      groups:
+        - !Find [authentik_core.group, [name, traveler-partners]]
       name: Test Partner
       email: traveler-test-partner@test.traveller.invalid
       is_active: true
@@ -32,6 +39,8 @@ entries:
     identifiers:
       username: traveler-test-city-admin
     attrs:
+      groups:
+        - !Find [authentik_core.group, [name, traveler-administrators]]
       name: Test City Admin
       email: traveler-test-city-admin@test.traveller.invalid
       is_active: true
@@ -41,6 +50,8 @@ entries:
     identifiers:
       username: traveler-test-traveler-admin
     attrs:
+      groups:
+        - !Find [authentik_core.group, [name, traveler-administrators]]
       name: Test Traveler Admin
       email: traveler-test-traveler-admin@test.traveller.invalid
       is_active: true
