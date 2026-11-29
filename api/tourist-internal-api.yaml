@@ -544,3 +544,11 @@ components:
             - VOUCHER_EXPIRED
             - WRONG_STORE
             - INVALID_VOUCHER
+        usedAt:
+          type: string
+          format: date-time
+          description: With `VOUCHER_USED`, when the voucher was used
+        expiresAt:
+          type: string
+          format: date-time
+          description: With `VOUCHER_EXPIRED`, when the voucher expired
