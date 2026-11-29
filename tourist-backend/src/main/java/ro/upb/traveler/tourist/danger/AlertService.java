@@ -20,10 +20,11 @@ import ro.upb.traveler.tourist.routes.RouteTracker;
  * is one small indexed query.
  *
  * <p>An alert is returned while its attraction is flagged and is a stop of the active route of
- * today, when it was flagged after {@code since}. {@code serverTime} is the time of the answer
- * minus {@value #OVERLAP_SECONDS} seconds: an alert is stamped when its transaction starts and
- * becomes visible when it commits, and the small overlap keeps a poll in between from missing it.
- * The app can therefore get an alert twice and shows it once per attraction and {@code flaggedAt}.
+ * today, when it was flagged after {@code since} (after the route was made when there is none).
+ * {@code serverTime} is the time of the answer minus {@value #OVERLAP_SECONDS} seconds: an alert is
+ * stamped when its transaction starts and becomes visible when it commits, and the small overlap
+ * keeps a poll in between from missing it. The app can therefore get an alert twice and shows it
+ * once per attraction and {@code flaggedAt}.
  */
 @Service
 class AlertService {
@@ -40,7 +41,11 @@ class AlertService {
     this.clock = clock;
   }
 
-  /** Empty when the user has no active route of today (answered as 204). */
+  /**
+   * Empty when the user has no active route of today (answered as 204). Without {@code since} (the
+   * first poll of the app) only the alerts flagged after the route was made are returned, never a
+   * warning from before it.
+   */
   @Transactional(readOnly = true)
   Optional<AlertsDto> alerts(UUID userId, Instant since) {
     Instant now = clock.instant();
@@ -54,7 +59,7 @@ class AlertService {
             .optional()
             .orElse("ro");
     boolean english = "en".equals(language);
-    List<AlertDto> alerts =
+    JdbcClient.StatementSpec statement =
         jdbc.sql(
                 """
                 select a.attraction_id, a.name_ro, a.name_en, a.danger_message, a.danger_radius_m,
@@ -66,12 +71,17 @@ class AlertService {
                 join route_stops s on s.route_id = r.id
                 join danger_alerts a on a.attraction_id = s.attraction_id and a.cleared_at is null
                 where r.user_id = :user and r.status = 'active' and r.route_date = :today
-                  and a.flagged_at > :since
+                  and a.flagged_at > %s
                 order by a.flagged_at, a.attraction_id
-                """)
+                """
+                    .formatted(since == null ? "r.created_at" : ":since"))
             .param("user", userId)
-            .param("today", routes.today())
-            .param("since", Timestamp.from(since == null ? Instant.EPOCH : since))
+            .param("today", routes.today());
+    if (since != null) {
+      statement = statement.param("since", Timestamp.from(since));
+    }
+    List<AlertDto> alerts =
+        statement
             .query((rs, row) ->
                 new AlertDto(
                     rs.getObject(1, UUID.class),

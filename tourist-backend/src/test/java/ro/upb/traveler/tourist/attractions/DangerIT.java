@@ -235,13 +235,18 @@ class DangerIT {
 
   /** An active route of today with the given stops (attraction, pinned points). */
   private UUID route(UUID user, Object[]... stops) {
+    return routeCreatedAt("2026-12-15T09:00:00Z", user, stops);
+  }
+
+  private UUID routeCreatedAt(String createdAt, UUID user, Object[]... stops) {
     UUID id = UUID.randomUUID();
     jdbc.update(
-        "insert into routes (id, user_id, target_minutes, total_minutes, route_date)"
-            + " values (?, ?, 60, 45, ?::date)",
+        "insert into routes (id, user_id, target_minutes, total_minutes, route_date, created_at)"
+            + " values (?, ?, 60, 45, ?::date, ?::timestamptz)",
         id,
         user,
-        TODAY);
+        TODAY,
+        createdAt);
     int position = 1;
     for (Object[] stop : stops) {
       jdbc.update(
@@ -549,6 +554,55 @@ class DangerIT {
                 .param("since", "2026-12-15T09:00:00Z")
                 .header(HttpHeaders.AUTHORIZATION, bearer()))
         .andExpect(jsonPath("$.alerts").isEmpty());
+  }
+
+  @Test
+  void withoutSinceOnlyAlertsFlaggedAfterTheRouteWasMadeAreShown() throws Exception {
+    // A warning from 08:00 (still active) and the route made at 09:00: the first poll of the app
+    // has no since and must not show the older warning.
+    jdbc.update(
+        "insert into danger_alerts (attraction_id, name_ro, name_en, lat, lon, danger_message,"
+            + " danger_radius_m, flagged_at) values (?, 'Peleș', 'Peles Castle', 45.36, 25.54,"
+            + " 'Vechi', 100, '2026-12-15T08:00:00Z')",
+        a);
+    routeCreatedAt("2026-12-15T09:00:00Z", touristId, new Object[] {a, 40}, new Object[] {b, 20});
+
+    mvc.perform(get("/routes/current/alerts").header(HttpHeaders.AUTHORIZATION, bearer()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.alerts").isEmpty());
+
+    // The same warning is shown when the route was made before it, also without since.
+    jdbc.update(
+        "update routes set created_at = '2026-12-15T07:30:00Z' where user_id = ?", touristId);
+    mvc.perform(get("/routes/current/alerts").header(HttpHeaders.AUTHORIZATION, bearer()))
+        .andExpect(jsonPath("$.alerts.length()").value(1))
+        .andExpect(jsonPath("$.alerts[0].dangerMessage").value("Vechi"));
+
+    // A flag after the route was made is shown on the first poll.
+    jdbc.update(
+        "update routes set created_at = '2026-12-15T09:00:00Z' where user_id = ?", touristId);
+    publishCatalogue(true, "Nou", 150);
+    flag(a, true, "Nou").andExpect(status().isOk());
+    mvc.perform(get("/routes/current/alerts").header(HttpHeaders.AUTHORIZATION, bearer()))
+        .andExpect(jsonPath("$.alerts.length()").value(1))
+        .andExpect(jsonPath("$.alerts[0].dangerMessage").value("Nou"));
+  }
+
+  @Test
+  void aRouteMadeNowIsStampedWithTheApplicationClock() throws Exception {
+    mvc.perform(
+            post("/routes")
+                .header(HttpHeaders.AUTHORIZATION, bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"lat\":45.3595,\"lon\":25.5427,\"durationMinutes\":60}"))
+        .andExpect(status().isCreated());
+
+    assertThat(
+            count(
+                "select count(*) from routes where user_id = ? and status = 'active'"
+                    + " and created_at = '2026-12-15T10:00:00Z'::timestamptz",
+                touristId))
+        .isEqualTo(1);
   }
 
   @Test

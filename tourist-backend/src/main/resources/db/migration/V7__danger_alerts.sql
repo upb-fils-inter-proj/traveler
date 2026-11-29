@@ -19,3 +19,8 @@ create table danger_alerts (
 
 create index danger_alerts_active_flagged_idx on danger_alerts (flagged_at)
     where cleared_at is null;
+
+-- When the route was made, by the application clock. The alert check shows an app that sends no
+-- "since" only the alerts flagged after this, never a warning from before the route. Routes that
+-- exist when this migration runs get the time of the migration.
+alter table routes add column created_at timestamptz not null default now();

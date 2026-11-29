@@ -63,7 +63,8 @@ class RouteService {
       return RouteDto.empty(minutes);
     }
     UUID id = UUID.randomUUID();
-    routes.insert(id, userId, minutes, result.totalMinutes(), today, result.stops());
+    routes.insert(
+        id, userId, minutes, result.totalMinutes(), today, clock.instant(), result.stops());
     events.generated(result.stops().stream().map(RouteStop::attractionId).toList(), minutes);
     List<StopDto> stops =
         result.stops().stream()
