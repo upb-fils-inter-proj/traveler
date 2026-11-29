@@ -208,3 +208,26 @@ entries:
       default: true
     attrs:
       flow_recovery: !KeyOf staff-setup-flow
+
+  # ------------------------------------------------ admin backend service account
+  # Its role (permissions) is at the top of this file.
+  - model: authentik_core.user
+    id: backend-user
+    identifiers:
+      username: traveler-admin-backend-api
+    attrs:
+      name: Traveler admin backend (API)
+      type: service_account
+      is_active: true
+      path: goauthentik.io/service-accounts
+      roles:
+        - !KeyOf backend-role
+  - model: authentik_core.token
+    identifiers:
+      identifier: traveler-admin-backend-api-token
+    attrs:
+      user: !KeyOf backend-user
+      intent: api
+      expiring: false
+      description: Token of the Traveler admin backend, read from AUTHENTIK_ADMIN_API_TOKEN.
+      key: !Env AUTHENTIK_ADMIN_API_TOKEN
