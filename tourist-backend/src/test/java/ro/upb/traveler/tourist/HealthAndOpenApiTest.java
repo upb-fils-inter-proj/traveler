@@ -14,10 +14,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 /** Runs without a database: the datasource and Flyway are covered by FlywayMigrationIT. */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties =
-        "spring.autoconfigure.exclude="
-            + "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,"
-            + "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration")
+    properties = {
+      "spring.autoconfigure.exclude="
+          + "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,"
+          + "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration",
+      // The scheduled jobs and their ShedLock provider need the database.
+      "traveler.scheduling.enabled=false"
+    })
 class HealthAndOpenApiTest {
 
   @Autowired private TestRestTemplate rest;
