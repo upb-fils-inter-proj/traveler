@@ -737,7 +737,8 @@ class DangerIT {
 
   @Test
   void aPushThatFailsNeverFailsTheCallOrTheAward() throws Exception {
-    route(touristId, new Object[] {a, 40});
+    // Two stops: with only a, the award would complete the route and add the 50% bonus (60).
+    route(touristId, new Object[] {a, 40}, new Object[] {b, 20});
     registerToken(touristId, "android", "failing-" + touristId);
     registerToken(touristId, "ios", "working-" + touristId);
     SENDER.failing.add("failing-" + touristId);
