@@ -70,7 +70,7 @@ backend.
 
 For its own calls to the admin backend, `ServiceTokenProvider` (package
 `serviceauth`) gets a client-credentials token with `traveler.service-client.*`
-(2 second timeouts), keeps it until 30 seconds before it expires, and a
+(0.5 second timeouts), keeps it until 30 seconds before it expires, and a
 `ServiceTokenInterceptor` on the generated client adds it. After a 401 it gets a
 new token and sends the request once more. Setup of authentik: `infra/test/DEPLOY.md`,
 "Service clients".

@@ -40,6 +40,8 @@ Calls between the backends use service tokens of authentik (client credentials):
 | `TRAVELER_INTERNAL_AUTH_PERMIT_ALL` | `true` switches that check off, for local development only (default `false`) |
 | `TRAVELER_SERVICE_CLIENT_TOKEN_URI`, `_CLIENT_ID`, `_CLIENT_SECRET` | This backend as a client of the tourist backend: token endpoint of authentik, `traveler-admin-backend` and its secret. Without a secret calls carry no token |
 | `TRAVELER_TOURIST_BACKEND_BASE_URL`, `_CONNECT_TIMEOUT`, `_READ_TIMEOUT` | Address of the tourist backend (default `http://tourist-backend:8080`) and the timeouts of the calls (default 1s and 5s) |
+| `TRAVELER_HEALTH_INTERVAL` | How often the health monitor runs, default `5s` |
+| `TRAVELER_FEATURES_CACHE_TTL` | How long the feature flags are kept in memory, default `3s` |
 
 Without an issuer and a JWKS URL every token is rejected. The provider's subject
 mode must be the user's UUID (`sub_mode: user_uuid`), because the role is looked
@@ -102,7 +104,7 @@ values ('<issuer URL>', '<authentik user UUID>', '<email>', 'traveler_admin');
 
 ## Endpoints
 
-- `/actuator/health`: health, including the database
+- `/actuator/health`: health, including the database; `/actuator/health/resilience`: circuit breaker states (internal)
 - `/v3/api-docs`: OpenAPI description
 - `/swagger-ui.html`: browsable OpenAPI description
 - `/admin/me`: the signed-in staff member (any role)
@@ -110,6 +112,7 @@ values ('<issuer URL>', '<authentik user UUID>', '<email>', 'traveler_admin');
 - `/admin/staff`: staff accounts and roles (`traveler_admin`), see below
 - `/admin/partners`, `/admin/rewards`, `/admin/reward-removals`: partner stores, rewards and the removal history (`traveler_admin`), see below
 - `/admin/my-store`: the partner's own store and rewards (`partner`), see below
+- `/admin/features`: the feature flags of this backend (`traveler_admin`), see Resilience and feature flags
 - `/internal/v1/...`: the internal API for the tourist backend
   ([`api/internal-api.yaml`](../api/internal-api.yaml)), private network only
 
@@ -148,6 +151,7 @@ endpoint that has no decision in its table.
 | `/admin/partners/**` | no | no | yes |
 | `/admin/rewards/**` | no | no | yes |
 | `/admin/reward-removals` | no | no | yes |
+| `/admin/features/**` | no | no | yes |
 | `/admin/my-store/**` | own store only | no | no |
 
 The role comes from `staff_users`, looked up on every request without a cache, so
@@ -229,6 +233,92 @@ change writes one `audit_log` row: `partner.create|update|status`,
 changed in `reward_assignments`; vouchers live in the tourist database and are
 not touched.
 
+## Resilience and feature flags
+
+NFR-06 and AC-39: when a dependency fails, the part of the admin web app that needs
+it is switched off and marked "temporarily unavailable", and the rest keeps working.
+Three parts: circuit breakers, a health monitor, and the feature flags. The tourist
+backend has the same three for the tourist app, with its own flags and table.
+
+### Circuit breakers
+
+Resilience4j (`resilience4j-spring-boot3`). One breaker per dependency, all with the
+same settings in `application.yml` (`resilience4j.circuitbreaker`):
+
+| Breaker | Calls | Timeouts |
+| --- | --- | --- |
+| `touristBackend` | the generated client: danger flags, voucher redemption, app users, status (a service token that cannot be fetched counts as a failure) | 1 s connect, 5 s read (configurable), token call 2 s |
+| `authentik` | the authentik admin API (staff accounts) and its health check | 5 s connect, 5 s read |
+| `objectStorage` | photo reads, writes and deletes, and the health check (S3) | 2 s connect, 10 s read, 20 s per call |
+
+- The window is the last 10 calls. From 3 calls on, the breaker opens at 50 %
+  failures (connection errors, timeouts, answers 5xx; 4xx does not count) or 80 %
+  slow calls (over 3 s).
+- **Open** for 30 s: calls fail at once (`CallNotPermittedException`), without a
+  connection. Then it turns **half-open** by itself (no call is needed) and lets 2
+  trial calls through: both fine closes it, a failing one opens it again.
+- What the callers answer while it is open (or the dependency is down):
+
+| Dependency | Answer |
+| --- | --- |
+| Tourist backend (voucher scan, danger flags, app users) | `502` with code `UPSTREAM_UNAVAILABLE`, at once. The same answer for a timeout or a refused connection (`ResilienceExceptionHandler`) |
+| authentik (staff endpoints) | `502` "The identity provider did not answer" |
+| Object storage (photos) | `503` "The photo storage is unavailable." |
+
+- Where to see the state: `GET /actuator/health/resilience` shows the state of every
+  breaker. An open breaker does not make `/actuator/health` DOWN. The gateway does
+  not publish `/actuator`, so this stays internal.
+
+### Feature flags
+
+Table `feature_flags` of the admin database (`key`, `enabled`, `reason`, `updated_at`).
+Keys: `scanner` (voucher scan), `danger` (danger flags), `users` (app users),
+`staff` (staff accounts), `photos` (attraction photos). A key without a row is on.
+`FeatureFlagService` keeps the table in memory for 3 s; if the table cannot be read,
+every flag is reported off ("database"). The flags are information for the admin web
+app: the endpoints themselves already answer 502 or 503 at once through the breakers.
+
+`GET /admin/features` (`traveler_admin`):
+
+```json
+{"flags": [{"key": "scanner", "enabled": true, "reason": null, "manual": false}, ... ],
+ "updatedAt": "2026-12-20T10:00:05Z"}
+```
+
+`reason` is `unavailable: <dependency>` for the monitor and `manual: <note>` for an
+administrator. The flags of the tourist app (`checkin`, `routes`, `marketplace`,
+`vouchers`, `profile`, `alerts`) are in the tourist database and its `GET /features`.
+
+### Health monitor
+
+`HealthMonitor` runs every 5 s (ShedLock `health-monitor`, one instance at a time),
+probes the dependencies in parallel, reads the breaker states and writes the flags
+(only when they change). The mapping, in `Dependency` and here:
+
+| Dependency down | Watched through | Flags off |
+| --- | --- | --- |
+| Tourist backend | `GET /internal/v1/status`, `touristBackend` breaker | `scanner`, `danger`, `users` |
+| authentik | one user lookup, `authentik` breaker (skipped while not configured) | `staff` |
+| Object storage | bucket check, `objectStorage` breaker (skipped while not configured) | `photos` |
+| Admin database | the flags cannot be read | all |
+
+A dependency is down when its probe fails or its breaker is open; a half-open breaker
+counts as up. A failure is noticed in one run (5 s) and the flag is written in the same
+run; recovery takes at most about 30 s plus one run, well inside the minute.
+
+### Switching a flag by hand
+
+A flag whose reason starts with `manual:` is never changed by the monitor, on or off.
+
+- `PUT /admin/features/{key}` with `{"enabled": false, "reason": "partner day"}` (reason
+  optional, at most 200 characters) sets it; the stored reason is `manual: partner day`.
+- `DELETE /admin/features/{key}` removes the row and hands the flag back to the monitor.
+- Unknown key: `404` with code `FEATURE_NOT_FOUND`. Both calls write one `audit_log` row
+  (`feature.set`, `feature.release`).
+
+Only the flags of this backend can be changed here. The tourist app's flags are set with
+SQL, see the README of the tourist backend.
+
 ## Internal API
 
 `/internal/**` has its own filter chain (ordered before the one of `/admin`) and its own
@@ -246,7 +336,8 @@ The admin backend calls the tourist backend through a client generated from
 `ServiceTokenProvider` and `ServiceTokenInterceptor` (package `serviceauth`) add a service
 token to every call: a client-credentials token from `traveler.service-client.*` (2 second
 timeouts), kept until 30 seconds before it expires and replaced once after a 401. If
-authentik cannot be reached the call fails with `ServiceTokenException`.
+authentik cannot be reached the call fails with `ServiceTokenException`. Every call goes
+through the `touristBackend` circuit breaker (see Resilience and feature flags).
 `TouristBackendClientContractTest` checks every operation against the YAML.
 
 ### Tourists to admin: rewards and attractions
