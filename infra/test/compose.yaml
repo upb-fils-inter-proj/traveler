@@ -86,7 +86,9 @@ services:
       # Calls between the backends (DEPLOY.md, "Service clients"). Incoming: /internal/** accepts
       # only tokens of the admin backend (client traveler-admin-backend). Outgoing: this backend
       # asks authentik for a token as client traveler-tourist-backend.
-      TRAVELER_INTERNAL_AUTH_ISSUER: ${AUTHENTIK_PUBLIC_URL:?Set AUTHENTIK_PUBLIC_URL in .env}/application/o/traveler-admin-backend/
+      # Service tokens are requested at authentik-server:9000, and authentik builds
+      # the issuer from that host, so it is the internal address here.
+      TRAVELER_INTERNAL_AUTH_ISSUER: http://authentik-server:9000/application/o/traveler-admin-backend/
       TRAVELER_INTERNAL_AUTH_JWK_SET_URI: http://authentik-server:9000/application/o/traveler-admin-backend/jwks/
       TRAVELER_SERVICE_CLIENT_TOKEN_URI: http://authentik-server:9000/application/o/token/
       TRAVELER_SERVICE_CLIENT_CLIENT_ID: traveler-tourist-backend
@@ -142,7 +144,9 @@ services:
       # Calls between the backends (DEPLOY.md, "Service clients"). Incoming: /internal/** accepts
       # only tokens of the tourist backend (client traveler-tourist-backend). Outgoing: this backend
       # asks authentik for a token as client traveler-admin-backend.
-      TRAVELER_INTERNAL_AUTH_ISSUER: ${AUTHENTIK_PUBLIC_URL:?Set AUTHENTIK_PUBLIC_URL in .env}/application/o/traveler-tourist-backend/
+      # Service tokens are requested at authentik-server:9000, and authentik builds
+      # the issuer from that host, so it is the internal address here.
+      TRAVELER_INTERNAL_AUTH_ISSUER: http://authentik-server:9000/application/o/traveler-tourist-backend/
       TRAVELER_INTERNAL_AUTH_JWK_SET_URI: http://authentik-server:9000/application/o/traveler-tourist-backend/jwks/
       TRAVELER_SERVICE_CLIENT_TOKEN_URI: http://authentik-server:9000/application/o/token/
       TRAVELER_SERVICE_CLIENT_CLIENT_ID: traveler-admin-backend
