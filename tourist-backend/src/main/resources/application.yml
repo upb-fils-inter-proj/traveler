@@ -29,6 +29,10 @@ traveler:
     audience: ${TRAVELER_SECURITY_AUDIENCE:traveler-app}
   admin-backend:
     base-url: ${TRAVELER_ADMIN_BACKEND_BASE_URL:http://admin-backend:8080}
+  # Public key that checks the signature of QR tokens (Ed25519, X.509 SubjectPublicKeyInfo DER,
+  # base64). Without it POST /claims answers 503.
+  qr:
+    public-key: ${TRAVELER_QR_PUBLIC_KEY:}
   attractions:
     # After a failed call the admin backend is not asked again for this long.
     retry-backoff: 10s
