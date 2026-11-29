@@ -33,6 +33,13 @@ traveler:
   # base64). Without it POST /claims answers 503.
   qr:
     public-key: ${TRAVELER_QR_PUBLIC_KEY:}
+  # Key that signs the QR tokens of vouchers (Ed25519 private key, PKCS#8 DER, base64). Without
+  # it POST /vouchers answers 503.
+  voucher:
+    signing-key: ${TRAVELER_VOUCHER_SIGNING_KEY:}
+  rewards:
+    # After a failed call the admin backend is not asked again for this long.
+    retry-backoff: 10s
   attractions:
     # After a failed call the admin backend is not asked again for this long.
     retry-backoff: 10s
