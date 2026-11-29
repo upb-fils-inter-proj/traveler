@@ -106,6 +106,9 @@ services:
       TRAVELER_QR_PUBLIC_KEY: ${TRAVELER_QR_PUBLIC_KEY:?Set TRAVELER_QR_PUBLIC_KEY in .env}
       # Signs the QR codes of the vouchers (see .env.example).
       TRAVELER_VOUCHER_SIGNING_KEY: ${TRAVELER_VOUCHER_SIGNING_KEY:?Set TRAVELER_VOUCHER_SIGNING_KEY in .env}
+      # Danger alert pushes: log (no push is sent) or fcm, see DEPLOY.md.
+      TRAVELER_PUSH_PROVIDER: ${TRAVELER_PUSH_PROVIDER:-log}
+      TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON: ${TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON:-}
     depends_on:
       tourist-db:
         condition: service_healthy
