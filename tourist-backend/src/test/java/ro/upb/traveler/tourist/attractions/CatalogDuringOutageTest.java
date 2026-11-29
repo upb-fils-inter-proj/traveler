@@ -156,7 +156,12 @@ class CatalogDuringOutageTest {
     when(recorder.record(user.id, attraction, 12.0)).thenReturn(result);
     ClaimService claimService =
         new ClaimService(
-            new QrTokenVerifier(keys.getPublic()), service, claims, distances, recorder);
+            new QrTokenVerifier(keys.getPublic()),
+            service,
+            claims,
+            distances,
+            recorder,
+            mock(ro.upb.traveler.tourist.routes.RouteTracker.class));
 
     ClaimResult claimed =
         claimService.claim(
