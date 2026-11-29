@@ -39,6 +39,10 @@
     <string name="map_location_not_now">Nu acum</string>
     <string name="map_location_denied">Accesul la locație este oprit, așa că nu putem arăta poziția ta și atracțiile din apropiere. Îl poți porni din setările aplicației.</string>
     <string name="map_location_settings">Setări</string>
+    <string name="location_banner_gps_lost">Semnal GPS pierdut. Îți arătăm ultima poziție cunoscută, iar check-in-ul este oprit până revine semnalul.</string>
+    <string name="location_banner_gps_weak">Semnal GPS slab. Poziția este aproximativă, iar check-in-ul este oprit până devine mai precisă.</string>
+    <string name="location_banner_server_error">Nu am putut trimite poziția ta către server. Încercăm din nou în câteva secunde.</string>
+    <string name="location_banner_recovered">Poziția a fost actualizată.</string>
     <string name="map_checkin_shortcut">Check-in: %1$s</string>
     <string name="card_close">Închide</string>
     <string name="card_photo_description">Fotografie: %1$s</string>

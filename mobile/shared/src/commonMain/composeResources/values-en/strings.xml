@@ -38,6 +38,10 @@
     <string name="map_location_not_now">Not now</string>
     <string name="map_location_denied">Location access is off, so we cannot show your position and the attractions near you. You can turn it on in the app settings.</string>
     <string name="map_location_settings">Settings</string>
+    <string name="location_banner_gps_lost">GPS signal lost. We show your last known position, and check-in is off until the signal is back.</string>
+    <string name="location_banner_gps_weak">Weak GPS signal. Your position is approximate, and check-in is off until it is more precise.</string>
+    <string name="location_banner_server_error">We could not send your position to the server. We will try again in a few seconds.</string>
+    <string name="location_banner_recovered">Your location was updated.</string>
     <string name="map_checkin_shortcut">Check in: %1$s</string>
     <string name="card_close">Close</string>
     <string name="card_photo_description">Photo: %1$s</string>

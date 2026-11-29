@@ -14,7 +14,15 @@ import ro.upb.traveler.data.SyncResult
 import ro.upb.traveler.data.TilePrefetcher
 import ro.upb.traveler.data.createDatabase
 import ro.upb.traveler.db.TravelerDatabase
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.filterNotNull
+import ro.upb.traveler.auth.EpochClock
+import ro.upb.traveler.auth.SystemEpochClock
+import ro.upb.traveler.location.GpsState
+import ro.upb.traveler.location.LocationFeedback
+import ro.upb.traveler.location.LocationSettings
 import ro.upb.traveler.location.LocationTracker
+import ro.upb.traveler.location.LocationUploader
 
 /** What each platform gives to the map: the SQLite driver and the position of the phone. */
 class MapPlatform(
@@ -39,11 +47,18 @@ class MapModule(
     scope: CoroutineScope,
     tiles: TilePrefetcher? = SinaiaTilePrefetcher(),
     language: () -> String = ::apiLanguage,
+    clock: EpochClock = SystemEpochClock,
+    locationSettings: LocationSettings = LocationSettings(),
 ) {
     val cache = AttractionCache(platform.database)
     val tracker: LocationTracker = platform.locationTracker
     val photos = PhotoStore(api, cache)
     val proximity = ProximityMonitor()
+
+    private val uploader = LocationUploader(api::reportLocation, clock, locationSettings)
+
+    /** The banner on top of the map (GPS and server problems) and the dimmed state of the dot. */
+    val feedback = LocationFeedback(scope, tracker.gpsIssue, uploader.serverFailing, locationSettings)
 
     private val sync = CatalogueSync(api, cache, userId, language)
 
@@ -59,6 +74,34 @@ class MapModule(
     suspend fun pollCatalogue(): Nothing = coroutineScope {
         launch { prefetchPhotos() }
         sync.pollForever { result -> if (result is SyncResult.Updated) launch { prefetchPhotos() } }
+    }
+
+    /**
+     * Runs the location tracking until it is cancelled. The app runs it for every tab, only while it is in the
+     * foreground (`repeatOnLifecycle(STARTED)` in `MainContent`): it starts the tracker, sends the latest position to
+     * the backend at most every 5 s, tells the tracker which attractions need the precise GPS, and stops everything
+     * when the app goes to the background.
+     */
+    suspend fun runLocation(): Nothing = coroutineScope {
+        launch {
+            cache.observeAttractions().collect { rows ->
+                tracker.setPrecisionTargets(rows.map { it.toMapAttraction("ro") }.filter { it.canCheckIn }.map { it.position })
+            }
+        }
+        launch {
+            // A position that is shown but not a live fix (the state is LOST) is not sent.
+            tracker.location.filterNotNull().collect { fix -> if (tracker.gpsState.value != GpsState.LOST) uploader.offer(fix) }
+        }
+        launch { uploader.run() }
+        tracker.start()
+        try {
+            awaitCancellation()
+        } finally {
+            // In this order: a banner that disappears because of the stop is not a recovery.
+            feedback.reset()
+            tracker.stop()
+            uploader.reset()
+        }
     }
 
     private suspend fun prefetchPhotos() = photos.prefetch(cache.attractions().mapNotNull { it.photo_key })
