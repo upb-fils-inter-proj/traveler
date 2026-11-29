@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockProvider;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +34,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
+import ro.upb.traveler.tourist.SchedulingConfig;
 import ro.upb.traveler.tourist.auth.TestTokens;
 
 /** POST /me/location, the history rule and the cleanup against PostgreSQL (PostGIS) and Redis. */
@@ -76,7 +78,7 @@ class LocationIT {
   @Autowired private StringRedisTemplate redis;
   @Autowired private LocationService service;
   @Autowired private LocationCleanup cleanup;
-  @Autowired private LockProvider lockProvider;
+  @Autowired private DataSource dataSource;
 
   @BeforeEach
   void resetClock() {
@@ -238,6 +240,8 @@ class LocationIT {
         new LockConfiguration(
             Instant.now(), "it-lock-" + UUID.randomUUID(), Duration.ofMinutes(1), Duration.ZERO);
 
+    // The same provider as the scheduled jobs use (they are switched off in the tests).
+    LockProvider lockProvider = SchedulingConfig.jdbcLockProvider(dataSource);
     Optional<net.javacrumbs.shedlock.core.SimpleLock> first = lockProvider.lock(config);
     assertThat(first).isPresent();
     // A second instance cannot take the same lock while it is held.

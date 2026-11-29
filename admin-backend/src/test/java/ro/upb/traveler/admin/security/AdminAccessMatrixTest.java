@@ -25,6 +25,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import ro.upb.traveler.admin.attraction.AttractionService;
+import ro.upb.traveler.admin.features.FeatureAdminService;
+import ro.upb.traveler.admin.inbox.InboxService;
+import ro.upb.traveler.admin.partner.PartnerService;
+import ro.upb.traveler.admin.reward.RewardService;
 import ro.upb.traveler.admin.staff.StaffAccountService;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
 
@@ -38,6 +42,10 @@ import ro.upb.traveler.admin.testsupport.AdminTestBeans;
   SecurityConfig.class,
   AttractionService.class,
   StaffAccountService.class,
+  PartnerService.class,
+  RewardService.class,
+  InboxService.class,
+  FeatureAdminService.class,
   AdminTestBeans.class
 })
 class AdminAccessMatrixTest {
@@ -51,7 +59,12 @@ class AdminAccessMatrixTest {
       Map.of(
           "/admin/me", Set.of(PARTNER, CITY_ADMIN, TRAVELER_ADMIN),
           "/admin/attractions", Set.of(CITY_ADMIN, TRAVELER_ADMIN),
-          "/admin/staff", Set.of(TRAVELER_ADMIN));
+          "/admin/staff", Set.of(TRAVELER_ADMIN),
+          "/admin/partners", Set.of(TRAVELER_ADMIN),
+          "/admin/rewards", Set.of(TRAVELER_ADMIN),
+          "/admin/reward-removals", Set.of(TRAVELER_ADMIN),
+          "/admin/features", Set.of(TRAVELER_ADMIN),
+          "/admin/my-store", Set.of(PARTNER));
 
   private static final Map<String, RequestPostProcessor> TOKENS =
       Map.of(PARTNER, partner(), CITY_ADMIN, cityAdmin(), TRAVELER_ADMIN, travelerAdmin());
@@ -137,7 +150,23 @@ class AdminAccessMatrixTest {
             "POST /admin/staff",
             "PUT /admin/staff/{id}/role",
             "PUT /admin/staff/{id}/status",
-            "POST /admin/staff/{id}/setup-link");
+            "POST /admin/staff/{id}/setup-link",
+            "GET /admin/partners",
+            "POST /admin/partners",
+            "GET /admin/partners/{id}",
+            "PUT /admin/partners/{id}",
+            "PUT /admin/partners/{id}/status",
+            "GET /admin/rewards",
+            "POST /admin/rewards",
+            "GET /admin/rewards/{id}",
+            "PUT /admin/rewards/{id}",
+            "PUT /admin/rewards/{id}/status",
+            "POST /admin/rewards/{id}/assignments",
+            "POST /admin/rewards/{id}/assignments/{partnerId}/removal",
+            "GET /admin/reward-removals",
+            "GET /admin/my-store",
+            "GET /admin/my-store/rewards",
+            "POST /admin/my-store/rewards/{rewardId}/removal");
   }
 
   @Test
@@ -173,7 +202,12 @@ class AdminAccessMatrixTest {
   void aPathNoRuleNamesIsDeniedToEveryRole() throws Exception {
     for (var token : TOKENS.entrySet()) {
       for (String path :
-          List.of("/admin/rewards", "/admin/staff-extra", "/admin/me/other", "/admin")) {
+          List.of(
+              "/admin/rewards-extra",
+              "/admin/partner",
+              "/admin/staff-extra",
+              "/admin/me/other",
+              "/admin")) {
         int status =
             mvc.perform(request(HttpMethod.GET, path).with(token.getValue()))
                 .andReturn()

@@ -79,8 +79,193 @@ paths:
                         name: Peleș Castle
                         description: A castle in Sinaia
                         history: null
+  /internal/v1/events:
+    post:
+      tags:
+        - internal
+      operationId: postEvents
+      summary: Deliver a batch of anonymous events to the statistics engine
+      description: >-
+        Sent by the outbox job of the tourist backend, at most 500 events per
+        call. The admin backend records the `eventId` of every event it
+        processes, so an event sent again (for example after a timeout) is not
+        counted twice: it is reported in `duplicates`. The batch is processed in
+        one transaction, so either every event is recorded or none is. Events
+        carry no user identity; a payload that contains a user identifier is
+        rejected. Answers 400 for an unknown `type`, an empty batch, more than
+        500 events or a payload that does not fit its type.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventBatch"
+            example:
+              events:
+                - eventId: 6c0a2f7e-3b1d-4f3e-9d0a-5d1c2b7a9e11
+                  type: claim
+                  occurredAt: "2026-11-29T10:15:30Z"
+                  payload:
+                    attractionId: 0f8fad5b-d9cb-469f-a165-70867728950e
+                    points: 10
+                    claimedAt: "2026-11-29T10:15:30Z"
+      responses:
+        "200":
+          description: The batch was processed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventBatchResult"
+              example:
+                accepted: 1
+                duplicates: 0
+        "400":
+          description: The batch is invalid; nothing was recorded
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: The batch has more than 500 events.
+  /internal/v1/rewards:
+    get:
+      tags:
+        - internal
+      operationId: getRewards
+      summary: List the rewards changed since a version, with their active locations
+      description: >-
+        Every reward whose version is greater than `since`, or every reward when
+        `since` is left out. Deactivated rewards are included (status
+        `deactivated`) so that caches can drop them; vouchers already issued stay
+        valid. `locations` holds only the stores where the reward is offered now
+        (active assignment at an active store), so it is empty when a store
+        removed the reward or the reward is deactivated. `version` is the highest
+        reward version, to pass as `since` in the next call.
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: Highest reward version the caller already has
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: The rewards changed since the given version
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RewardChanges"
+              example:
+                version: 17
+                rewards:
+                  - id: 3f2504e0-4f89-41d3-9a0c-0305e82c3301
+                    status: active
+                    title: Free coffee
+                    description: One coffee of your choice
+                    pointCost: 150
+                    voucherValidDays: 30
+                    availableFrom: null
+                    availableUntil: null
+                    version: 17
+                    locations:
+                      - partnerId: 6ba7b810-9dad-11d1-80b4-00c04fd430c8
+                        name: Cafe Central
+                        address: Strada Republicii 1, Brasov
+                        location:
+                          lat: 45.64
+                          lon: 25.59
 components:
   schemas:
+    RewardChanges:
+      type: object
+      additionalProperties: false
+      required:
+        - version
+        - rewards
+      properties:
+        version:
+          type: integer
+          format: int64
+          description: Highest reward version in the admin database, 0 when there is none
+        rewards:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalReward"
+    InternalReward:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - title
+        - description
+        - pointCost
+        - voucherValidDays
+        - availableFrom
+        - availableUntil
+        - version
+        - locations
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          description: A deactivated reward is hidden from the marketplace; issued vouchers stay valid
+          enum:
+            - active
+            - deactivated
+        title:
+          type: string
+        description:
+          type: string
+        pointCost:
+          type: integer
+          format: int32
+        voucherValidDays:
+          type: integer
+          format: int32
+          description: Days a voucher stays valid after it is issued
+        availableFrom:
+          type: string
+          format: date-time
+          nullable: true
+        availableUntil:
+          type: string
+          format: date-time
+          nullable: true
+        version:
+          type: integer
+          format: int64
+          description: Changes with every change of the reward, its locations or its stores
+        locations:
+          type: array
+          description: The stores that offer the reward now, sorted by name
+          items:
+            $ref: "#/components/schemas/InternalRewardLocation"
+    InternalRewardLocation:
+      type: object
+      additionalProperties: false
+      required:
+        - partnerId
+        - name
+        - address
+        - location
+      properties:
+        partnerId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Name of the store
+        address:
+          type: string
+        location:
+          $ref: "#/components/schemas/GeoPoint"
     AttractionChanges:
       type: object
       additionalProperties: false
@@ -197,6 +382,120 @@ components:
         history:
           type: string
           nullable: true
+    EventBatch:
+      type: object
+      additionalProperties: false
+      required:
+        - events
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/Event"
+    Event:
+      type: object
+      additionalProperties: false
+      required:
+        - eventId
+        - type
+        - occurredAt
+        - payload
+      properties:
+        eventId:
+          type: string
+          format: uuid
+          description: Identifies the event; the admin backend counts each id once
+        type:
+          type: string
+          description: >-
+            The kinds of the outbox of the tourist backend. `claim`,
+            `route_generated`, `route_completed` and `redemption` are sent.
+          enum:
+            - claim
+            - route_generated
+            - route_completed
+            - redemption
+        occurredAt:
+          type: string
+          format: date-time
+          description: When the event was written to the outbox
+        payload:
+          $ref: "#/components/schemas/EventPayload"
+    EventPayload:
+      type: object
+      description: >-
+        Anonymous data of the event, without user identity. For `claim`,
+        `attractionId` and `points` are required (checked by the admin
+        backend). `route_generated` has `attractionIds` and `durationMinutes`;
+        `route_completed` adds `bonusPoints`. `redemption` carries `rewardId`
+        (uuid), `partnerId` (uuid) and `points` (the points spent), and no
+        voucher or user.
+      additionalProperties: true
+      properties:
+        attractionId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Claim; the attraction that was checked in. Null or left out for other types
+        points:
+          type: integer
+          format: int32
+          nullable: true
+          description: Claim; the points awarded. Null or left out for other types
+        claimedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Claim; when the check-in happened. Null or left out for other types
+        attractionIds:
+          type: array
+          nullable: true
+          items:
+            type: string
+            format: uuid
+          description: Route events; the stops of the route, in order
+        durationMinutes:
+          type: integer
+          format: int32
+          nullable: true
+          description: Route events; the chosen duration (30, 60 or 120)
+        bonusPoints:
+          type: integer
+          format: int32
+          nullable: true
+          description: route_completed; the 50% bonus that was paid
+    EventBatchResult:
+      type: object
+      additionalProperties: false
+      required:
+        - accepted
+        - duplicates
+      properties:
+        accepted:
+          type: integer
+          format: int32
+          description: Events recorded by this call
+        duplicates:
+          type: integer
+          format: int32
+          description: Events whose id was already recorded; not counted again
+    Problem:
+      type: object
+      description: Error answer (RFC 9457)
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
     ServiceStatus:
       type: object
       additionalProperties: false

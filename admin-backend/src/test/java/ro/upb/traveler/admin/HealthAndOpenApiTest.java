@@ -18,6 +18,8 @@ import org.springframework.http.ResponseEntity;
     properties = {
       "spring.datasource.url=jdbc:postgresql://127.0.0.1:1/unused",
       "management.health.db.enabled=false",
+      // The scheduled jobs and their ShedLock provider need the database.
+      "traveler.scheduling.enabled=false",
       "spring.autoconfigure.exclude="
           + "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration"
     })
@@ -36,6 +38,13 @@ class HealthAndOpenApiTest {
   @Test
   void adminEndpointsNeedAnAccessToken() {
     ResponseEntity<String> response = rest.getForEntity("/admin/me", String.class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+  }
+
+  @Test
+  void internalEndpointsNeedAServiceToken() {
+    ResponseEntity<String> response = rest.getForEntity("/internal/v1/status", String.class);
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
   }

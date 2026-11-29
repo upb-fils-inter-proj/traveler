@@ -18,6 +18,32 @@ traveler:
     issuer: ${TRAVELER_SECURITY_ISSUER:}
     jwk-set-uri: ${TRAVELER_SECURITY_JWK_SET_URI:}
     audience: ${TRAVELER_SECURITY_AUDIENCE:traveler-admin}
+  # Service tokens of the tourist backend on /internal/** (client "traveler-tourist-backend" in
+  # authentik). Without an issuer and a JWKS URL every token is rejected, so /internal/**
+  # answers 401. permit-all switches the check off for local development only.
+  internal-auth:
+    permit-all: ${TRAVELER_INTERNAL_AUTH_PERMIT_ALL:false}
+    issuer: ${TRAVELER_INTERNAL_AUTH_ISSUER:}
+    jwk-set-uri: ${TRAVELER_INTERNAL_AUTH_JWK_SET_URI:}
+    audience: ${TRAVELER_INTERNAL_AUTH_AUDIENCE:traveler-tourist-backend}
+  # This backend as a client of the tourist backend (client "traveler-admin-backend" in
+  # authentik, client-credentials grant). Without a secret calls carry no token.
+  service-client:
+    token-uri: ${TRAVELER_SERVICE_CLIENT_TOKEN_URI:http://authentik-server:9000/application/o/token/}
+    client-id: ${TRAVELER_SERVICE_CLIENT_CLIENT_ID:traveler-admin-backend}
+    client-secret: ${TRAVELER_SERVICE_CLIENT_CLIENT_SECRET:}
+  # The internal API of the tourist backend (api/tourist-internal-api.yaml).
+  tourist-backend:
+    base-url: ${TRAVELER_TOURIST_BACKEND_BASE_URL:http://tourist-backend:8080}
+    connect-timeout: ${TRAVELER_TOURIST_BACKEND_CONNECT_TIMEOUT:1s}
+    read-timeout: ${TRAVELER_TOURIST_BACKEND_READ_TIMEOUT:5s}
+  # Failure quarantine (NFR-06): the health monitor checks the dependencies and switches the
+  # feature flags (table feature_flags, GET /admin/features). See the README.
+  health:
+    interval: ${TRAVELER_HEALTH_INTERVAL:5s}
+  features:
+    # How long the flags are kept in memory before the table is read again.
+    cache-ttl: ${TRAVELER_FEATURES_CACHE_TTL:3s}
   # The authentik admin API, used to create staff users and to move them between groups.
   # api-url is the internal address with /api/v3; public-url is the address staff open in
   # their browser (setup links are moved to it). Without an API URL and token the staff
@@ -43,15 +69,51 @@ traveler:
   qr:
     private-key: ${TRAVELER_QR_PRIVATE_KEY:}
 
+# Circuit breakers (Resilience4j) on the calls to the tourist backend, the authentik admin API and
+# the object storage. After failures the breaker opens and calls fail at once; after 30 s two trial
+# calls decide whether it closes again. The timeouts of the calls are set where the clients are
+# built (tourist backend: traveler.tourist-backend.*-timeout; authentik 5 s; storage 2 s and 10 s).
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        registerHealthIndicator: true
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 3
+        failureRateThreshold: 50
+        slowCallDurationThreshold: 3s
+        slowCallRateThreshold: 80
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 2
+        # Half-open after 30 s even without a call: the health monitor makes the trial calls.
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+    instances:
+      touristBackend:
+        baseConfig: default
+      authentik:
+        baseConfig: default
+      objectStorage:
+        baseConfig: default
+
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+  health:
+    # The state of the circuit breakers is in /actuator/health/resilience (internal: the gateway
+    # does not publish /actuator). An open breaker does not make the backend unhealthy.
+    circuitbreakers:
+      enabled: true
   endpoint:
     health:
       probes:
         enabled: true
+      group:
+        resilience:
+          include: circuitBreakers
+          show-details: always
 
 springdoc:
   api-docs:

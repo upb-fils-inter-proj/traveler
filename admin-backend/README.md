@@ -32,6 +32,17 @@ Access tokens come from the "Traveler admin" OAuth2 provider in authentik:
 | `TRAVELER_SECURITY_JWK_SET_URI` | JWKS URL of the provider |
 | `TRAVELER_SECURITY_AUDIENCE` | Required audience, default `traveler-admin` |
 
+Calls between the backends use service tokens of authentik (client credentials):
+
+| Variable | Meaning |
+| --- | --- |
+| `TRAVELER_INTERNAL_AUTH_ISSUER`, `_JWK_SET_URI`, `_AUDIENCE` | Check of `/internal/**`: issuer and JWKS of `traveler-tourist-backend`, audience default `traveler-tourist-backend` |
+| `TRAVELER_INTERNAL_AUTH_PERMIT_ALL` | `true` switches that check off, for local development only (default `false`) |
+| `TRAVELER_SERVICE_CLIENT_TOKEN_URI`, `_CLIENT_ID`, `_CLIENT_SECRET` | This backend as a client of the tourist backend: token endpoint of authentik, `traveler-admin-backend` and its secret. Without a secret calls carry no token |
+| `TRAVELER_TOURIST_BACKEND_BASE_URL`, `_CONNECT_TIMEOUT`, `_READ_TIMEOUT` | Address of the tourist backend (default `http://tourist-backend:8080`) and the timeouts of the calls (default 1s and 5s) |
+| `TRAVELER_HEALTH_INTERVAL` | How often the health monitor runs, default `5s` |
+| `TRAVELER_FEATURES_CACHE_TTL` | How long the feature flags are kept in memory, default `3s` |
+
 Without an issuer and a JWKS URL every token is rejected. The provider's subject
 mode must be the user's UUID (`sub_mode: user_uuid`), because the role is looked
 up in `staff_users` by issuer and subject.
@@ -93,14 +104,38 @@ values ('<issuer URL>', '<authentik user UUID>', '<email>', 'traveler_admin');
 
 ## Endpoints
 
-- `/actuator/health`: health, including the database
+- `/actuator/health`: health, including the database; `/actuator/health/resilience`: circuit breaker states (internal)
 - `/v3/api-docs`: OpenAPI description
 - `/swagger-ui.html`: browsable OpenAPI description
 - `/admin/me`: the signed-in staff member (any role)
 - `/admin/attractions`: attraction management (`city_admin` and `traveler_admin`)
 - `/admin/staff`: staff accounts and roles (`traveler_admin`), see below
+- `/admin/partners`, `/admin/rewards`, `/admin/reward-removals`: partner stores, rewards and the removal history (`traveler_admin`), see below
+- `/admin/my-store`: the partner's own store and rewards (`partner`), see below
+- `/admin/features`: the feature flags of this backend (`traveler_admin`), see Resilience and feature flags
 - `/internal/v1/...`: the internal API for the tourist backend
   ([`api/internal-api.yaml`](../api/internal-api.yaml)), private network only
+
+## Event inbox and statistics
+
+`POST /internal/v1/events` receives the anonymous events of the outbox of the tourist
+backend (P2) in batches of at most 500. It answers `{"accepted": n, "duplicates": m}`.
+
+- Idempotent: the `eventId` of every event is stored in `inbox_events`. In one
+  transaction per batch each id is inserted with `on conflict do nothing`; an id that is
+  already there is a duplicate and changes nothing. A batch sent twice, or two batches
+  sent at the same time, count each event once.
+- Statistics: every new `claim` event adds 1 to `claims` in `stats_attraction_daily`
+  for the attraction and the Europe/Bucharest day of `occurredAt`. A claim for an
+  attraction that does not exist is recorded and logged, but not counted.
+- Other types (`route_generated`, `route_completed`, `redemption`) are only recorded for
+  now. TODO(P3): the hourly aggregation of the spec (route inclusions, redemptions per
+  reward and partner, a high-water mark) is not built.
+- Errors: 400 for an unknown `type`, an empty batch, more than 500 events, a claim
+  without `attractionId` and `points`, or a payload with a user identity field
+  (`userId`, `email`, `sub`, ...). A rejected batch records nothing.
+- Like the rest of the internal API it needs a service token of the tourist backend
+  (see Internal API) and is reachable on the private network only.
 
 ## Who may use what
 
@@ -113,6 +148,11 @@ endpoint that has no decision in its table.
 | `/admin/me` | yes | yes | yes |
 | `/admin/attractions/**` | no | yes | yes |
 | `/admin/staff/**` | no | no | yes |
+| `/admin/partners/**` | no | no | yes |
+| `/admin/rewards/**` | no | no | yes |
+| `/admin/reward-removals` | no | no | yes |
+| `/admin/features/**` | no | no | yes |
+| `/admin/my-store/**` | own store only | no | no |
 
 The role comes from `staff_users`, looked up on every request without a cache, so
 a deactivated account loses access on its next request. A token without an active
@@ -139,3 +179,176 @@ logged. Each change writes one `audit_log` row (`staff.create`, `staff.role`,
 `staff.status`, `staff.setup-link`) without the link. If authentik does not
 answer, the answer is 502 and nothing is written. Creating a partner account does
 not create the partner store.
+
+## Partner stores, rewards and removals
+
+Only Traveler
+Administration creates and edits rewards (FR-11); a partner never does. Errors
+are `application/problem+json`; 409 answers carry a `code`.
+
+Traveler Administration:
+
+| Request | Answer |
+| --- | --- |
+| `GET /admin/partners?includeDeactivated=false` | `{"items": [partner]}` sorted by store name |
+| `GET /admin/partners/{id}` | partner, 404 |
+| `POST /admin/partners` | Onboards a store, see below. 201 `{"partner", "setupLink"}` |
+| `PUT /admin/partners/{id}` | Edits name, address, location and contact email |
+| `PUT /admin/partners/{id}/status` `{"status"}` | `active` or `deactivated`; a deactivated store leaves the locations of every reward. The login account is not touched: use `/admin/staff/{id}/status` |
+| `GET /admin/rewards?includeDeactivated=false` | `{"items": [reward]}` sorted by title, each with its `assignments` |
+| `POST /admin/rewards` | Title, description, `pointCost`, `voucherValidDays`, optional `availableFrom`/`availableUntil` and `partnerIds` |
+| `PUT /admin/rewards/{id}` | Same fields without `partnerIds` |
+| `PUT /admin/rewards/{id}/status` `{"status"}` | `active` or `deactivated` (issued vouchers stay valid) |
+| `POST /admin/rewards/{id}/assignments` `{"partnerIds"}` | Adds stores; a store that removed the reward gets it again |
+| `POST /admin/rewards/{id}/assignments/{partnerId}/removal` `{"reason"}` | Takes the reward away from one store |
+| `GET /admin/reward-removals?partnerId=&rewardId=` | Every assignment that is removed now, newest first, with the reason and who removed it |
+
+Onboarding (`POST /admin/partners`) takes the store (`storeName`, `address`,
+`location`, optional `contactEmail`) and exactly one of `newAccount`
+(`{"email", "name"}`) or `staffUserId` (an existing, active partner account that
+has no store yet). With `newAccount` the staff service creates the partner
+account (authentik user, group `traveler-partners`, `staff_users` row) and the
+answer holds the setup link, shown once. If the store cannot be saved after the
+account was created, the account is deactivated again; its email stays taken, so
+reactivate it with `/admin/staff/{id}/status` and attach the store with
+`staffUserId`.
+
+Partner (the store is always the one of the signed-in account; no endpoint takes
+a store id):
+
+| Request | Answer |
+| --- | --- |
+| `GET /admin/my-store` | the store; 404 `NO_STORE` when the account has none |
+| `GET /admin/my-store/rewards` | `{"items": [...]}`: the store's rewards, active and removed |
+| `POST /admin/my-store/rewards/{rewardId}/removal` `{"reason"}` | Removes the reward from this store only. The reason needs at least 10 characters after trimming (400 otherwise). 404 when the reward is not offered at the store, 409 `ALREADY_REMOVED` or `STORE_DEACTIVATED` |
+
+Codes: `EMAIL_TAKEN`, `NOT_A_PARTNER`, `ACCOUNT_DEACTIVATED`, `STORE_EXISTS`,
+`PARTNER_DEACTIVATED`, `ALREADY_REMOVED`, `STORE_DEACTIVATED`, `NO_STORE`.
+
+Versions: every change that the tourist backend can see (the reward, its status,
+an assignment, or the name, address, location or status of a store that offers
+it) gives the affected rewards the next value of `reward_version_seq`. Each
+change writes one `audit_log` row: `partner.create|update|status`,
+`reward.create|update|status|assign|assignment-removed`. Removals are only
+changed in `reward_assignments`; vouchers live in the tourist database and are
+not touched.
+
+## Resilience and feature flags
+
+NFR-06 and AC-39: when a dependency fails, the part of the admin web app that needs
+it is switched off and marked "temporarily unavailable", and the rest keeps working.
+Three parts: circuit breakers, a health monitor, and the feature flags. The tourist
+backend has the same three for the tourist app, with its own flags and table.
+
+### Circuit breakers
+
+Resilience4j (`resilience4j-spring-boot3`). One breaker per dependency, all with the
+same settings in `application.yml` (`resilience4j.circuitbreaker`):
+
+| Breaker | Calls | Timeouts |
+| --- | --- | --- |
+| `touristBackend` | the generated client: danger flags, voucher redemption, app users, status (a service token that cannot be fetched counts as a failure) | 1 s connect, 5 s read (configurable), token call 2 s |
+| `authentik` | the authentik admin API (staff accounts) and its health check | 5 s connect, 5 s read |
+| `objectStorage` | photo reads, writes and deletes, and the health check (S3) | 2 s connect, 10 s read, 20 s per call |
+
+- The window is the last 10 calls. From 3 calls on, the breaker opens at 50 %
+  failures (connection errors, timeouts, answers 5xx; 4xx does not count) or 80 %
+  slow calls (over 3 s).
+- **Open** for 30 s: calls fail at once (`CallNotPermittedException`), without a
+  connection. Then it turns **half-open** by itself (no call is needed) and lets 2
+  trial calls through: both fine closes it, a failing one opens it again.
+- What the callers answer while it is open (or the dependency is down):
+
+| Dependency | Answer |
+| --- | --- |
+| Tourist backend (voucher scan, danger flags, app users) | `502` with code `UPSTREAM_UNAVAILABLE`, at once. The same answer for a timeout or a refused connection (`ResilienceExceptionHandler`) |
+| authentik (staff endpoints) | `502` "The identity provider did not answer" |
+| Object storage (photos) | `503` "The photo storage is unavailable." |
+
+- Where to see the state: `GET /actuator/health/resilience` shows the state of every
+  breaker. An open breaker does not make `/actuator/health` DOWN. The gateway does
+  not publish `/actuator`, so this stays internal.
+
+### Feature flags
+
+Table `feature_flags` of the admin database (`key`, `enabled`, `reason`, `updated_at`).
+Keys: `scanner` (voucher scan), `danger` (danger flags), `users` (app users),
+`staff` (staff accounts), `photos` (attraction photos). A key without a row is on.
+`FeatureFlagService` keeps the table in memory for 3 s; if the table cannot be read,
+every flag is reported off ("database"). The flags are information for the admin web
+app: the endpoints themselves already answer 502 or 503 at once through the breakers.
+
+`GET /admin/features` (`traveler_admin`):
+
+```json
+{"flags": [{"key": "scanner", "enabled": true, "reason": null, "manual": false}, ... ],
+ "updatedAt": "2026-12-20T10:00:05Z"}
+```
+
+`reason` is `unavailable: <dependency>` for the monitor and `manual: <note>` for an
+administrator. The flags of the tourist app (`checkin`, `routes`, `marketplace`,
+`vouchers`, `profile`, `alerts`) are in the tourist database and its `GET /features`.
+
+### Health monitor
+
+`HealthMonitor` runs every 5 s (ShedLock `health-monitor`, one instance at a time),
+probes the dependencies in parallel, reads the breaker states and writes the flags
+(only when they change). The mapping, in `Dependency` and here:
+
+| Dependency down | Watched through | Flags off |
+| --- | --- | --- |
+| Tourist backend | `GET /internal/v1/status`, `touristBackend` breaker | `scanner`, `danger`, `users` |
+| authentik | one user lookup, `authentik` breaker (skipped while not configured) | `staff` |
+| Object storage | bucket check, `objectStorage` breaker (skipped while not configured) | `photos` |
+| Admin database | the flags cannot be read | all |
+
+A dependency is down when its probe fails or its breaker is open; a half-open breaker
+counts as up. A failure is noticed in one run (5 s) and the flag is written in the same
+run; recovery takes at most about 30 s plus one run, well inside the minute.
+
+### Switching a flag by hand
+
+A flag whose reason starts with `manual:` is never changed by the monitor, on or off.
+
+- `PUT /admin/features/{key}` with `{"enabled": false, "reason": "partner day"}` (reason
+  optional, at most 200 characters) sets it; the stored reason is `manual: partner day`.
+- `DELETE /admin/features/{key}` removes the row and hands the flag back to the monitor.
+- Unknown key: `404` with code `FEATURE_NOT_FOUND`. Both calls write one `audit_log` row
+  (`feature.set`, `feature.release`).
+
+Only the flags of this backend can be changed here. The tourist app's flags are set with
+SQL, see the README of the tourist backend.
+
+## Internal API
+
+`/internal/**` has its own filter chain (ordered before the one of `/admin`) and its own
+decoder: only a token of authentik's `traveler-tourist-backend` client is accepted (exact
+issuer, JWKS and audience from `traveler.internal-auth.*`). A staff token gets 401 there,
+and a service token gets 401 on `/admin`. `traveler.internal-auth.permit-all` is only for
+local development. In tests, `ServiceTokens` (package `testsupport`) marks a request as
+sent by the tourist backend or signs real tokens.
+
+### Calls to the tourist backend
+
+The admin backend calls the tourist backend through a client generated from
+`../api/tourist-internal-api.yaml` (package `ro.upb.traveler.admin.touristclient`; beans
+`StatusApi`, `AttractionsApi`, `VouchersApi`, `AppUsersApi` from `TouristBackendClientConfig`).
+`ServiceTokenProvider` and `ServiceTokenInterceptor` (package `serviceauth`) add a service
+token to every call: a client-credentials token from `traveler.service-client.*` (2 second
+timeouts), kept until 30 seconds before it expires and replaced once after a 401. If
+authentik cannot be reached the call fails with `ServiceTokenException`. Every call goes
+through the `touristBackend` circuit breaker (see Resilience and feature flags).
+`TouristBackendClientContractTest` checks every operation against the YAML.
+
+### Tourists to admin: rewards and attractions
+
+`GET /internal/v1/rewards?since=` (contract in `../api/internal-api.yaml`) answers
+`{"version", "rewards": [...]}` with the rewards whose version is greater than
+`since`. Each reward has `status` (`active` or `deactivated`), title, description,
+`pointCost`, `voucherValidDays`, `availableFrom`/`availableUntil` and
+`locations`: the stores where it is offered now (active assignment at an active
+store) with `partnerId`, `name`, `address` and `location`. Deactivated rewards
+and rewards without a location are returned too, so caches can drop them. Removal
+reasons and contact emails are never sent. `GET /internal/v1/attractions` works
+the same way for attractions. The contract test (`InternalApiContractTest`,
+`mvn test -Dgroups=contract`) checks every answer against the YAML.

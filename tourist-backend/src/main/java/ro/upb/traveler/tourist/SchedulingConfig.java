@@ -1,4 +1,4 @@
-package ro.upb.traveler.tourist.location;
+package ro.upb.traveler.tourist;
 
 import java.time.Clock;
 import javax.sql.DataSource;
@@ -12,8 +12,14 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
+/**
+ * The clock and the scheduled jobs of the whole backend (outbox sender, location clean-up, health
+ * monitor and the later jobs). ShedLock (table {@code shedlock}) makes sure only one backend
+ * instance runs a job. Tests switch the scheduler off with {@code
+ * traveler.scheduling.enabled=false} and call the job methods directly.
+ */
 @Configuration
-class LocationConfig {
+public class SchedulingConfig {
 
   @Bean
   @ConditionalOnMissingBean
@@ -21,10 +27,15 @@ class LocationConfig {
     return Clock.systemUTC();
   }
 
-  /**
-   * Scheduled jobs with ShedLock (table {@code shedlock}). Tests switch the scheduler off with
-   * {@code traveler.scheduling.enabled=false} and call the job methods directly.
-   */
+  /** The lock provider of the jobs, on the {@code shedlock} table with the database time. */
+  public static LockProvider jdbcLockProvider(DataSource dataSource) {
+    return new JdbcTemplateLockProvider(
+        JdbcTemplateLockProvider.Configuration.builder()
+            .withJdbcTemplate(new JdbcTemplate(dataSource))
+            .usingDbTime()
+            .build());
+  }
+
   @Configuration
   @EnableScheduling
   @EnableSchedulerLock(defaultLockAtMostFor = "PT30M")
@@ -33,11 +44,7 @@ class LocationConfig {
 
     @Bean
     LockProvider lockProvider(DataSource dataSource) {
-      return new JdbcTemplateLockProvider(
-          JdbcTemplateLockProvider.Configuration.builder()
-              .withJdbcTemplate(new JdbcTemplate(dataSource))
-              .usingDbTime()
-              .build());
+      return jdbcLockProvider(dataSource);
     }
   }
 }
