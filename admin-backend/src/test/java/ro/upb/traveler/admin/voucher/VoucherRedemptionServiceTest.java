@@ -12,6 +12,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -273,6 +275,16 @@ class VoucherRedemptionServiceTest {
         .thenThrow(
             new ResourceAccessException(
                 "I/O error", new java.net.ConnectException("Connection refused")));
+
+    assertThatThrownBy(() -> service.redeem(TOKEN, "k", ownerA)).satisfies(this::assertUnavailable);
+  }
+
+  @Test
+  void anOpenCircuitBreakerIs502WithTheContractCode() {
+    when(tourist.redeemVoucher(any(), anyString()))
+        .thenThrow(
+            CallNotPermittedException.createCallNotPermittedException(
+                CircuitBreaker.ofDefaults("touristBackend")));
 
     assertThatThrownBy(() -> service.redeem(TOKEN, "k", ownerA)).satisfies(this::assertUnavailable);
   }

@@ -2,6 +2,7 @@ package ro.upb.traveler.admin.voucher;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -88,6 +89,10 @@ public class VoucherRedemptionService {
           vouchers.redeemVoucher(new RedeemRequest().qrToken(qrToken).partnerId(store.id()), key);
     } catch (HttpStatusCodeException e) {
       throw failed(e);
+    } catch (CallNotPermittedException e) {
+      // The touristBackend circuit breaker is open: nothing was sent, the contract code applies.
+      log.warn("The tourist backend circuit breaker is open: voucher scan not sent");
+      throw unavailable();
     } catch (RestClientException e) {
       // No answer in time, no connection, a broken answer. Never the token in the log.
       log.warn(
