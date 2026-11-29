@@ -99,8 +99,70 @@ there is no role table. The security context carries `ROLE_TOURIST`. Partners an
 staff use the admin web app; their tokens have the `traveler-admin` audience and
 never get past this backend's token check.
 
+## Location reports
+
+`POST /me/location` (package `ro.upb.traveler.tourist.location`) takes the current
+position of the signed-in tourist and answers 204.
+
+```json
+{"lat": 44.4268, "lon": 26.1025, "accuracyM": 12.5, "recordedAt": "2026-06-01T10:00:00Z"}
+```
+
+- `lat` -90..90, `lon` -180..180, `accuracyM` above 0 and at most 10000. A weak
+  accuracy (above 50 m) is stored anyway: the app handles the WEAK and LOST states
+  and the check-in checks the accuracy itself.
+- `recordedAt` is the time of the fix on the device (ISO-8601) and is optional; it
+  defaults to the server time. It is rejected with 400 when it is more than 2 minutes
+  in the future or more than 10 minutes old (not clamped, so a wrong device clock is
+  noticed and no stale position is shown as current).
+- The app sends at most one fix every 5 seconds. Above 2 fixes per second for one
+  user the answer is 429 with `Retry-After: 1`.
+- Errors are `application/problem+json`: 400 invalid body, 401 no valid token, 403
+  account unknown or deactivated.
+
+### Redis keys
+
+| Key | Value | Expires |
+| --- | --- | --- |
+| `pos:{userId}` | latest position, JSON `{lat, lon, accuracyM, recordedAt}` | 10 minutes |
+| `pos-hist:{userId}` | time (epoch millis) of the last history row | 1 minute |
+| `pos-rate:{userId}:{second}` | fixes received in that second | 2 seconds |
+
+`LocationService.latestPosition(userId)` returns the `pos:` entry as an
+`Optional<LatestPosition>` (empty after 10 minutes without a fix). Later features
+(routes, danger alerts) use it; there is no endpoint for it.
+
+Redis is best effort. When it fails a warning is logged and the request still gets
+204: the rate limit is skipped, the latest position is not stored and the history
+rule asks the database.
+
+### History rule
+
+The `locations` table keeps at most one position per user per minute. A fix is
+inserted when the user's newest history row is a minute old or older, or there is
+none. `pos-hist:{userId}` answers this without touching the database; when it is
+missing (Redis restart or failure) the newest row is read from the index on
+`(user_id, recorded_at)`. The row gets the `recordedAt` of the fix. Two requests of
+the same user at the very same moment could both insert a row; the rate limit keeps
+this rare and it is harmless.
+
+### Cleanup job (P4)
+
+`LocationCleanup` deletes `locations` rows older than 30 days, in statements of at
+most 10,000 rows, until nothing is left to delete. ShedLock (table `shedlock`, lock
+`locations-cleanup`) makes sure only one backend instance runs it.
+
+| Property | Default |
+| --- | --- |
+| `traveler.location.cleanup.cron` | `0 30 3 * * *` (every night) |
+| `traveler.location.cleanup.zone` | `Europe/Bucharest` |
+| `traveler.location.cleanup.retention-days` | `30` |
+| `traveler.location.cleanup.batch-size` | `10000` |
+| `traveler.scheduling.enabled` | `true`; `false` turns off all scheduled jobs (tests call the job methods directly) |
+
 ## Endpoints
 
+- `POST /me/location`: report the current position (see above)
 - `/actuator/health`: health, including the database
 - `/v3/api-docs`: OpenAPI description
 - `/swagger-ui.html`: browsable OpenAPI description
