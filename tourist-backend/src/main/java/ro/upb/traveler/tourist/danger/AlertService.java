@@ -66,12 +66,12 @@ class AlertService {
                 join route_stops s on s.route_id = r.id
                 join danger_alerts a on a.attraction_id = s.attraction_id and a.cleared_at is null
                 where r.user_id = :user and r.status = 'active' and r.route_date = :today
-                  and (cast(:since as timestamptz) is null or a.flagged_at > :since)
+                  and a.flagged_at > :since
                 order by a.flagged_at, a.attraction_id
                 """)
             .param("user", userId)
             .param("today", routes.today())
-            .param("since", since == null ? null : Timestamp.from(since))
+            .param("since", Timestamp.from(since == null ? Instant.EPOCH : since))
             .query((rs, row) ->
                 new AlertDto(
                     rs.getObject(1, UUID.class),

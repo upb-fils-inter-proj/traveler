@@ -17,7 +17,7 @@ import ro.upb.traveler.tourist.attractions.DangerCatalog;
  * points and the pushes.
  */
 @Component
-class DangerReconciler {
+public class DangerReconciler {
 
   private static final Logger log = LoggerFactory.getLogger(DangerReconciler.class);
 
@@ -35,7 +35,7 @@ class DangerReconciler {
       fixedDelayString = "${traveler.danger.reconcile-interval:30s}",
       initialDelayString = "${traveler.danger.reconcile-interval:30s}")
   @SchedulerLock(name = "danger-reconciler", lockAtMostFor = "PT2M", lockAtLeastFor = "PT5S")
-  void reconcile() {
+  public void reconcile() {
     try {
       for (DangerCatalog.State state : catalog.states()) {
         Optional<DangerRecorder.Stored> stored = recorder.stored(state.attractionId());
