@@ -10,20 +10,27 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionOperations;
 
 /** Runs without a database: the datasource and Flyway are covered by FlywayMigrationIT. */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties =
-        "spring.autoconfigure.exclude="
-            + "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,"
-            + "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration")
+    properties = {
+      "spring.autoconfigure.exclude="
+          + "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,"
+          + "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration",
+      // The scheduled jobs and their ShedLock provider need the database.
+      "traveler.scheduling.enabled=false"
+    })
 class HealthAndOpenApiTest {
 
   @Autowired private TestRestTemplate rest;
 
   // Without a datasource there is no JdbcClient for the account repository.
   @MockitoBean private JdbcClient jdbcClient;
+
+  // Nor is there a transaction manager for the outbox sender.
+  @MockitoBean private TransactionOperations transactionOperations;
 
   @Test
   void healthEndpointReportsUp() {
