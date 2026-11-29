@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import ro.upb.traveler.admin.attraction.AttractionService;
+import ro.upb.traveler.admin.features.FeatureAdminService;
 import ro.upb.traveler.admin.inbox.InboxService;
 import ro.upb.traveler.admin.partner.PartnerService;
 import ro.upb.traveler.admin.reward.RewardService;
@@ -44,6 +45,7 @@ import ro.upb.traveler.admin.testsupport.AdminTestBeans;
   PartnerService.class,
   RewardService.class,
   InboxService.class,
+  FeatureAdminService.class,
   AdminTestBeans.class
 })
 class AdminAccessMatrixTest {
@@ -61,6 +63,7 @@ class AdminAccessMatrixTest {
           "/admin/partners", Set.of(TRAVELER_ADMIN),
           "/admin/rewards", Set.of(TRAVELER_ADMIN),
           "/admin/reward-removals", Set.of(TRAVELER_ADMIN),
+          "/admin/features", Set.of(TRAVELER_ADMIN),
           "/admin/my-store", Set.of(PARTNER));
 
   private static final Map<String, RequestPostProcessor> TOKENS =

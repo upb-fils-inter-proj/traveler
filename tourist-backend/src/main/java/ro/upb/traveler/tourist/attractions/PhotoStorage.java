@@ -14,5 +14,13 @@ interface PhotoStorage {
    */
   Optional<Photo> open(String key);
 
+  /**
+   * Checks that the storage answers (used by the health monitor). Does nothing while the storage is
+   * not configured.
+   *
+   * @throws StorageUnavailableException when the storage cannot be reached
+   */
+  default void ping() {}
+
   record Photo(InputStream content, long length) {}
 }
