@@ -9,7 +9,10 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.transaction.support.TransactionOperations;
+import ro.upb.traveler.admin.authentik.AuthentikProperties;
+import ro.upb.traveler.admin.partner.PartnerRepository;
 import ro.upb.traveler.admin.qr.QrCodeService;
+import ro.upb.traveler.admin.reward.RewardRepository;
 
 /** Fakes for the web slice tests: no database and no object storage. */
 @TestConfiguration
@@ -29,6 +32,21 @@ public class AdminTestBeans {
   }
 
   @Bean
+  public InMemoryRewardStore rewardStore() {
+    return new InMemoryRewardStore();
+  }
+
+  @Bean
+  public PartnerRepository partnerRepository(InMemoryRewardStore store) {
+    return store.partnerRepository;
+  }
+
+  @Bean
+  public RewardRepository rewardRepository(InMemoryRewardStore store) {
+    return store.rewardRepository;
+  }
+
+  @Bean
   public InMemoryAuditLog auditLog() {
     return new InMemoryAuditLog();
   }
@@ -41,6 +59,21 @@ public class AdminTestBeans {
   @Bean
   public InMemoryStaffRepository staffRepository() {
     return new InMemoryStaffRepository();
+  }
+
+  @Bean
+  public InMemoryStaffAccountRepository staffAccountRepository() {
+    return new InMemoryStaffAccountRepository();
+  }
+
+  @Bean
+  public FakeAuthentikClient authentikClient() {
+    return new FakeAuthentikClient();
+  }
+
+  @Bean
+  public AuthentikProperties authentikProperties() {
+    return new AuthentikProperties(null, null, null, null, null, null);
   }
 
   @Bean

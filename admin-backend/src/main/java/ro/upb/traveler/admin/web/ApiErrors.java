@@ -21,4 +21,29 @@ public final class ApiErrors {
   public static ErrorResponseException conflict(String detail) {
     return of(HttpStatus.CONFLICT, detail);
   }
+
+  /** A 409 with a machine-readable {@code code} property, e.g. EMAIL_TAKEN. */
+  public static ErrorResponseException conflict(String code, String detail) {
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, detail);
+    problem.setProperty("code", code);
+    return new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
+  }
+
+  /**
+   * A 400 for a value the bean validation cannot judge; lists the field like the validation does.
+   */
+  public static ErrorResponseException invalid(String field, String message) {
+    ProblemDetail problem =
+        ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "The request has invalid fields.");
+    problem.setProperty(
+        "errors", java.util.List.of(java.util.Map.of("field", field, "message", message)));
+    return new ErrorResponseException(HttpStatus.BAD_REQUEST, problem, null);
+  }
+
+  /** A 404 with a machine-readable {@code code} property, e.g. NO_STORE. */
+  public static ErrorResponseException notFound(String code, String detail) {
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, detail);
+    problem.setProperty("code", code);
+    return new ErrorResponseException(HttpStatus.NOT_FOUND, problem, null);
+  }
 }
