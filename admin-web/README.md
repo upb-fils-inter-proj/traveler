@@ -171,6 +171,19 @@ US-12 backend to work live.
   well as `EMAIL_TAKEN` and `ACCOUNT_DEACTIVATED`) has a Romanian and English
   message in `ApiErrorMessage`.
 
+## Statistics and tourist accounts
+
+- **Statistics** (`/city-administrator/statistics`, roles `city_admin` and
+  `traveler_admin`): filters for the attraction and a date range (last 30 days
+  at first, at most 366), totals, a per-day chart (Recharts, loaded on demand)
+  with the same numbers as a table, and a per-attraction table. Traveler
+  Administration also gets a Rewards tab with redemptions per reward and store.
+  Only aggregated numbers are shown, never names, accounts or positions.
+- **Tourist accounts** (`/traveler-administration/tourists`, `traveler_admin`):
+  search by name or id, a paged table with the masked phone, and Deactivate or
+  Reactivate with a confirmation. A 502 shows that the tourist service did not
+  answer, with a retry. The list accepts the count as `total` or `totalItems`.
+
 ## Languages
 
 The app is available in Romanian and English (`i18next` with `react-i18next`).
