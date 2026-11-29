@@ -12,7 +12,11 @@ import { useStaff } from './auth/staff.ts'
 import AppLayout from './layout/AppLayout.tsx'
 import TravelerAdminLayout from './admin/TravelerAdminLayout.tsx'
 import { CALLBACK_PATH, LOGIN_PATH } from './paths.ts'
+import MyStatisticsPage from './partner/MyStatisticsPage.tsx'
 import MyStorePage from './partner/MyStorePage.tsx'
+import PartnerLayout from './partner/PartnerLayout.tsx'
+import RequirePartner from './partner/RequirePartner.tsx'
+import ScanVoucherPage from './partner/ScanVoucherPage.tsx'
 import PartnersPage from './partners/PartnersPage.tsx'
 import RemovalsPage from './rewards/RemovalsPage.tsx'
 import RewardsPage from './rewards/RewardsPage.tsx'
@@ -73,10 +77,16 @@ export default function AppRoutes() {
                     path={section.path}
                     element={
                       <SectionPage titleKey={section.titleKey}>
-                        <MyStorePage />
+                        <PartnerLayout />
                       </SectionPage>
                     }
-                  />
+                  >
+                    <Route index element={<MyStorePage />} />
+                    <Route element={<RequirePartner />}>
+                      <Route path="scan" element={<ScanVoucherPage />} />
+                      <Route path="statistics" element={<MyStatisticsPage />} />
+                    </Route>
+                  </Route>
                 )}
               </Route>
             ))}

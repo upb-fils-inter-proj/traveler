@@ -481,5 +481,73 @@
     "removedDone": "Recompensa {{title}} a fost retrasă din magazinul tău.",
     "adminNote": "Secțiunea Partener arată magazinul unui cont de partener, deci este goală pentru Administrarea turiști. Gestionează magazinele și recompensele în Administrarea turiști.",
     "adminLink": "Mergi la Magazine partenere"
+  },
+  "scan": {
+    "button": "Scanează voucher",
+    "title": "Scanează voucher",
+    "close": "Înapoi la magazinul meu",
+    "cameraLabel": "Imaginea camerei. Îndreaptă camera spre codul QR al voucherului.",
+    "starting": "Se pornește camera…",
+    "hint": "Ține codul QR al voucherului în imagine.",
+    "camera": {
+      "denied": "Camera este blocată, deci voucherele nu pot fi scanate. Poți introduce codul manual mai jos.",
+      "allowHow": "Pentru a permite camera, atinge simbolul cu lacăt sau cameră de lângă adresa web, setează Cameră pe Permite și reîncarcă pagina.",
+      "unsupported": "Acest browser sau această conexiune nu poate folosi camera. Pagina trebuie deschisă prin HTTPS. Introdu codul manual mai jos.",
+      "notFound": "Nu s-a găsit nicio cameră pe acest dispozitiv. Introdu codul manual mai jos.",
+      "error": "Camera nu a putut fi pornită. Reîncarcă pagina sau introdu codul manual mai jos."
+    },
+    "manualLabel": "Codul voucherului (fără cameră)",
+    "manualHint": "Scrie sau lipește codul afișat sub codul QR. Începe cu {{prefix}}",
+    "manualSubmit": "Verifică codul",
+    "checking": "Se verifică voucherul…",
+    "slow": "Verificarea durează încă, te rugăm să aștepți.",
+    "next": "Scanează următorul",
+    "retry": "Încearcă din nou",
+    "result": {
+      "accepted": "Acceptat",
+      "points": "Puncte cheltuite: {{points}}",
+      "used": "Deja folosit",
+      "usedAt": "Folosit pe {{time}}",
+      "usedNoTime": "Acest voucher a fost folosit deja.",
+      "expired": "Expirat",
+      "expiredOn": "A expirat pe {{date}}",
+      "expiredNoDate": "Acest voucher a expirat.",
+      "wrongStore": "Alt magazin",
+      "wrongStoreText": "Acest voucher aparține altui magazin.",
+      "invalid": "Nu este un voucher Traveler",
+      "invalidText": "Acest cod nu este un voucher Traveler. Nu s-a verificat nimic.",
+      "noStore": "Fără magazin",
+      "noStoreText": "Contul tău nu are încă un magazin. Contactează Administrarea turiști.",
+      "unavailable": "Voucherul nu a putut fi verificat",
+      "unavailableText": "Serviciul de vouchere nu a răspuns. Nu s-a schimbat nimic.",
+      "timedOutText": "Verificarea a durat prea mult.",
+      "timedOutHint": "Dacă încerci din nou și voucherul apare ca folosit chiar acum, prima verificare a reușit.",
+      "failed": "Voucherul nu a putut fi verificat",
+      "failedText": "Ceva nu a mers bine (eroarea {{status}}). Nu s-a schimbat nimic."
+    }
+  },
+  "partnerStats": {
+    "menu": "Paginile partenerului",
+    "myStore": "Magazinul meu",
+    "title": "Statisticile mele",
+    "hint": "Numere agregate, doar pentru magazinul tău. Nu apare niciun turist.",
+    "range": "Perioadă",
+    "from": "De la",
+    "to": "Până la",
+    "errors": {
+      "missing": "Alege ambele date.",
+      "order": "Data de început nu poate fi după data de sfârșit.",
+      "tooLong": "Perioada poate avea cel mult {{max}} de zile."
+    },
+    "loading": "Se încarcă statisticile…",
+    "empty": "Niciun voucher nu a fost folosit la magazinul tău în această perioadă.",
+    "perReward": "Răscumpărări pe recompensă",
+    "perDay": "Răscumpărări pe zi",
+    "columns": {
+      "reward": "Recompensă",
+      "redemptions": "Răscumpărări",
+      "points": "Puncte cheltuite"
+    },
+    "total": "Total"
   }
 }
