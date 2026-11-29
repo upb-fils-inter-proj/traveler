@@ -171,6 +171,31 @@ US-12 backend to work live.
   well as `EMAIL_TAKEN` and `ACCOUNT_DEACTIVATED`) has a Romanian and English
   message in `ApiErrorMessage`.
 
+## Voucher scanner and store statistics
+
+In the Partner section, for the `partner` role only (a Traveler administrator is sent back to "My store"):
+
+- **Scan voucher** (large button, `/partner/scan`) opens a full-screen page for the partner's device. It asks for the
+  rear camera with `getUserMedia` and reads QR codes with the browser's native `BarcodeDetector` where it exists, and
+  with [`jsQR`](https://github.com/cozmo/jsQR) 1.4.0 otherwise. jsQR was chosen because it is small, has no
+  dependencies, runs in the browser only and is Apache-2.0 licensed; `@zxing/browser` needs `@zxing/library` and is
+  several times larger. It is loaded only when the page opens, and `npm audit` reports no vulnerabilities. The camera
+  needs HTTPS (or `localhost`). Every camera track is stopped when the page is left.
+- If the camera is denied, missing or unsupported, the page explains how to allow it and the code can be typed in
+  the text field instead. That field is always shown.
+- Only codes starting with `TRVV1.` are sent to `POST /admin/my-store/vouchers/redeem`. Any other code shows "Not a
+  Traveler voucher" without a request. The same code seen again within 3 seconds is ignored.
+- The answer fills the screen and is announced to screen readers (`role="alert"`, assertive): green "Accepted" with
+  the reward and points, red "Already used" with the time, red "Expired" with the date, "Wrong store", "Not a Traveler
+  voucher", "No store". "Scan next" goes back to the camera. While waiting the page shows progress, says it is still
+  checking after 2 seconds and gives up after 10 seconds. A timeout or a 502 shows "Try again" and nothing is
+  changed; if a retry after a timeout says "Already used" a moment ago, the first attempt went through.
+- **My statistics** (`/partner/statistics`) shows redemptions and points per reward in a table and redemptions per
+  day as a bar list, for the last 30 days by default. Both dates can be changed (at most 366 days). Only aggregated
+  numbers of the partner's own store are shown.
+
+In tests the camera component (`src/partner/QrScanner.tsx`) is replaced by a stub, the same way the map is.
+
 ## Languages
 
 The app is available in Romanian and English (`i18next` with `react-i18next`).
