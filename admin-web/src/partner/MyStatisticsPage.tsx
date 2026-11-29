@@ -97,7 +97,7 @@ export default function MyStatisticsPage() {
       </fieldset>
 
       {stats.status === 'loading' && <p role="status">{t('partnerStats.loading')}</p>}
-      {stats.status === 'error' && <ApiErrorMessage error={stats.error} onRetry={reload} />}
+      {stats.status === 'error' && <ApiErrorMessage error={stats.error} onRetry={stats.error.code === 'NO_STORE' ? undefined : reload} />}
       {stats.status === 'ok' && stats.data.rewards.length === 0 && stats.data.days.every((d) => d.redemptions === 0) && (
         <p className="placeholder">{t('partnerStats.empty')}</p>
       )}

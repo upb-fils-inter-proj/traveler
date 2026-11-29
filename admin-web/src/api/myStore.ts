@@ -11,10 +11,15 @@ export interface RedeemedVoucher {
   usedAt: string
 }
 
-/** Marks the voucher with this QR code as used, for the partner's own store. */
-export function redeemVoucher(api: ApiClient, qrToken: string, signal?: AbortSignal) {
+/**
+ * Marks the voucher with this QR code as used, for the partner's own store.
+ * The same idempotency key makes a retry of a lost answer give the first answer again.
+ */
+export function redeemVoucher(api: ApiClient, qrToken: string, idempotencyKey: string, signal?: AbortSignal) {
+  const init = jsonBody('POST', { qrToken })
   return api.json<RedeemedVoucher>('/admin/my-store/vouchers/redeem', {
-    ...jsonBody('POST', { qrToken }),
+    ...init,
+    headers: { ...(init.headers as Record<string, string>), 'Idempotency-Key': idempotencyKey },
     signal,
   })
 }

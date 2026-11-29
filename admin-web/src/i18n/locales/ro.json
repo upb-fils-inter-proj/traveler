@@ -521,7 +521,6 @@
       "unavailable": "Voucherul nu a putut fi verificat",
       "unavailableText": "Serviciul de vouchere nu a răspuns. Nu s-a schimbat nimic.",
       "timedOutText": "Verificarea a durat prea mult.",
-      "timedOutHint": "Dacă încerci din nou și voucherul apare ca folosit chiar acum, prima verificare a reușit.",
       "failed": "Voucherul nu a putut fi verificat",
       "failedText": "Ceva nu a mers bine (eroarea {{status}}). Nu s-a schimbat nimic."
     }

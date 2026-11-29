@@ -189,7 +189,8 @@ In the Partner section, for the `partner` role only (a Traveler administrator is
   the reward and points, red "Already used" with the time, red "Expired" with the date, "Wrong store", "Not a Traveler
   voucher", "No store". "Scan next" goes back to the camera. While waiting the page shows progress, says it is still
   checking after 2 seconds and gives up after 10 seconds. A timeout or a 502 shows "Try again" and nothing is
-  changed; if a retry after a timeout says "Already used" a moment ago, the first attempt went through.
+  changed. Each new code gets a fresh `Idempotency-Key`; "Try again" reuses it, so a retry after a lost answer shows
+  the first answer instead of "Already used".
 - **My statistics** (`/partner/statistics`) shows redemptions and points per reward in a table and redemptions per
   day as a bar list, for the last 30 days by default. Both dates can be changed (at most 366 days). Only aggregated
   numbers of the partner's own store are shown.

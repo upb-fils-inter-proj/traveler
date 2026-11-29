@@ -91,7 +91,20 @@ describe('MyStatisticsPage', () => {
     expect(statisticsRequests(fetchMock).every((url) => !url.includes('2025'))).toBe(true)
   })
 
-  it('shows a server error with Try again', async () => {
+  it('shows the no store message for a 404 NO_STORE, without Try again', async () => {
+    mockFetch({
+      'GET /admin/me': reply.json(PARTNER),
+      'GET /admin/my-store/statistics?from=2026-12-01&to=2026-12-30': reply.problem(404, undefined, undefined, 'NO_STORE'),
+    })
+    renderPage()
+
+    expect(
+      await screen.findByText('Your account has no store yet. Contact Traveler Administration.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it('shows the no store message for a 403 NO_STORE', async () => {
     mockFetch({
       'GET /admin/me': reply.json(PARTNER),
       'GET /admin/my-store/statistics?from=2026-12-01&to=2026-12-30': reply.problem(403, undefined, undefined, 'NO_STORE'),

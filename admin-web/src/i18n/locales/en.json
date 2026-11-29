@@ -521,7 +521,6 @@
       "unavailable": "Could not check the voucher",
       "unavailableText": "The voucher service did not answer. Nothing was changed.",
       "timedOutText": "The check took too long.",
-      "timedOutHint": "If you try again and the voucher shows as already used a moment ago, the first check went through.",
       "failed": "Could not check the voucher",
       "failedText": "Something went wrong (error {{status}}). Nothing was changed."
     }

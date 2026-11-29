@@ -200,6 +200,29 @@ describe('ScanVoucherPage', () => {
     expect(calls).toBe(2)
   })
 
+  it('sends a new Idempotency-Key per code and reuses it when retrying the same code', async () => {
+    let calls = 0
+    const fetchMock = mockFetch({
+      ...ME,
+      [REDEEM]: () => (++calls === 1 ? reply.problem(502, undefined, undefined, 'TOURIST_BACKEND_UNAVAILABLE')() : reply.json(VOUCHER)()),
+    })
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'see good' }))
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+    await user.click(await screen.findByRole('button', { name: 'Scan next' }))
+    await user.click(screen.getByRole('button', { name: 'see other' }))
+    await screen.findByRole('heading', { name: 'Accepted' })
+
+    const keys = requestsTo(fetchMock, 'POST', '/admin/my-store/vouchers/redeem').map((init) =>
+      new Headers(init.headers).get('Idempotency-Key'),
+    )
+    expect(keys).toHaveLength(3)
+    expect(keys[0]).toBeTruthy()
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).toBeTruthy()
+    expect(keys[2]).not.toBe(keys[0])
+  })
+
   it('shows progress, then a timeout with Try again when the server is too slow', async () => {
     vi.stubGlobal(
       'fetch',

@@ -30,8 +30,8 @@ type Outcome =
 
 type Phase =
   | { name: 'scanning' }
-  | { name: 'checking'; code: string }
-  | { name: 'done'; code: string; outcome: Outcome }
+  | { name: 'checking'; code: string; key: string }
+  | { name: 'done'; code: string; key: string; outcome: Outcome }
 
 function dateOf(value: unknown): string | null {
   return typeof value === 'string' && !Number.isNaN(new Date(value).getTime()) ? value : null
@@ -119,10 +119,7 @@ function ResultScreen({
       break
     case 'unavailable':
       headline = t('scan.result.unavailable')
-      details = [
-        t(outcome.timedOut ? 'scan.result.timedOutText' : 'scan.result.unavailableText'),
-        ...(outcome.timedOut ? [t('scan.result.timedOutHint')] : []),
-      ]
+      details = [t(outcome.timedOut ? 'scan.result.timedOutText' : 'scan.result.unavailableText')]
       break
     case 'failed':
       headline = t('scan.result.failed')
@@ -174,7 +171,7 @@ export default function ScanVoucherPage() {
   const running = useRef<AbortController | null>(null)
 
   const check = useCallback(
-    async (code: string) => {
+    async (code: string, key: string) => {
       running.current?.abort()
       const controller = new AbortController()
       running.current = controller
@@ -184,10 +181,10 @@ export default function ScanVoucherPage() {
         controller.abort()
       }, TIMEOUT_MS)
       setSlow(false)
-      setPhase({ name: 'checking', code })
+      setPhase({ name: 'checking', code, key })
       let outcome: Outcome
       try {
-        outcome = { kind: 'accepted', voucher: await redeemVoucher(api, code, controller.signal) }
+        outcome = { kind: 'accepted', voucher: await redeemVoucher(api, code, key, controller.signal) }
       } catch (error) {
         if (controller.signal.aborted && !timedOut) return
         outcome = timedOut ? { kind: 'unavailable', timedOut: true } : outcomeOf(toApiError(error))
@@ -196,7 +193,7 @@ export default function ScanVoucherPage() {
       }
       if (running.current !== controller) return
       lastSeen.current = { code, at: Date.now() }
-      setPhase({ name: 'done', code, outcome })
+      setPhase({ name: 'done', code, key, outcome })
     },
     [api],
   )
@@ -207,10 +204,10 @@ export default function ScanVoucherPage() {
       const code = raw.trim()
       if (!code.startsWith(VOUCHER_PREFIX)) {
         lastSeen.current = { code, at: Date.now() }
-        setPhase({ name: 'done', code, outcome: { kind: 'invalid' } })
+        setPhase({ name: 'done', code, key: '', outcome: { kind: 'invalid' } })
         return
       }
-      void check(code)
+      void check(code, crypto.randomUUID())
     },
     [check],
   )
@@ -313,7 +310,7 @@ export default function ScanVoucherPage() {
         </div>
       )}
       {phase.name === 'done' && (
-        <ResultScreen outcome={phase.outcome} onNext={scanNext} onRetry={() => void check(phase.code)} />
+        <ResultScreen outcome={phase.outcome} onNext={scanNext} onRetry={() => void check(phase.code, phase.key)} />
       )}
     </div>
   )
