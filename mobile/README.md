@@ -7,7 +7,8 @@ through the Traveler app OIDC application in authentik.
 
 The app has the sign-in, the bottom bar, the map of Sinaia with the attractions
 (see [Map](#map)), the QR check-in (see [Check-in](#check-in-qr-scan)), the recommended
-route (see [Recommended route](#recommended-route)) and the local database. The other screens are empty placeholders.
+route (see [Recommended route](#recommended-route)), the danger alerts, the feature flags that disable a failing feature (see
+[Feature flags](#feature-flags)) and the local database. The other screens are empty placeholders.
 
 ## Stack
 
@@ -64,7 +65,7 @@ xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration Debug \
 | Path | Content |
 | ---- | ------- |
 | `shared/` | Kotlin Multiplatform module with the UI, navigation, map and database |
-| `shared/src/commonMain` | Code for both platforms: `App.kt`, `navigation/`, `ui/`, `map/`, `location/`, `scan/`, `route/`, `auth/`, `api/`, `data/`, the SQLDelight schema in `sqldelight/` and the texts in `composeResources/` |
+| `shared/src/commonMain` | Code for both platforms: `App.kt`, `navigation/`, `ui/`, `map/`, `location/`, `scan/`, `route/`, `alerts/`, `features/`, `auth/`, `api/`, `data/`, the SQLDelight schema in `sqldelight/` and the texts in `composeResources/` |
 | `shared/src/androidMain`, `iosMain` | Platform code: database drivers, token storage, browser sessions, network checks, location trackers, the QR scanner views and the iOS entry point |
 | `shared/src/commonTest`, `androidHostTest` | Unit tests (the database tests use an in-memory SQLite) |
 | `androidApp/` | Android application: manifest, icons and `MainActivity` |
@@ -267,6 +268,54 @@ iOS APNs: enable the Push Notifications capability and an APNs key in the Apple 
 account, call `UIApplication.registerForRemoteNotifications()` from the app delegate, pass
 the device token (hex) to the registrar and the notification `userInfo` to
 `PushDispatcher.dispatch`. The `actual` in `PushRegistrar.ios.kt` has a TODO for this.
+
+### Feature flags
+
+The backend can switch a feature off when a module or an external service fails (US-14, `GET /features`). The app
+disables the entry points of that feature and keeps everything else working. The code is in `shared/.../features/`
+(`FeatureFlags`) and `ui/FeatureGate.kt`.
+
+- **Keys:** `checkin`, `routes`, `marketplace`, `vouchers`, `profile`, `alerts`. `GET /features` answers
+  `{flags: [{key, enabled, reason}], updatedAt}`; `reason` is null, `unavailable` or `maintenance`. Keys that the app does not
+  know are ignored.
+- **Polling:** `FeatureFlags.run()` reads the flags at once and then every 60 seconds, only while the app is in the foreground
+  (it runs under `repeatOnLifecycle(STARTED)` in `App.kt`). While a feature is off it reads every 15 seconds, so that a feature comes back
+  within a minute of the recovery. It also reads at once after a 503 `FEATURE_UNAVAILABLE` and after three failed calls in a row
+  (network error or 5xx). If a read fails, the last answer stays.
+- **Local state:** a gated call that answers 503 with code `FEATURE_UNAVAILABLE` switches that feature off on this phone at
+  once, without waiting for the next read. `ApiClient` turns the answer into `FeatureUnavailableException` (with the
+  `feature` and the `Retry-After`) and reports it to `FeatureFlags`; it never signs the user out. The feature comes back when
+  `/features` says enabled (at the earliest 10 s after the 503), or when the `Retry-After` (5 to 120 s, 30 s without the
+  header) has passed: then the entry points are enabled for one try, and the next good answer ends the state. A new 503 starts it
+  again. The flag of the backend always wins over the local state.
+- **What is gated:** actions only. The map, the markers, the attraction cards and a route that is already on screen come from the
+  phone and stay. Check-in: the camera button, the check-in shortcut and the check-in button of the card become disabled controls with
+  "Temporar indisponibil" / "Temporarily unavailable", the scan screen is replaced by the same message, and a banner explains it. Routes: the
+  route button is disabled with the explanation; a route on screen keeps its stops, with the duration choice and the refresh disabled
+  (ending the route still works). Alerts: the poll pauses and no warning is shown, without a message; both return with the feature.
+  The marketplace and voucher tabs are wrapped in `FeatureGate`. The banners are live regions.
+- **Offline admin backend:** nothing changes for the data. The tourist backend serves its last known copy of the attractions
+  and rewards, and the app has its local cache, so the map, the attractions and the route keep working.
+
+How the marketplace, voucher and profile screens (on their own branches) wrap their actions after the merge:
+
+```kotlin
+// A whole screen that needs the backend of the feature: the placeholder replaces it while the feature is off.
+composable(TopLevelDestination.Marketplace.route) { FeatureGate(FeatureKey.Marketplace) { MarketplaceScreen() } }
+
+// A screen that must stay visible (the reward list comes from the cache) and only its actions are gated:
+val redeem = rememberFeatureAccess(FeatureKey.Marketplace)
+Button(onClick = onRedeem, enabled = redeem.isEnabled) { Text(...) }
+if (!redeem.isEnabled) Text(stringResource(Res.string.feature_unavailable_title))   // short explanation next to it
+```
+
+- Marketplace: `FeatureKey.Marketplace` around "redeem" (the reward list and the points stay readable from the cache). Vouchers:
+  `FeatureKey.Vouchers` around the voucher actions. Profile: `FeatureKey.Profile` around "save" and the phone change only; never
+  around the sign-out button, which must always work. `FeatureBanner(listOf(FeatureKey.Profile))` is already shown on the profile tab.
+- Calls of those screens must go through `ApiClient`, so that a 503 `FEATURE_UNAVAILABLE` is reported by itself; catch
+  `FeatureUnavailableException` where the call is made and show the same "temporarily unavailable" text, not an error. To let a good
+  answer end the local state, add the paths to `FeatureKey.forPath` (for example `/rewards/...` to `Marketplace`).
+- A new gated screen or button adds its text in both languages to `composeResources` and, for a banner, a case in `FeatureKey.bannerRes()`.
 
 ### Photos
 
