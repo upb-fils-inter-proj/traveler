@@ -15,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
@@ -46,6 +47,45 @@ public class SecurityConfig {
 
   private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
+  private static final String PARTNER = "PARTNER";
+  private static final String CITY_ADMIN = "CITY_ADMIN";
+  private static final String TRAVELER_ADMIN = "TRAVELER_ADMIN";
+
+  /**
+   * Who may use which part of /admin. This is the one place that decides; the first matching rule
+   * wins. A path under /admin that no rule names is denied for everybody, so a new controller has
+   * to be added here (and to the access matrix test) before anybody can call it.
+   *
+   * <pre>
+   * path                      partner  city_admin  traveler_admin
+   * /admin/me                 yes      yes         yes
+   * /admin/attractions/**     no       yes         yes
+   * /admin/staff/**           no       no          yes
+   * </pre>
+   */
+  private static void authorize(
+      AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
+          auth) {
+    auth.requestMatchers(
+            "/actuator/health",
+            "/actuator/health/**",
+            "/v3/api-docs",
+            "/v3/api-docs/**",
+            "/swagger-ui/**",
+            "/swagger-ui.html",
+            "/internal/**",
+            "/error")
+        .permitAll()
+        .requestMatchers("/admin/me")
+        .hasAnyRole(PARTNER, CITY_ADMIN, TRAVELER_ADMIN)
+        .requestMatchers("/admin/attractions", "/admin/attractions/**")
+        .hasAnyRole(CITY_ADMIN, TRAVELER_ADMIN)
+        .requestMatchers("/admin/staff", "/admin/staff/**")
+        .hasRole(TRAVELER_ADMIN)
+        .anyRequest()
+        .denyAll();
+  }
+
   @Bean
   SecurityFilterChain securityFilterChain(
       HttpSecurity http, StaffRepository staff, ObjectMapper objectMapper) throws Exception {
@@ -60,23 +100,7 @@ public class SecurityConfig {
     http.csrf(AbstractHttpConfigurer::disable)
         .cors(AbstractHttpConfigurer::disable)
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-        .authorizeHttpRequests(auth ->
-            auth.requestMatchers(
-                    "/actuator/health",
-                    "/actuator/health/**",
-                    "/v3/api-docs",
-                    "/v3/api-docs/**",
-                    "/swagger-ui/**",
-                    "/swagger-ui.html",
-                    "/internal/**",
-                    "/error")
-                .permitAll()
-                .requestMatchers("/admin/attractions", "/admin/attractions/**")
-                .hasAnyRole("CITY_ADMIN", "TRAVELER_ADMIN")
-                .requestMatchers("/admin/**")
-                .hasAnyRole("PARTNER", "CITY_ADMIN", "TRAVELER_ADMIN")
-                .anyRequest()
-                .denyAll())
+        .authorizeHttpRequests(SecurityConfig::authorize)
         .oauth2ResourceServer(oauth ->
             oauth
                 .jwt(jwt ->

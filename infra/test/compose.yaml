@@ -108,6 +108,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://admin-db:5432/admin
       SPRING_DATASOURCE_USERNAME: admin
       SPRING_DATASOURCE_PASSWORD: ${ADMIN_DB_PASSWORD}
+      # authentik admin API, to create staff users and move them between groups (US-13).
+      # The token belongs to the service account traveler-admin-backend-api.
+      TRAVELER_AUTHENTIK_API_URL: http://authentik-server:9000/api/v3
+      TRAVELER_AUTHENTIK_API_TOKEN: ${AUTHENTIK_ADMIN_API_TOKEN:?Set AUTHENTIK_ADMIN_API_TOKEN in .env}
+      TRAVELER_AUTHENTIK_PUBLIC_URL: ${AUTHENTIK_PUBLIC_URL:?Set AUTHENTIK_PUBLIC_URL in .env}
       # Sign-in: tokens of the "Traveler admin" application in authentik. The issuer is
       # the public address; the signing keys are read from authentik directly.
       TRAVELER_SECURITY_ISSUER: ${AUTHENTIK_PUBLIC_URL:?Set AUTHENTIK_PUBLIC_URL in .env}/application/o/traveler-admin/
