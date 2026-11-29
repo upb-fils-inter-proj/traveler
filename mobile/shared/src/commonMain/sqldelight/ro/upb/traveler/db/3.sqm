@@ -1,0 +1,6 @@
+-- Version 3 to 4: the `since` of the danger alert poll, so that an alert that was shown is not asked for again after a restart.
+CREATE TABLE alert_cursor (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    user_id TEXT NOT NULL,
+    since TEXT NOT NULL
+);

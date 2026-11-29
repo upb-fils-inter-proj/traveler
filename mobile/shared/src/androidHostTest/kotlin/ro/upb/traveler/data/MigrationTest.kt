@@ -8,7 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** The database of the skeleton (version 1) must open with the catalogue of the tourist API and the route (version 3) and keep its rows. */
+/** The database of the skeleton (version 1) must open with the catalogue of the tourist API and the route (version 3) and the alert cursor (version 4) and keep its rows. */
 class MigrationTest {
     private val schemaVersion1 = listOf(
         """CREATE TABLE attraction (
@@ -24,8 +24,8 @@ class MigrationTest {
     )
 
     @Test
-    fun version3IsTheCurrentSchema() {
-        assertEquals(3L, TravelerDatabase.Schema.version)
+    fun version4IsTheCurrentSchema() {
+        assertEquals(4L, TravelerDatabase.Schema.version)
     }
 
     @Test
@@ -65,6 +65,25 @@ class MigrationTest {
         val route = ActiveRoute("r", 60, 55, 10_000, listOf(RouteStop("a", 1, 40, 45.36, 25.54, "Peleș", false)))
         store.save("user", route)
         assertEquals(route, store.load("user", 0))
+        driver.close()
+    }
+
+    @Test
+    fun migratingFromVersion3AddsTheAlertCursorAndKeepsTheRoute() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        schemaVersion1.forEach { driver.execute(null, it, 0) }
+        TravelerDatabase.Schema.migrate(driver, 1, 3).value
+        val route = ActiveRoute("r", 60, 55, 10_000, listOf(RouteStop("a", 1, 40, 45.36, 25.54, "Peleș", false)))
+        RouteStore(TravelerDatabase(driver)).save("user", route)
+
+        TravelerDatabase.Schema.migrate(driver, 3, 4).value
+        val database = TravelerDatabase(driver)
+
+        assertEquals(route, RouteStore(database).load("user", 0))
+        val cursor = AlertCursorStore(database)
+        assertNull(cursor.load("user"))
+        cursor.save("user", "2026-11-29T10:00:00Z")
+        assertEquals("2026-11-29T10:00:00Z", cursor.load("user"))
         driver.close()
     }
 }
