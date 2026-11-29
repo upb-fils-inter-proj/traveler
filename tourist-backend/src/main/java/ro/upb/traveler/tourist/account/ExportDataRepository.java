@@ -91,13 +91,14 @@ class ExportDataRepository {
                 """)
             .param("id", userId)
             .query((rs, n) -> {
-              float distance = rs.getFloat("distance_m");
+              Float distance = rs.getObject("distance_m", Float.class);
               return new Claim(
                   rs.getObject("attraction_id", UUID.class),
                   instant(rs, "claimed_at"),
                   rs.getInt("points_awarded"),
                   rs.getString("source"),
-                  rs.wasNull() ? null : (double) distance);
+                  // Through the text, so that 12.3f does not become 12.300000190734863.
+                  distance == null ? null : Double.valueOf(distance.toString()));
             })
             .list();
     List<Voucher> vouchers =
@@ -186,13 +187,12 @@ class ExportDataRepository {
         .param("id", userId)
         .query((rs, n) -> {
           UUID id = rs.getObject("id", UUID.class);
-          int bonus = rs.getInt("bonus_points");
           return new Route(
               id,
               rs.getInt("target_minutes"),
               rs.getString("status"),
               rs.getString("route_date"),
-              rs.wasNull() ? null : bonus,
+              rs.getObject("bonus_points", Integer.class),
               stops.getOrDefault(id, List.of()));
         })
         .list();
