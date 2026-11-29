@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,8 @@ import ro.upb.traveler.admin.web.ApiErrors;
  * row in the same transaction as the database change. The setup links are never stored or logged.
  */
 @Service
+// Registered here as well as in SecurityConfig, which only exists in web applications.
+@EnableConfigurationProperties(TravelerSecurityProperties.class)
 public class StaffAccountService {
 
   static final String ENTITY_TYPE = "staff_user";
