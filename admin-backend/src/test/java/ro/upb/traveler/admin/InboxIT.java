@@ -45,6 +45,8 @@ class InboxIT {
   @BeforeEach
   void setUp() {
     jdbc.update("delete from stats_attraction_daily");
+    jdbc.update("delete from stats_reward_daily");
+    jdbc.update("delete from stats_routes_daily");
     jdbc.update("delete from inbox_events");
     attraction = UUID.randomUUID();
     jdbc.update(
@@ -144,6 +146,131 @@ class InboxIT {
             jdbc.queryForObject(
                 "select count(*) from inbox_events where event_id = ?", Integer.class, id))
         .isEqualTo(1);
+  }
+
+  private void send(String body) throws Exception {
+    mvc.perform(
+            post("/internal/v1/events")
+                .with(ServiceTokens.touristBackend())
+                .contentType(APPLICATION_JSON)
+                .content(body))
+        .andExpect(status().isOk());
+  }
+
+  private String routeEvent(String type, UUID id, String occurredAt, String... attractionIds) {
+    String ids =
+        java.util.Arrays.stream(attractionIds)
+            .map(a -> "\"" + a + "\"")
+            .collect(java.util.stream.Collectors.joining(","));
+    return """
+    {"eventId":"%s","type":"%s","occurredAt":"%s",
+     "payload":{"attractionIds":[%s],"durationMinutes":120}}
+    """
+        .formatted(id, type, occurredAt, ids);
+  }
+
+  private int inclusions(String day) {
+    return jdbc.query(
+        "select route_inclusions from stats_attraction_daily where attraction_id = ? and day = ?::date",
+        rs -> rs.next() ? rs.getInt(1) : 0,
+        attraction,
+        day);
+  }
+
+  private int routes(String column, String day) {
+    return jdbc.query(
+        "select " + column + " from stats_routes_daily where day = ?::date",
+        rs -> rs.next() ? rs.getInt(1) : 0,
+        day);
+  }
+
+  @Test
+  void routeEventsCountInclusionsAndRoutesOnceAndSkipUnknownAttractions() throws Exception {
+    UUID generated = UUID.randomUUID();
+    String body =
+        batch(
+            routeEvent(
+                "route_generated",
+                generated,
+                "2026-11-29T22:30:00Z",
+                attraction.toString(),
+                UUID.randomUUID().toString()),
+            routeEvent(
+                "route_completed",
+                UUID.randomUUID(),
+                "2026-11-30T10:00:00Z",
+                attraction.toString()));
+
+    send(body);
+    send(body);
+
+    assertThat(inclusions("2026-11-30")).isEqualTo(1);
+    assertThat(routes("generated", "2026-11-30")).isEqualTo(1);
+    assertThat(routes("completed", "2026-11-30")).isEqualTo(1);
+    assertThat(jdbc.queryForObject("select count(*) from inbox_events", Integer.class))
+        .isEqualTo(2);
+  }
+
+  @Test
+  void aRouteWithTheSameAttractionTwiceCountsItOnce() throws Exception {
+    send(
+        batch(
+            routeEvent(
+                "route_generated",
+                UUID.randomUUID(),
+                "2026-11-29T10:00:00Z",
+                attraction.toString(),
+                attraction.toString())));
+
+    assertThat(inclusions("2026-11-29")).isEqualTo(1);
+  }
+
+  @Test
+  void redemptionsAddUpPerRewardStoreAndDayAndSkipUnknownIds() throws Exception {
+    UUID staff =
+        jdbc.queryForObject(
+            "insert into staff_users (oidc_issuer, oidc_subject, email, role) values "
+                + "('https://auth.example/admin/', 'p-inbox', 'p-inbox@example.ro', 'partner') returning id",
+            UUID.class);
+    UUID store =
+        jdbc.queryForObject(
+            "insert into partners (staff_user_id, store_name, address, location, contact_email) "
+                + "values (?, 'Cafe', 'Strada 1', ST_SetSRID(ST_MakePoint(25.55, 45.35), 4326)::geography, "
+                + "'c@example.ro') returning id",
+            UUID.class,
+            staff);
+    UUID reward =
+        jdbc.queryForObject(
+            "insert into rewards (title, description, point_cost, voucher_valid_days, version) "
+                + "values ('Coffee', 'd', 150, 30, nextval('reward_version_seq')) returning id",
+            UUID.class);
+    String template =
+        """
+        {"eventId":"%s","type":"redemption","occurredAt":"%s",
+         "payload":{"rewardId":"%s","partnerId":"%s","points":%d}}
+        """;
+    String body =
+        batch(
+            template.formatted(UUID.randomUUID(), "2026-11-29T10:00:00Z", reward, store, 150),
+            template.formatted(UUID.randomUUID(), "2026-11-29T11:00:00Z", reward, store, 150),
+            template.formatted(
+                UUID.randomUUID(), "2026-11-29T11:00:00Z", UUID.randomUUID(), store, 150));
+
+    send(body);
+    send(body);
+
+    var row =
+        jdbc.queryForMap(
+            "select redemptions, points_spent from stats_reward_daily "
+                + "where reward_id = ? and partner_id = ? and day = '2026-11-29'",
+            reward,
+            store);
+    assertThat(row.get("redemptions")).isEqualTo(2);
+    assertThat(row.get("points_spent")).isEqualTo(300);
+    assertThat(jdbc.queryForObject("select count(*) from stats_reward_daily", Integer.class))
+        .isEqualTo(1);
+    assertThat(jdbc.queryForObject("select count(*) from inbox_events", Integer.class))
+        .isEqualTo(3);
   }
 
   @Test

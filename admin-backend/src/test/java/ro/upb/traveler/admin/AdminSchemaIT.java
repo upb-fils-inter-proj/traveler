@@ -52,6 +52,7 @@ class AdminSchemaIT {
             "inbox_events",
             "stats_attraction_daily",
             "stats_reward_daily",
+            "stats_routes_daily",
             "audit_log",
             "feature_flags",
             "shedlock",
