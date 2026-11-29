@@ -13,6 +13,7 @@ function mockStaff(me: { email: string; role: string }) {
   return mockFetch({
     'GET /admin/me': reply.json(me),
     'GET /admin/attractions?includeRemoved=false': reply.json({ items: [] }),
+    'GET /admin/staff?includeDeactivated=false': reply.json({ items: [] }),
   })
 }
 
@@ -55,17 +56,26 @@ describe('AppRoutes', () => {
     expect(document.title).toBe('City Administrator - Traveler Admin')
   })
 
-  it.each([
-    ['/partner', 'Partner'],
-    ['/traveler-administration', 'Traveler Administration'],
-  ])('shows the empty page of %s to a Traveler administrator', async (path, title) => {
+  it('shows the empty page of the Partner section to a Traveler administrator', async () => {
     mockStaff({ ...CITY_ADMIN, role: 'traveler_admin' })
 
-    renderAt(path)
+    renderAt('/partner')
 
-    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Partner' })).toBeInTheDocument()
     expect(screen.getByText('This section is empty for now.')).toBeInTheDocument()
-    expect(document.title).toBe(`${title} - Traveler Admin`)
+    expect(document.title).toBe('Partner - Traveler Admin')
+  })
+
+  it('shows the staff accounts in the Traveler Administration section', async () => {
+    mockStaff({ ...CITY_ADMIN, role: 'traveler_admin' })
+
+    renderAt('/traveler-administration')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Traveler Administration' }),
+    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 2, name: 'Staff accounts' })).toBeInTheDocument()
+    expect(document.title).toBe('Traveler Administration - Traveler Admin')
   })
 
   it('moves between sections with the side menu', async () => {
