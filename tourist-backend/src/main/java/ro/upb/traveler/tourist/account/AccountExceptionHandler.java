@@ -5,8 +5,8 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** Errors of /me/export* as ProblemDetail (RFC 9457) with a {@code code}. */
-@RestControllerAdvice(assignableTypes = ExportController.class)
+/** Errors of /me/export* and DELETE /me as ProblemDetail (RFC 9457) with a {@code code}. */
+@RestControllerAdvice(assignableTypes = {ExportController.class, AccountController.class})
 class AccountExceptionHandler {
 
   @ExceptionHandler(AccountException.class)
