@@ -143,7 +143,7 @@ not create the partner store.
 
 ## Partner stores, rewards and removals
 
-The full contract is in `US12_API.md` of the team folder. Only Traveler
+Only Traveler
 Administration creates and edits rewards (FR-11); a partner never does. Errors
 are `application/problem+json`; 409 answers carry a `code`.
 
