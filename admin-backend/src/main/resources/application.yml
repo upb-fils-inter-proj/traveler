@@ -18,6 +18,18 @@ traveler:
     issuer: ${TRAVELER_SECURITY_ISSUER:}
     jwk-set-uri: ${TRAVELER_SECURITY_JWK_SET_URI:}
     audience: ${TRAVELER_SECURITY_AUDIENCE:traveler-admin}
+  # The authentik admin API, used to create staff users and to move them between groups.
+  # api-url is the internal address with /api/v3; public-url is the address staff open in
+  # their browser (setup links are moved to it). Without an API URL and token the staff
+  # endpoints that need authentik answer 502.
+  authentik:
+    api-url: ${TRAVELER_AUTHENTIK_API_URL:}
+    api-token: ${TRAVELER_AUTHENTIK_API_TOKEN:}
+    admin-group: ${TRAVELER_AUTHENTIK_ADMIN_GROUP:traveler-administrators}
+    partner-group: ${TRAVELER_AUTHENTIK_PARTNER_GROUP:traveler-partners}
+    public-url: ${TRAVELER_AUTHENTIK_PUBLIC_URL:}
+    # How long a setup link works (authentik format, e.g. days=1 or hours=12).
+    setup-link-duration: ${TRAVELER_AUTHENTIK_SETUP_LINK_DURATION:days=1}
   # Object storage of the attraction photos (S3 API). While it is not configured or
   # cannot be reached, the photo endpoints answer 503 and the rest keeps working.
   s3:
