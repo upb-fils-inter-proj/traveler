@@ -110,6 +110,7 @@ values ('<issuer URL>', '<authentik user UUID>', '<email>', 'traveler_admin');
 - `/admin/staff`: staff accounts and roles (`traveler_admin`), see below
 - `/admin/partners`, `/admin/rewards`, `/admin/reward-removals`: partner stores, rewards and the removal history (`traveler_admin`), see below
 - `/admin/my-store`: the partner's own store and rewards (`partner`), see below
+- `/admin/statistics`, `/admin/statistics/rewards`: statistics (`city_admin` and `traveler_admin`; the second one `traveler_admin` only), see Statistics
 - `/internal/v1/...`: the internal API for the tourist backend
   ([`api/internal-api.yaml`](../api/internal-api.yaml)), private network only
 
@@ -122,17 +123,69 @@ backend (P2) in batches of at most 500. It answers `{"accepted": n, "duplicates"
   transaction per batch each id is inserted with `on conflict do nothing`; an id that is
   already there is a duplicate and changes nothing. A batch sent twice, or two batches
   sent at the same time, count each event once.
-- Statistics: every new `claim` event adds 1 to `claims` in `stats_attraction_daily`
-  for the attraction and the Europe/Bucharest day of `occurredAt`. A claim for an
-  attraction that does not exist is recorded and logged, but not counted.
-- Other types (`route_generated`, `route_completed`, `redemption`) are only recorded for
-  now. TODO(P3): the hourly aggregation of the spec (route inclusions, redemptions per
-  reward and partner, a high-water mark) is not built.
+- Statistics (P3): the counters are updated when the batch is received, in the same
+  transaction as the inbox insert, for each event seen for the first time. The day is
+  the Europe/Bucharest day of `occurredAt`.
+  - `claim`: +1 `claims` in `stats_attraction_daily` for `attractionId`.
+  - `route_generated`: +1 `route_inclusions` for each distinct id in `attractionIds`, and
+    +1 `generated` in `stats_routes_daily`.
+  - `route_completed`: +1 `completed` in `stats_routes_daily`.
+  - `redemption`: +1 `redemptions` and `points` added to `points_spent` in
+    `stats_reward_daily` for `rewardId` and `partnerId`.
+  - An unknown attraction, reward or store, or a route or redemption payload without
+    valid ids, is recorded and logged but not counted, so a batch is never rejected
+    forever.
+- Why not the hourly job of the spec: `inbox_events` keeps only the id, type and time of
+  an event, not the payload (no attraction, reward or store). An hourly job would have
+  nothing to group, and the payload is only available while the batch is received.
+  Counting in the same transaction also makes the numbers exact (an event is counted if
+  and only if its id is recorded) and current, not up to one hour late.
 - Errors: 400 for an unknown `type`, an empty batch, more than 500 events, a claim
   without `attractionId` and `points`, or a payload with a user identity field
   (`userId`, `email`, `sub`, ...). A rejected batch records nothing.
 - Like the rest of the internal API it needs a service token of the tourist backend
   (see Internal API) and is reachable on the private network only.
+
+## Statistics
+
+Two read-only endpoints, summed from the daily tables only (`stats_attraction_daily`,
+`stats_reward_daily`, `stats_routes_daily`), so the cost depends on the number of days
+and attractions, not on the number of events (AC-53, 3 s; the integration test reads a
+year of data for 100 attractions in well under 500 ms). They return aggregated numbers
+only: the tables hold no user, so there is nothing personal to leak (AC-54).
+
+`GET /admin/statistics?attractionId=&from=&to=` (`city_admin`, `traveler_admin`)
+
+```json
+{"from": "2026-11-01", "to": "2026-11-30",
+ "attractions": [{"attractionId": "...", "name": "Peles Castle", "claims": 7, "routeInclusions": 2}],
+ "days": [{"day": "2026-11-01", "claims": 0, "routeInclusions": 0, "redemptions": 0,
+           "routesGenerated": 0, "routesCompleted": 0}],
+ "totals": {"claims": 7, "routeInclusions": 2, "redemptions": 2, "pointsSpent": 300,
+            "routesGenerated": 6, "routesCompleted": 4}}
+```
+
+- `from` and `to` are ISO dates, inclusive, Bucharest days. Default: the last 30 days
+  ending today. At most 366 days; a backwards or longer range is 400 (`errors[].field`).
+  A `from` or `to` that is not a date, or an `attractionId` that is not a UUID, is 400.
+- `attractionId` is optional (all attractions). An unknown one is 404. It narrows the
+  attraction list, `claims` and `routeInclusions`. Redemptions and routes are not tied
+  to an attraction, so `redemptions`, `pointsSpent` and the route counts always cover
+  everything.
+- `days` has one entry for every day of the range, zeros included. `attractions` lists
+  every attraction that is not removed, and removed ones only with activity in the range.
+  `name` is the English name, or the Romanian one when there is none.
+
+`GET /admin/statistics/rewards?from=&to=` (`traveler_admin`): redemptions per reward and
+store, the most redeemed first, same range rules:
+`{"from","to","rewards":[{"rewardId","title","partnerId","storeName","redemptions","pointsSpent"}],"totals":{"redemptions","pointsSpent"}}`.
+Rewards without redemptions in the range are not listed.
+
+Migration `V7` adds `stats_routes_daily` and indexes on `day` for the two other summary
+tables (their primary keys start with the attraction or reward, so range scans over all
+attractions need them). `StatisticsRepository` has no dependency on the web layer and
+`stats_reward_daily` has a `(partner_id, day)` index, so the statistics of a single store
+can reuse it.
 
 ## Who may use what
 
@@ -149,6 +202,8 @@ endpoint that has no decision in its table.
 | `/admin/rewards/**` | no | no | yes |
 | `/admin/reward-removals` | no | no | yes |
 | `/admin/my-store/**` | own store only | no | no |
+| `/admin/statistics` | no | yes | yes |
+| `/admin/statistics/rewards` | no | no | yes |
 
 The role comes from `staff_users`, looked up on every request without a cache, so
 a deactivated account loses access on its next request. A token without an active
