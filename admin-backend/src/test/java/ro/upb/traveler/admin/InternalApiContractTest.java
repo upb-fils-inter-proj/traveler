@@ -1,13 +1,20 @@
 package ro.upb.traveler.admin;
 
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.atlassian.oai.validator.OpenApiInteractionValidator;
+import com.atlassian.oai.validator.model.SimpleRequest;
+import com.atlassian.oai.validator.model.SimpleResponse;
+import com.atlassian.oai.validator.report.ValidationReport;
 import java.util.UUID;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,14 +23,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import ro.upb.traveler.admin.attraction.Attraction;
 import ro.upb.traveler.admin.attraction.AttractionStatus;
 import ro.upb.traveler.admin.attraction.GeoPoint;
 import ro.upb.traveler.admin.attraction.Translation;
+import ro.upb.traveler.admin.inbox.InboxService;
 import ro.upb.traveler.admin.security.SecurityConfig;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
 import ro.upb.traveler.admin.testsupport.InMemoryAttractionRepository;
+import ro.upb.traveler.admin.testsupport.InMemoryInboxRepository;
 
 /**
  * Provider side of the contract between the backends: every answer of the internal API must be
@@ -31,11 +41,12 @@ import ro.upb.traveler.admin.testsupport.InMemoryAttractionRepository;
  */
 @Tag("contract")
 @WebMvcTest(InternalApiController.class)
-@Import({SecurityConfig.class, AdminTestBeans.class})
+@Import({SecurityConfig.class, InboxService.class, AdminTestBeans.class})
 class InternalApiContractTest {
 
   @Autowired private MockMvc mvc;
   @Autowired private InMemoryAttractionRepository attractions;
+  @Autowired private InMemoryInboxRepository inbox;
 
   private final UUID open = UUID.randomUUID();
   private final UUID removed = UUID.randomUUID();
@@ -122,5 +133,75 @@ class InternalApiContractTest {
         .andExpect(openApi().isValid("internal-api.yaml"))
         .andExpect(jsonPath("$.version").value(0))
         .andExpect(jsonPath("$.attractions", hasSize(0)));
+  }
+
+  private static final String EVENTS_REQUEST =
+      """
+      {"events":[{"eventId":"6c0a2f7e-3b1d-4f3e-9d0a-5d1c2b7a9e11","type":"claim",
+      "occurredAt":"2026-11-29T10:15:30Z",
+      "payload":{"attractionId":"0f8fad5b-d9cb-469f-a165-70867728950e","points":10,
+      "claimedAt":"2026-11-29T10:15:30Z"}}]}
+      """;
+
+  @Test
+  void eventsRequestAndAnswerExamplesMatchTheContract() {
+    OpenApiInteractionValidator validator =
+        OpenApiInteractionValidator.createFor("internal-api.yaml").build();
+
+    ValidationReport report =
+        validator.validate(
+            SimpleRequest.Builder.post("/internal/v1/events")
+                .withContentType(MediaType.APPLICATION_JSON_VALUE)
+                .withBody(EVENTS_REQUEST)
+                .build(),
+            SimpleResponse.Builder.status(200)
+                .withContentType(MediaType.APPLICATION_JSON_VALUE)
+                .withBody("{\"accepted\":1,\"duplicates\":0}")
+                .build());
+
+    assertThat(report.hasErrors()).as(report.toString()).isFalse();
+  }
+
+  @Test
+  void eventsRequestWithAnUnknownTypeIsInvalidForTheContract() {
+    OpenApiInteractionValidator validator =
+        OpenApiInteractionValidator.createFor("internal-api.yaml").build();
+
+    ValidationReport report =
+        validator.validateRequest(
+            SimpleRequest.Builder.post("/internal/v1/events")
+                .withContentType(MediaType.APPLICATION_JSON_VALUE)
+                .withBody(EVENTS_REQUEST.replace("\"claim\"", "\"teleport\""))
+                .build());
+
+    assertThat(report.hasErrors()).isTrue();
+  }
+
+  @Test
+  void eventsAnswersMatchTheContract() throws Exception {
+    UUID id = UUID.randomUUID();
+    String body = EVENTS_REQUEST.replace("6c0a2f7e-3b1d-4f3e-9d0a-5d1c2b7a9e11", id.toString());
+    inbox.reset();
+
+    mvc.perform(post("/internal/v1/events").contentType(APPLICATION_JSON).content(body))
+        .andExpect(status().isOk())
+        .andExpect(openApi().isValid("internal-api.yaml"))
+        .andExpect(jsonPath("$.accepted").value(1))
+        .andExpect(jsonPath("$.duplicates").value(0));
+    mvc.perform(post("/internal/v1/events").contentType(APPLICATION_JSON).content(body))
+        .andExpect(status().isOk())
+        .andExpect(openApi().isValid("internal-api.yaml"))
+        .andExpect(jsonPath("$.accepted").value(0))
+        .andExpect(jsonPath("$.duplicates").value(1));
+  }
+
+  @Test
+  void eventsRejectedBatchAnswersMatchTheContract() throws Exception {
+    String claimWithUser =
+        EVENTS_REQUEST.replace("\"points\":10", "\"points\":10,\"userId\":\"u\"");
+
+    mvc.perform(post("/internal/v1/events").contentType(APPLICATION_JSON).content(claimWithUser))
+        .andExpect(status().isBadRequest())
+        .andExpect(openApi().isValid("internal-api.yaml"));
   }
 }
