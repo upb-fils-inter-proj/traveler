@@ -91,7 +91,7 @@ jobs:
           java-version: "21"
           cache: maven
           cache-dependency-path: ${{ matrix.backend }}/pom.xml
-      - name: Run the contract tests against api/internal-api.yaml
+      - name: Run the contract tests against the files in api/
         working-directory: ${{ matrix.backend }}
         run: mvn -B -ntp test -Dgroups=contract
 
