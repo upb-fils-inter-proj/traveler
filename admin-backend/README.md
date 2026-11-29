@@ -32,6 +32,15 @@ Access tokens come from the "Traveler admin" OAuth2 provider in authentik:
 | `TRAVELER_SECURITY_JWK_SET_URI` | JWKS URL of the provider |
 | `TRAVELER_SECURITY_AUDIENCE` | Required audience, default `traveler-admin` |
 
+Calls between the backends use service tokens of authentik (client credentials):
+
+| Variable | Meaning |
+| --- | --- |
+| `TRAVELER_INTERNAL_AUTH_ISSUER`, `_JWK_SET_URI`, `_AUDIENCE` | Check of `/internal/**`: issuer and JWKS of `traveler-tourist-backend`, audience default `traveler-tourist-backend` |
+| `TRAVELER_INTERNAL_AUTH_PERMIT_ALL` | `true` switches that check off, for local development only (default `false`) |
+| `TRAVELER_SERVICE_CLIENT_TOKEN_URI`, `_CLIENT_ID`, `_CLIENT_SECRET` | This backend as a client of the tourist backend: token endpoint of authentik, `traveler-admin-backend` and its secret. Without a secret calls carry no token |
+| `TRAVELER_TOURIST_BACKEND_BASE_URL`, `_CONNECT_TIMEOUT`, `_READ_TIMEOUT` | Address of the tourist backend (default `http://tourist-backend:8080`) and the timeouts of the calls (default 1s and 5s) |
+
 Without an issuer and a JWKS URL every token is rejected. The provider's subject
 mode must be the user's UUID (`sub_mode: user_uuid`), because the role is looked
 up in `staff_users` by issuer and subject.
@@ -122,8 +131,8 @@ backend (P2) in batches of at most 500. It answers `{"accepted": n, "duplicates"
 - Errors: 400 for an unknown `type`, an empty batch, more than 500 events, a claim
   without `attractionId` and `points`, or a payload with a user identity field
   (`userId`, `email`, `sub`, ...). A rejected batch records nothing.
-- Like the rest of the internal API it has no service token yet; it must be reachable
-  on the private network only.
+- Like the rest of the internal API it needs a service token of the tourist backend
+  (see Internal API) and is reachable on the private network only.
 
 ## Who may use what
 
@@ -221,6 +230,26 @@ changed in `reward_assignments`; vouchers live in the tourist database and are
 not touched.
 
 ## Internal API
+
+`/internal/**` has its own filter chain (ordered before the one of `/admin`) and its own
+decoder: only a token of authentik's `traveler-tourist-backend` client is accepted (exact
+issuer, JWKS and audience from `traveler.internal-auth.*`). A staff token gets 401 there,
+and a service token gets 401 on `/admin`. `traveler.internal-auth.permit-all` is only for
+local development. In tests, `ServiceTokens` (package `testsupport`) marks a request as
+sent by the tourist backend or signs real tokens.
+
+### Calls to the tourist backend
+
+The admin backend calls the tourist backend through a client generated from
+`../api/tourist-internal-api.yaml` (package `ro.upb.traveler.admin.touristclient`; beans
+`StatusApi`, `AttractionsApi`, `VouchersApi`, `AppUsersApi` from `TouristBackendClientConfig`).
+`ServiceTokenProvider` and `ServiceTokenInterceptor` (package `serviceauth`) add a service
+token to every call: a client-credentials token from `traveler.service-client.*` (2 second
+timeouts), kept until 30 seconds before it expires and replaced once after a 401. If
+authentik cannot be reached the call fails with `ServiceTokenException`.
+`TouristBackendClientContractTest` checks every operation against the YAML.
+
+### Tourists to admin: rewards and attractions
 
 `GET /internal/v1/rewards?since=` (contract in `../api/internal-api.yaml`) answers
 `{"version", "rewards": [...]}` with the rewards whose version is greater than

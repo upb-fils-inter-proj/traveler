@@ -34,6 +34,9 @@ runs the migrations when it starts.
 | `SPRING_DATA_REDIS_HOST`, `_PORT`, `_PASSWORD` | Redis of the account status and attraction caches (default `localhost:6379`, no password) |
 | `TRAVELER_QR_PUBLIC_KEY` | Ed25519 public key that checks the QR tokens, base64 of the X.509 SubjectPublicKeyInfo DER (44 bytes). Without it `POST /claims` answers 503 |
 | `TRAVELER_VOUCHER_SIGNING_KEY` | Ed25519 private key that signs the QR tokens of vouchers, base64 of the PKCS#8 DER. Without it `POST /vouchers` answers 503 |
+| `TRAVELER_INTERNAL_AUTH_ISSUER`, `_JWK_SET_URI`, `_AUDIENCE` | Service token check on `/internal/**`: issuer and JWKS of `traveler-admin-backend`, audience default `traveler-admin-backend` |
+| `TRAVELER_INTERNAL_AUTH_PERMIT_ALL` | `true` switches that check off, for local development only (default `false`) |
+| `TRAVELER_SERVICE_CLIENT_TOKEN_URI`, `_CLIENT_ID`, `_CLIENT_SECRET` | This backend as a client of the admin backend: token endpoint of authentik, `traveler-tourist-backend` and its secret. Without a secret calls carry no token |
 | `TRAVELER_S3_ENDPOINT` | Address of the S3-compatible object storage with the attraction photos, e.g. `http://object-storage:9000` |
 | `TRAVELER_S3_REGION` | Region for request signing, default `us-east-1` |
 | `TRAVELER_S3_BUCKET`, `TRAVELER_S3_ACCESS_KEY`, `TRAVELER_S3_SECRET_KEY` | Bucket and key of the storage (same names as in the admin backend) |
@@ -48,11 +51,39 @@ Same approach as the admin backend: a Spring Security OAuth2 resource server
 checks signature, expiry, exact issuer and audience. Tokens of the
 `traveler-admin` provider have another audience and are rejected. Errors are
 `application/problem+json`. Everything is authenticated except
-`/actuator/health/**`, `/v3/api-docs/**`, `/swagger-ui/**`, `/swagger-ui.html`
-and `/internal/**` (only reachable on the private network; the gateway answers
-404 for it).
+`/actuator/health/**`, `/v3/api-docs/**`, `/swagger-ui/**` and `/swagger-ui.html`.
 
 Code: package `ro.upb.traveler.tourist.auth`.
+
+### Service tokens (`/internal/**`)
+
+`/internal/**` is only reachable on the private network (the gateway answers 404
+for it) and also needs a service token: authentik's `traveler-admin-backend`
+client, exact issuer, JWKS and audience from `traveler.internal-auth.*`. It has
+its own filter chain (ordered first) and its own decoder, so a user token gets
+401 there and a service token gets 401 on the user API. `permit-all` is only for
+local development. In tests, `ServiceTokens` signs the tokens of the admin
+backend.
+
+For its own calls to the admin backend, `ServiceTokenProvider` (package
+`serviceauth`) gets a client-credentials token with `traveler.service-client.*`
+(2 second timeouts), keeps it until 30 seconds before it expires, and a
+`ServiceTokenInterceptor` on the generated client adds it. After a 401 it gets a
+new token and sends the request once more. Setup of authentik: `infra/test/DEPLOY.md`,
+"Service clients".
+
+### The API of the admin backend to this backend
+
+`api/tourist-internal-api.yaml` lists what the admin backend may ask:
+`POST /internal/v1/attractions/{id}/danger`, `POST /internal/v1/vouchers/redeem`,
+`GET /internal/v1/app-users`, `POST /internal/v1/app-users/{id}/deactivate` and
+`/reactivate`, and `GET /internal/v1/status`. The build generates the interfaces
+(`AttractionsApi`, `VouchersApi`, `AppUsersApi`, `StatusApi` in
+`ro.upb.traveler.tourist.internalapi`) with a default method for each operation
+that answers 501. One controller per interface is in package `internal`; a story
+implements its operations by overriding the methods there. Only `status` is
+implemented. `TouristInternalApiContractTest` (`mvn test -Dgroups=contract`)
+checks that every operation is mapped and that the examples are valid.
 
 ### Session flow
 
@@ -189,8 +220,7 @@ backend never writes or creates the bucket: the admin backend does.
 ### Caching and the admin backend
 
 The catalogue comes from `GET /internal/v1/attractions` of the admin backend
-(client generated from `api/internal-api.yaml`; no token yet, service tokens come
-with EN-04). Redis keys, one per language (`ro` and `en`, texts already chosen):
+(client generated from `api/internal-api.yaml`, called with a service token). Redis keys, one per language (`ro` and `en`, texts already chosen):
 
 | Key | Expiry | Use |
 | --- | --- | --- |
