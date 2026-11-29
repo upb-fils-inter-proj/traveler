@@ -31,7 +31,7 @@ class AuthManager(
     private val config: AuthConfig,
     private val oidc: OidcClient,
     private val tokens: TokenManager,
-    private val api: TouristApi,
+    val api: TouristApi,
     private val gate: ConnectivityGate,
     private val browser: BrowserSession,
     private val connectivity: ConnectivityMonitor,
