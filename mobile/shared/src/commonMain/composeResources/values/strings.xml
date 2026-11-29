@@ -15,4 +15,19 @@
     <string name="vouchers_title">Voucherele mele</string>
     <string name="profile_title">Profilul meu</string>
     <string name="coming_soon">Acest ecran va fi disponibil în curând.</string>
+    <string name="login_subtitle">Descoperă Sinaia, vizitează atracțiile și câștigă recompense.</string>
+    <string name="login_button">Autentificare</string>
+    <string name="login_retry">Încearcă din nou</string>
+    <string name="login_progress">Se deschide autentificarea…</string>
+    <string name="restoring_progress">Se încarcă…</string>
+    <string name="auth_error_cancelled">Autentificarea a fost anulată.</string>
+    <string name="auth_error_no_internet">Nu ai conexiune la internet. Verifică rețeaua și încearcă din nou.</string>
+    <string name="auth_error_provider_unavailable">Serviciul de autentificare nu răspunde acum. Încearcă din nou în câteva momente.</string>
+    <string name="auth_error_deactivated">Contul tău este dezactivat. Contactează echipa Traveler.</string>
+    <string name="auth_error_session_expired">Sesiunea a expirat. Autentifică-te din nou.</string>
+    <string name="auth_error_unknown">Autentificarea nu a reușit. Încearcă din nou.</string>
+    <string name="sign_out">Deconectare</string>
+    <string name="signing_out">Se deconectează…</string>
+    <string name="complete_profile_title">Completează-ți profilul</string>
+    <string name="complete_profile_message">Formularul de profil va fi disponibil în curând.</string>
 </resources>

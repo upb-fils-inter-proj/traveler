@@ -1,0 +1,68 @@
+package ro.upb.traveler.auth
+
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.decodeURLQueryComponent
+import io.ktor.http.headersOf
+import ro.upb.traveler.api.createHttpClient
+
+val TEST_CONFIG = AuthConfig(
+    issuer = "https://auth.test/application/o/traveler-app/",
+    apiBaseUrl = "https://api.test",
+    redirectUri = "ro.upb.traveler:/oauth2redirect",
+)
+
+const val DISCOVERY_JSON = """{
+  "issuer": "https://auth.test/application/o/traveler-app/",
+  "authorization_endpoint": "https://auth.test/application/o/authorize/",
+  "token_endpoint": "https://auth.test/application/o/token/",
+  "revocation_endpoint": "https://auth.test/application/o/revoke/",
+  "jwks_uri": "https://auth.test/jwks/"
+}"""
+
+class FakeClock(var now: Long = 1_000_000_000_000L) : EpochClock {
+    override fun nowMillis() = now
+}
+
+class InMemoryTokenStore(var tokens: StoredTokens? = null) : TokenStore {
+    override suspend fun read() = tokens
+
+    override suspend fun write(tokens: StoredTokens) {
+        this.tokens = tokens
+    }
+
+    override suspend fun clear() {
+        tokens = null
+    }
+}
+
+fun MockRequestHandleScope.json(body: String, status: HttpStatusCode = HttpStatusCode.OK): HttpResponseData =
+    respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+
+fun tokenJson(access: String = "access", refresh: String? = "refresh", expiresIn: Long = 900) =
+    """{"access_token":"$access",${refresh?.let { "\"refresh_token\":\"$it\"," } ?: ""}"token_type":"Bearer","expires_in":$expiresIn}"""
+
+/** Records the requests and answers with [handler]. The discovery document is answered by default. */
+class Recorder(private val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) {
+    val requests = mutableListOf<HttpRequestData>()
+
+    /** Status of the discovery document. */
+    var discoveryStatus = HttpStatusCode.OK
+    val engine = MockEngine { request ->
+        requests += request
+        if (request.url.encodedPath.endsWith("/.well-known/openid-configuration")) json(if (discoveryStatus == HttpStatusCode.OK) DISCOVERY_JSON else "{}", discoveryStatus) else handler(request)
+    }
+    val client = createHttpClient(engine)
+
+    fun to(path: String) = requests.filter { it.url.encodedPath == path }
+}
+
+fun HttpRequestData.formBody(): Map<String, String> =
+    (body as io.ktor.http.content.OutgoingContent.ByteArrayContent).bytes().decodeToString().split('&').associate {
+        it.substringBefore('=') to it.substringAfter("=").decodeURLQueryComponent(plusIsSpace = true)
+    }
