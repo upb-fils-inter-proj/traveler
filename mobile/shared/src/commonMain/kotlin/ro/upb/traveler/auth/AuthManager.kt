@@ -18,8 +18,11 @@ import ro.upb.traveler.api.ApiClient
 import ro.upb.traveler.api.ApiException
 import ro.upb.traveler.api.NetworkException
 import ro.upb.traveler.api.SessionResult
+import ro.upb.traveler.api.SessionStatus
 import ro.upb.traveler.api.TouristApi
 import ro.upb.traveler.api.createHttpClient
+import ro.upb.traveler.profile.ProfileSetupModel
+import ro.upb.traveler.profile.ProfileTabModel
 
 /**
  * Runs the sign-in and keeps the session: [start] looks for a stored session (auto-login), [login] runs the
@@ -43,11 +46,20 @@ class AuthManager(
     val state: StateFlow<AuthState> = mutableState.asStateFlow()
     private var started = false
 
+    /** The profile form. It is kept here so that it survives the rotation of the screen and every error. */
+    val profileSetup = ProfileSetupModel(api, scope, onSaved = { refreshSession() })
+
+    /** The data of the Profile tab. */
+    val profileTab = ProfileTabModel(api, scope)
+
     init {
         // An API call found that the session cannot be renewed: back to the login screen.
         scope.launch {
             sessionExpired.collect {
-                if (mutableState.value is AuthState.SignedIn) mutableState.value = AuthState.SignedOut(AuthError.SessionExpired)
+                if (mutableState.value is AuthState.SignedIn) {
+                    clearProfileState()
+                    mutableState.value = AuthState.SignedOut(AuthError.SessionExpired)
+                }
             }
         }
     }
@@ -93,9 +105,32 @@ class AuthManager(
                 }
             } finally {
                 withContext(NonCancellable) { tokens.clear() }
+                clearProfileState()
                 mutableState.value = AuthState.SignedOut()
             }
         }
+    }
+
+    private fun clearProfileState() {
+        profileSetup.reset()
+        profileTab.reset()
+    }
+
+    /**
+     * After `PUT /me/profile`: starts the session again, so that the state says `profileComplete=true` and the
+     * app opens the map. If that call fails, the state is updated here: the profile is saved on the backend.
+     */
+    private suspend fun refreshSession() {
+        val current = mutableState.value as? AuthState.SignedIn ?: return
+        val next = try {
+            sessionState()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AuthState.SignedIn(current.session.copy(status = SessionStatus.Active, profileComplete = true))
+        }
+        if (next is AuthState.SignedOut) clearProfileState()
+        if (mutableState.value is AuthState.SignedIn) mutableState.value = next
     }
 
     private sealed interface Resume {

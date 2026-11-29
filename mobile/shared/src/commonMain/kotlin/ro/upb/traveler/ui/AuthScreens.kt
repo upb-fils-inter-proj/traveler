@@ -28,8 +28,6 @@ import ro.upb.traveler.resources.auth_error_no_internet
 import ro.upb.traveler.resources.auth_error_provider_unavailable
 import ro.upb.traveler.resources.auth_error_session_expired
 import ro.upb.traveler.resources.auth_error_unknown
-import ro.upb.traveler.resources.complete_profile_message
-import ro.upb.traveler.resources.complete_profile_title
 import ro.upb.traveler.resources.login_button
 import ro.upb.traveler.resources.login_progress
 import ro.upb.traveler.resources.login_retry
@@ -96,12 +94,3 @@ fun LoginScreen(signingIn: Boolean, error: AuthError?, onSignIn: () -> Unit, mod
         }
     }
 }
-
-/**
- * Placeholder for the profile form. TODO(US-02.4): replace the content with the real form (name, surname,
- * phone, age confirmation) and navigate to the map when the profile is saved. The route name
- * COMPLETE_PROFILE_ROUTE stays.
- */
-@Composable
-fun CompleteProfileScreen(modifier: Modifier = Modifier) =
-    PlaceholderScreen(Res.string.complete_profile_title, Res.string.complete_profile_message, modifier)

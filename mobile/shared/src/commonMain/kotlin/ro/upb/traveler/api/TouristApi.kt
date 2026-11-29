@@ -2,9 +2,11 @@ package ro.upb.traveler.api
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.request.url
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -49,6 +51,9 @@ class TouristApi(private val api: ApiClient, private val http: HttpClient, priva
             else -> throw ApiException(response.status.value)
         }
     }
+
+    /** A call to the backend with the Bearer token. The profile calls in `ProfileApi.kt` are built on it. */
+    internal suspend fun request(path: String, block: HttpRequestBuilder.() -> Unit = {}): HttpResponse = api.request(path, block)
 
     /**
      * `POST /auth/logout` (204) with the given access token. It does not refresh: the logout is best effort,
