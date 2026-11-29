@@ -428,7 +428,7 @@ voucher. The existing rows of `processed_requests` are deleted after 7 days (spe
 `TRVV1.<payload>.<signature>` (`VoucherSigner`): the payload is the base64url of the voucher id, the partner id (16
 bytes each) and the expiry in epoch seconds (8 bytes); the signature is Ed25519 over the ASCII string
 `TRVV1.<payload>`, with `TRAVELER_VOUCHER_SIGNING_KEY`. The database keeps only `sha256(token)` in
-`vouchers.token_hash` (the column is unique and is what the partner scan will look up).
+`vouchers.token_hash` (the column is unique and is what the partner scan looks up).
 
 Why signed and not random: the voucher list has to show the QR code again at any time, but the database must not hold
 a usable token. Ed25519 is deterministic, so the same voucher always gives the same token and the list makes it again;
@@ -437,8 +437,8 @@ and a scan is only accepted when its hash is in the database, so even a leaked k
 admin backend refuse a voucher of another store without a call (spec 6.1.8.1.1). It holds no user data.
 
 Generate the key with `openssl genpkey -algorithm ed25519 -outform DER | base64 -w0` (see `infra/test/.env.example`).
-A new key changes the token of every voucher, so keep it. The admin backend will need the matching public key when
-the partner scan is built.
+A new key changes the token of every voucher, so keep it. The partner scan is verified here with the same key (see
+below); the admin backend needs no key.
 
 ### `GET /me/vouchers`
 
@@ -446,18 +446,43 @@ The vouchers of the tourist, newest first (`issuedAt`), same fields as above (wi
 `status` is `used` when `usedAt` is set, `expired` when `expiresAt` has passed, else `issued`; there is no job, the
 date decides. `qrToken` is only present for `issued` vouchers.
 
-### Not built yet: the partner scan
+### The partner scan: `POST /internal/v1/vouchers/redeem`
 
-A partner scans the voucher in the admin web app, the admin backend calls `POST /internal/vouchers/redeem` here with
-the token hash, the partner id and an idempotency key, and the voucher is set to used once (AC-33: a second scan is
-rejected, an expired voucher is rejected). That belongs to a later story; the schema is ready (`token_hash` unique,
-`used_at`, `expires_at`, `partner_id`). See the TODO in `VoucherRepository`.
+Called by the admin backend when a partner scans a voucher (contract: `../api/tourist-internal-api.yaml`,
+`VouchersInternalController`, `VoucherScanService`; needs a service token like the rest of `/internal/**`).
+Body `{"qrToken", "partnerId"}`, optional `Idempotency-Key`. It runs in one transaction (AC-33):
+
+1. The token is verified without the database (`VoucherSigner.verify`): shape, Ed25519 signature and payload. Ed25519
+   is deterministic, so the token is made again from its own payload with the signing key and must be identical
+   (compared in constant time); the admin backend needs no key. Not ours: `INVALID_VOUCHER`. A token made for
+   another store than `partnerId`: `WRONG_STORE`.
+2. The row is found by `sha256(token)` (`token_hash`, unique) and locked with `select ... for update`, so two scans of
+   one voucher run one after the other. No row, or a row with another id than the signed one: `INVALID_VOUCHER`.
+3. A known `Idempotency-Key` (saved in `processed_requests` as `scan:<key>` by the first scan) for the same voucher
+   returns the first answer again, even after the voucher has expired. A key saved for another voucher is not a
+   replay: the scan is a normal one.
+4. `WRONG_STORE` when the row belongs to another store, `VOUCHER_USED` when `used_at` is set (a used voucher that has
+   expired since is still reported as used), `VOUCHER_EXPIRED` when `expires_at` has passed (the instant itself counts
+   as expired).
+5. Otherwise `used_at` is set once (`update ... where used_at is null`) and the key is saved. There is no `status`
+   column: a voucher is used when `used_at` is set.
+
+Answer 200 `{"voucherId", "rewardId", "rewardTitle", "pointsSpent", "issuedAt", "usedAt"}`, no tourist identity. The
+refusals are 409 `application/problem+json` with `code` `INVALID_VOUCHER`, `WRONG_STORE`, `VOUCHER_USED` (with
+`usedAt`) or `VOUCHER_EXPIRED` (with `expiresAt`); a blank token or a missing partner is 400 `INVALID_REQUEST`; no
+signing key is 503. Nothing else is written: no points, no ledger row, no outbox event. The scan reads only the voucher
+row, so a voucher stays valid when its reward is deactivated or removed from the store. The token is never logged and
+never in an answer.
+
+Tests: `VoucherSignerTest` (verification), `VoucherScanServiceTest`, `VouchersInternalControllerTest`, and
+`VoucherScanIT` (PostgreSQL: used, expired, wrong store, invalid, eight scans at once give exactly one success,
+idempotent replay).
 
 ### Outbox event
 
 One `redemption` row in `outbox_events` per voucher, anonymous: `{"rewardId": "<uuid>", "partnerId": "<uuid>",
 "points": 150}`. No user id and no voucher id. The sender delivers it like the claim events; the admin backend records
-it (statistics come with its later aggregation task).
+it, and counts it in `stats_reward_daily` for the statistics of the store.
 
 ## Endpoints
 
