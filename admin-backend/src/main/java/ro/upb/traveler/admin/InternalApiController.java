@@ -5,6 +5,7 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -95,6 +96,17 @@ class InternalApiController implements InternalApi {
     }
     if (payload.getClaimedAt() != null) {
       fields.put("claimedAt", payload.getClaimedAt().toString());
+    }
+    // The route fields are typed in the contract, so they are not among the additional
+    // properties: copy them as well, or the inbox would count no route inclusions.
+    if (payload.getAttractionIds() != null) {
+      fields.put("attractionIds", payload.getAttractionIds().stream().map(UUID::toString).toList());
+    }
+    if (payload.getDurationMinutes() != null) {
+      fields.put("durationMinutes", payload.getDurationMinutes());
+    }
+    if (payload.getBonusPoints() != null) {
+      fields.put("bonusPoints", payload.getBonusPoints());
     }
     return new InboxEvent(
         event.getEventId(), event.getType().getValue(), event.getOccurredAt().toInstant(), fields);
