@@ -4,8 +4,25 @@ plugins {
     alias(libs.plugins.composeCompiler) apply false
     alias(libs.plugins.composeMultiplatform) apply false
     alias(libs.plugins.kotlinMultiplatform) apply false
+    alias(libs.plugins.kotlinSerialization) apply false
     alias(libs.plugins.sqldelight) apply false
 }
+
+// Sign-in settings, set at build time like the map style. Each one is a Gradle property
+// (-P on the command line or in ~/.gradle/gradle.properties) or an environment variable.
+// shared/ compiles them into BuildConfig, androidApp/ uses the redirect URI in the manifest.
+extra["traveler.oidcIssuer"] =
+    providers.gradleProperty("traveler.oidcIssuer")
+        .orElse(providers.environmentVariable("TRAVELER_OIDC_ISSUER"))
+        .orElse("https://traveller-auth.lucasain.dev/application/o/traveler-app/")
+extra["traveler.apiBaseUrl"] =
+    providers.gradleProperty("traveler.apiBaseUrl")
+        .orElse(providers.environmentVariable("TRAVELER_API_BASE_URL"))
+        .orElse("https://traveller.lucasain.dev")
+extra["traveler.oidcRedirectUri"] =
+    providers.gradleProperty("traveler.oidcRedirectUri")
+        .orElse(providers.environmentVariable("TRAVELER_OIDC_REDIRECT_URI"))
+        .orElse("ro.upb.traveler:/oauth2redirect")
 
 // Dependency locking: every resolved version is recorded in gradle.lockfile of each module, so
 // that builds are repeatable and OSV-Scanner (dependency-scan workflow) can read them.

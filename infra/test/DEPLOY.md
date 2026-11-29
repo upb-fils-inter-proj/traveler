@@ -142,7 +142,7 @@ database first (see "Roll back").
 ### Sign-in applications
 
 The blueprint [`authentik/blueprints/traveler.yaml`](authentik/blueprints/traveler.yaml)
-creates the two applications. The worker applies it by itself when it starts
+creates the two applications and the two service clients. The worker applies it by itself when it starts
 and whenever the file changes. Changes made to these two applications in the
 authentik interface are overwritten the next time it is applied.
 
@@ -190,6 +190,102 @@ docker compose --env-file /opt/traveler/.env exec authentik-worker \
   ak apply_blueprint custom/traveler.yaml
 ```
 
+### Service clients (calls between the backends)
+
+The same blueprint creates two confidential OAuth2 providers with the
+`client_credentials` grant, one per direction. Their secrets come from
+`TOURIST_BACKEND_CLIENT_SECRET` and `ADMIN_BACKEND_CLIENT_SECRET` in `.env`
+(`.env.example` has the generation command). A secret is read when the
+blueprint is applied, so after changing one, apply it by hand as shown above.
+
+| Client ID (and slug) | Caller | Receiver and endpoints (spec section 7) |
+| --- | --- | --- |
+| `traveler-tourist-backend` | tourist backend | admin backend: `GET /internal/attractions`, `GET /internal/rewards`, `POST /internal/events` |
+| `traveler-admin-backend` | admin backend | tourist backend: `POST /internal/attractions/{id}/danger`, `POST /internal/vouchers/redeem`, `POST /internal/app-users/{id}/deactivate` |
+
+The second client is needed because the specification has the admin backend
+call the tourist backend (danger flags, voucher redemption, account
+deactivation).
+
+**How a backend gets a token.** In authentik 2026.8 a confidential provider
+accepts the plain client ID and secret (authentik runs the call as a service
+account it creates, `ak-<provider name>-client_credentials`; no app password is
+needed):
+
+```bash
+curl -s https://<authentik host>/application/o/token/ \
+  -d grant_type=client_credentials \
+  -d client_id=traveler-tourist-backend \
+  --data-urlencode "client_secret=$TOURIST_BACKEND_CLIENT_SECRET"
+```
+
+The answer has `access_token` (a JWT, valid 5 minutes, no refresh token) and
+`expires_in`. The caller sends it as `Authorization: Bearer ...` and asks for a
+new one shortly before it expires. Source:
+<https://docs.goauthentik.io/add-secure-apps/providers/oauth2/client_credentials>.
+
+**What the receiving backend checks.** `aud` of a token is the client ID of the
+provider that issued it, so the receiver identifies its caller by the issuer
+and the audience. Both must match, and the signature must verify against the
+issuer's keys:
+
+| Receiver | Issuer | JWKS URL | Audience |
+| --- | --- | --- | --- |
+| admin backend, `/internal/**` | `<AUTHENTIK_PUBLIC_URL>/application/o/traveler-tourist-backend/` | `<issuer>jwks/` | `traveler-tourist-backend` |
+| tourist backend, `/internal/**` | `<AUTHENTIK_PUBLIC_URL>/application/o/traveler-admin-backend/` | `<issuer>jwks/` | `traveler-admin-backend` |
+
+The token endpoint of every provider is
+`<AUTHENTIK_PUBLIC_URL>/application/o/token/`. These tokens differ from user
+tokens in issuer and audience, so a user token (`traveler-app`,
+`traveler-admin`) is not accepted on `/internal/**`, and a service token is not
+accepted on the public APIs. The `sub` is the service account's hashed ID and
+carries no meaning.
+
+### Test users (test environment only)
+
+`authentik/blueprints/test-users.yaml` creates one authentik user per role,
+with emails under `@test.traveller.invalid`:
+
+| Username | Role | Signs in to |
+| --- | --- | --- |
+| `traveler-test-tourist` | tourist | Traveler app |
+| `traveler-test-partner` | partner | Traveler admin |
+| `traveler-test-city-admin` | city_admin | Traveler admin |
+| `traveler-test-traveler-admin` | traveler_admin | Traveler admin |
+
+The passwords come from `TEST_TOURIST_PASSWORD`, `TEST_PARTNER_PASSWORD`,
+`TEST_CITY_ADMIN_PASSWORD` and `TEST_TRAVELER_ADMIN_PASSWORD` in `.env`. The
+blueprint sets them each time it is applied, so a changed value takes effect
+after `ak apply_blueprint custom/test-users.yaml`. Sign in with the username on
+the standard authentik login page; the applications use authentik's default
+authentication flow, so a local user can sign in. Tourists use these accounts
+until Google sign-in (EN-04.2) is set up. **Do not deploy this file to
+production:** delete it from the blueprints folder and remove the `TEST_*_PASSWORD`
+lines from `compose.yaml` there.
+
+authentik only authenticates. The roles of the three staff users live in the
+admin database, and the tourist's account is created by the tourist backend on
+first sign-in. Run on the Docker host, in `infra/test`, after the admin backend
+has started once (it creates `staff_users`):
+
+```bash
+./seed-staff.sh                               # the three staff test users
+./seed-staff.sh <authentik-username> <role>   # a real person: partner, city_admin or traveler_admin
+```
+
+The script reads the user's UUID and email from authentik's database and
+upserts the `staff_users` row (matched by email) with
+`oidc_issuer = <AUTHENTIK_PUBLIC_URL>/application/o/traveler-admin/` and
+`oidc_subject = <UUID>`, status `active`. Set `AUTHENTIK_PUBLIC_URL` in `.env`
+to the exact public URL authentik uses in token issuers, with no trailing
+slash. It can be run again at any time. If Docker needs sudo or another env
+file, set `COMPOSE`, for example
+`COMPOSE="sudo docker compose --env-file /opt/traveler/.env" ./seed-staff.sh`.
+Only the test partner gets a placeholder row in `partners` (a partner is tied
+to a store by `partners.staff_user_id`). Partner stores of real people are
+created by Traveler Administration in the admin web app, so
+`./seed-staff.sh <username> partner` seeds the staff role only.
+
 ## Admin web app, photos and QR codes
 
 The admin gateway image contains the admin web app (`admin-web/Dockerfile`), so
@@ -205,8 +301,8 @@ Add to `/opt/traveler/.env` (see `.env.example` for how to generate each value):
   admin backend creates the bucket (`OBJECT_STORAGE_BUCKET`, default `traveler`).
 
 Only staff listed in the admin database can use the admin web app. Until staff
-accounts can be managed in the app, add them with SQL (see
-[`admin-backend/README.md`](../../admin-backend/README.md)).
+accounts can be managed in the app, give a person a staff role with
+`./seed-staff.sh <authentik-username> <role>` (see "Test users" above).
 
 ## Check a deployment
 

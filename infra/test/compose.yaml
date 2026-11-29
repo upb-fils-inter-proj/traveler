@@ -27,7 +27,7 @@ x-authentik-environment: &authentik-environment
 
 services:
   tourist-db:
-    image: postgis/postgis:16-3.6
+    image: postgis/postgis:16-3.7
     environment:
       POSTGRES_DB: tourist
       POSTGRES_USER: tourist
@@ -43,7 +43,7 @@ services:
     restart: unless-stopped
 
   admin-db:
-    image: postgis/postgis:16-3.6
+    image: postgis/postgis:16-3.7
     environment:
       POSTGRES_DB: admin
       POSTGRES_USER: admin
@@ -118,6 +118,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://admin-db:5432/admin
       SPRING_DATASOURCE_USERNAME: admin
       SPRING_DATASOURCE_PASSWORD: ${ADMIN_DB_PASSWORD}
+      # authentik admin API, to create staff users and move them between groups (US-13).
+      # The token belongs to the service account traveler-admin-backend-api.
+      TRAVELER_AUTHENTIK_API_URL: http://authentik-server:9000/api/v3
+      TRAVELER_AUTHENTIK_API_TOKEN: ${AUTHENTIK_ADMIN_API_TOKEN:?Set AUTHENTIK_ADMIN_API_TOKEN in .env}
+      TRAVELER_AUTHENTIK_PUBLIC_URL: ${AUTHENTIK_PUBLIC_URL:?Set AUTHENTIK_PUBLIC_URL in .env}
       # Sign-in: tokens of the "Traveler admin" application in authentik. The issuer is
       # the public address; the signing keys are read from authentik directly.
       TRAVELER_SECURITY_ISSUER: ${AUTHENTIK_PUBLIC_URL:?Set AUTHENTIK_PUBLIC_URL in .env}/application/o/traveler-admin/
@@ -193,7 +198,7 @@ services:
   # Object storage for attraction photos (S3 API): RustFS. Only the admin backend
   # reaches it, and nothing is published. The admin backend creates the bucket.
   object-storage:
-    image: rustfs/rustfs:1.0.6
+    image: rustfs/rustfs:1.0.7
     environment:
       RUSTFS_VOLUMES: /data
       RUSTFS_ADDRESS: 0.0.0.0:9000
@@ -239,7 +244,7 @@ services:
   # (ak healthcheck), and deploy.sh waits for it like for the backends.
   # Plain HTTP: the tunnel or a proxy in front of it provides HTTPS.
   authentik-server:
-    image: ghcr.io/goauthentik/server:2026.8.5
+    image: ghcr.io/goauthentik/server:2026.8.7
     command: server
     environment: *authentik-environment
     volumes:
@@ -254,7 +259,7 @@ services:
     restart: unless-stopped
 
   authentik-worker:
-    image: ghcr.io/goauthentik/server:2026.8.5
+    image: ghcr.io/goauthentik/server:2026.8.7
     command: worker
     environment:
       <<: *authentik-environment
@@ -265,6 +270,14 @@ services:
       # blueprint uses placeholders.
       ADMIN_WEB_URL: ${ADMIN_WEB_URL:-}
       TRAVELER_APP_REDIRECT_URI: ${TRAVELER_APP_REDIRECT_URI:-}
+      # Secrets of the service clients (traveler.yaml) and passwords of the
+      # test users (test-users.yaml, test environment only).
+      TOURIST_BACKEND_CLIENT_SECRET: ${TOURIST_BACKEND_CLIENT_SECRET:?Set TOURIST_BACKEND_CLIENT_SECRET in .env}
+      ADMIN_BACKEND_CLIENT_SECRET: ${ADMIN_BACKEND_CLIENT_SECRET:?Set ADMIN_BACKEND_CLIENT_SECRET in .env}
+      TEST_TOURIST_PASSWORD: ${TEST_TOURIST_PASSWORD:?Set TEST_TOURIST_PASSWORD in .env}
+      TEST_PARTNER_PASSWORD: ${TEST_PARTNER_PASSWORD:?Set TEST_PARTNER_PASSWORD in .env}
+      TEST_CITY_ADMIN_PASSWORD: ${TEST_CITY_ADMIN_PASSWORD:?Set TEST_CITY_ADMIN_PASSWORD in .env}
+      TEST_TRAVELER_ADMIN_PASSWORD: ${TEST_TRAVELER_ADMIN_PASSWORD:?Set TEST_TRAVELER_ADMIN_PASSWORD in .env}
     volumes:
       - authentik-data:/data
       # authentik applies every blueprint under /blueprints by itself.
