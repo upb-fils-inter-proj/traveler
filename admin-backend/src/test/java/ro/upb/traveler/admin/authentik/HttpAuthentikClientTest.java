@@ -30,7 +30,7 @@ class HttpAuthentikClientTest {
   private static final String USER =
       """
       {"pk": 101, "uuid": "6f1c2b1e-0000-4000-8000-000000000001", "username": "ana@example.ro",
-       "name": "Ana Popescu", "email": "ana@example.ro", "is_active": true, "avatar": "x"}
+       "name": "Ana Popescu", "email": "ana@example.ro", "is_active": true, "is_superuser": false, "type": "internal", "avatar": "x"}
       """;
   private static final String GROUPS =
       "{\"pagination\": {\"next\": 0}, \"results\": [{\"pk\": \"g-1\", \"name\": \"traveler-partners\"}]}";
@@ -77,8 +77,48 @@ class HttpAuthentikClientTest {
 
     assertThat(user)
         .isEqualTo(
-            new AuthentikUser(101, UUID1, "ana@example.ro", "Ana Popescu", "ana@example.ro", true));
+            new AuthentikUser(
+                101,
+                UUID1,
+                "ana@example.ro",
+                "Ana Popescu",
+                "ana@example.ro",
+                true,
+                false,
+                "internal"));
     server.verify();
+  }
+
+  @Test
+  void mapsTheSuperuserFlagAndTheTypeOfTheUser() {
+    String admin =
+        "{\"pk\": 1, \"uuid\": \"u-1\", \"username\": \"akadmin\", \"name\": \"admin\","
+            + " \"email\": \"a@x.ro\", \"is_active\": true, \"is_superuser\": true,"
+            + " \"type\": \"internal\"}";
+    String robot =
+        "{\"pk\": 2, \"uuid\": \"u-2\", \"username\": \"bot\", \"name\": \"bot\","
+            + " \"email\": \"\", \"is_active\": true, \"is_superuser\": false,"
+            + " \"type\": \"service_account\"}";
+    server
+        .expect(requestTo(API + "/core/users/?uuid=u-1&include_groups=false&page_size=5"))
+        .andRespond(withSuccess(page(admin), MediaType.APPLICATION_JSON));
+    server
+        .expect(requestTo(API + "/core/users/?uuid=u-2&include_groups=false&page_size=5"))
+        .andRespond(withSuccess(page(robot), MediaType.APPLICATION_JSON));
+
+    AuthentikUser superuser = client.findByUuid("u-1").orElseThrow();
+    AuthentikUser serviceAccount = client.findByUuid("u-2").orElseThrow();
+
+    assertThat(superuser.superuser()).isTrue();
+    assertThat(superuser.isProtected()).isTrue();
+    assertThat(serviceAccount.type()).isEqualTo("service_account");
+    assertThat(serviceAccount.isProtected()).isTrue();
+    assertThat(new AuthentikUser(3, "u", "a", "a", "a", true, false, "internal").isProtected())
+        .isFalse();
+    assertThat(
+            new AuthentikUser(4, "u", "a", "a", "a", true, false, "internal_service_account")
+                .isProtected())
+        .isTrue();
   }
 
   @Test

@@ -73,6 +73,11 @@ view groups, and add or remove members of the two staff groups
 | `TRAVELER_AUTHENTIK_PUBLIC_URL` | Address staff use in the browser; setup links are moved to it, because authentik builds them from the host of the API request |
 | `TRAVELER_AUTHENTIK_SETUP_LINK_DURATION` | How long a setup link works, default `days=1` (authentik format, e.g. `hours=12`) |
 
+authentik cannot limit these permissions to staff users, so the backend refuses
+(409 `PROTECTED_ACCOUNT`, nothing written) to deactivate, move between groups or
+create a recovery link for an authentik user that is a superuser (`akadmin`) or a
+service account, and to create a staff account with their email or username.
+
 The default brand of authentik must have a recovery flow, because the API request
 arrives on the internal host. Without the API URL and token the staff endpoints
 that need authentik answer 502. Requests to authentik time out after 5 seconds.
@@ -122,7 +127,7 @@ staff row gets 403.
 ## Staff endpoints
 
 All answer errors as `application/problem+json`; 409 answers carry a `code`
-(`EMAIL_TAKEN`, `ACCOUNT_DEACTIVATED`, `SELF_CHANGE`).
+(`EMAIL_TAKEN`, `ACCOUNT_DEACTIVATED`, `SELF_CHANGE`, `PROTECTED_ACCOUNT`).
 
 | Request | Answer |
 | --- | --- |
