@@ -132,4 +132,9 @@ public class AdminTestBeans {
   public static JwtRequestPostProcessor partner() {
     return token("partner-subject");
   }
+
+  /** The second partner account, owner of another store. */
+  public static JwtRequestPostProcessor partnerB() {
+    return token("partner-b-subject");
+  }
 }
