@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Romanian: the default language. English is in values-en. -->
+<resources>
+    <string name="app_name">Traveler</string>
+    <string name="nav_map">Hartă</string>
+    <string name="nav_marketplace">Magazin</string>
+    <string name="nav_vouchers">Vouchere</string>
+    <string name="nav_profile">Profil</string>
+    <string name="map_attribution">© contribuitorii OpenStreetMap</string>
+    <string name="map_scan_button">Scanează un cod QR</string>
+    <string name="scan_title">Scanare cod QR</string>
+    <string name="scan_placeholder">Scanarea codurilor QR va fi disponibilă în curând.</string>
+    <string name="back">Înapoi</string>
+    <string name="marketplace_title">Magazin de recompense</string>
+    <string name="vouchers_title">Voucherele mele</string>
+    <string name="profile_title">Profilul meu</string>
+    <string name="coming_soon">Acest ecran va fi disponibil în curând.</string>
+</resources>
