@@ -38,6 +38,11 @@
     "travelerAdministration": "Traveler Administration",
     "empty": "This section is empty for now."
   },
+  "cityAdmin": {
+    "menu": "City Administrator pages",
+    "attractions": "Attractions",
+    "statistics": "Statistics"
+  },
   "access": {
     "checking": "Checking your access…",
     "deniedTitle": "No access",
@@ -268,7 +273,8 @@
     "staff": "Staff accounts",
     "partners": "Partner stores",
     "rewards": "Rewards",
-    "removals": "Reward removals"
+    "removals": "Reward removals",
+    "tourists": "Tourist accounts"
   },
   "partners": {
     "title": "Partner stores",
@@ -461,6 +467,110 @@
       "tooShort": "Write at least {{min}} characters.",
       "tooLong": "Use at most {{max}} characters."
     }
+  },
+  "stats": {
+    "title": "Statistics",
+    "intro": "Aggregated numbers about the attractions. No names, accounts or positions of tourists are shown.",
+    "filters": "Filters",
+    "attraction": "Attraction",
+    "allAttractions": "All attractions",
+    "from": "From",
+    "to": "To",
+    "rangeHint": "The last 30 days are shown first. The range can be at most 366 days.",
+    "range": {
+      "missing": "Enter both dates.",
+      "order": "The start date must not be after the end date.",
+      "tooLong": "The range can be at most 366 days."
+    },
+    "tabs": {
+      "label": "Statistics views",
+      "overview": "Overview",
+      "rewards": "Rewards"
+    },
+    "loading": "Loading the statistics…",
+    "updated": "Statistics for {{from}} to {{to}} loaded.",
+    "totals": {
+      "title": "Totals",
+      "claims": "Claims",
+      "routeInclusions": "Route inclusions",
+      "redemptions": "Redemptions",
+      "pointsSpent": "Points spent"
+    },
+    "chart": {
+      "title": "Per day",
+      "loading": "Loading the chart…",
+      "alt": "Line chart of claims, route inclusions and redemptions per day from {{from}} to {{to}}. The same numbers are in the table below.",
+      "failed": "The chart could not be loaded. The numbers are in the table below.",
+      "tableToggle": "Show the daily numbers as a table",
+      "tableCaption": "Claims, route inclusions and redemptions per day",
+      "day": "Day"
+    },
+    "attractions": {
+      "title": "Per attraction",
+      "caption": "Claims and route inclusions per attraction",
+      "name": "Attraction",
+      "empty": "There are no numbers for this period."
+    },
+    "empty": "There is no activity in this period.",
+    "rewards": {
+      "title": "Redemptions per reward and store",
+      "caption": "Redemptions per reward and store",
+      "reward": "Reward",
+      "store": "Store",
+      "redemptions": "Redemptions",
+      "pointsSpent": "Points spent",
+      "loading": "Loading the reward statistics…",
+      "empty": "No reward was redeemed in this period.",
+      "total": "Total"
+    }
+  },
+  "tourists": {
+    "title": "Tourist accounts",
+    "intro": "Tourist accounts of the mobile app, with the minimum of personal data needed to find and manage an account.",
+    "search": "Search by name or account id",
+    "searchButton": "Search",
+    "clear": "Clear search",
+    "loading": "Loading the tourist accounts…",
+    "empty": "There are no tourist accounts to show.",
+    "noMatch": "No tourist account matches “{{query}}”.",
+    "unavailable": "The tourist service did not answer. Nothing was changed. Try again in a moment.",
+    "columns": {
+      "name": "Name",
+      "phone": "Phone (masked)",
+      "status": "Status",
+      "created": "Created",
+      "lastLogin": "Last sign-in",
+      "actions": "Actions"
+    },
+    "noProfile": "Profile not completed",
+    "neverSignedIn": "Never",
+    "status": {
+      "active": "Active",
+      "deactivated": "Deactivated",
+      "profile_pending": "Profile pending"
+    },
+    "paging": {
+      "label": "Pages of tourist accounts",
+      "previous": "Previous",
+      "next": "Next",
+      "position": "Page {{page}} of {{pages}}"
+    },
+    "actions": {
+      "deactivate": "Deactivate",
+      "reactivate": "Reactivate",
+      "deactivateFor": "Deactivate the account of {{name}}",
+      "reactivateFor": "Reactivate the account of {{name}}",
+      "deactivateTitle": "Deactivate this account?",
+      "deactivateText": "The account of {{name}} will be deactivated. The person loses access within 1 minute and is signed out of the app.",
+      "reactivateTitle": "Reactivate this account?",
+      "reactivateText": "The account of {{name}} will be active again. The person can sign in to the app again.",
+      "deactivateConfirm": "Deactivate account",
+      "reactivateConfirm": "Reactivate account",
+      "cancel": "Cancel",
+      "deactivateDone": "The account of {{name}} was deactivated. Access ends within 1 minute.",
+      "reactivateDone": "The account of {{name}} was reactivated."
+    },
+    "unnamed": "Account {{id}}"
   },
   "myStore": {
     "loading": "Loading your store…",

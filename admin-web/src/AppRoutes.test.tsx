@@ -18,7 +18,7 @@ function mockStaff(me: { email: string; role: string }) {
 }
 
 function menuLinks() {
-  return within(screen.getByRole('navigation')).getAllByRole('link').map((link) => link.textContent)
+  return within(screen.getByRole('navigation', { name: 'Main navigation' })).getAllByRole('link').map((link) => link.textContent)
 }
 
 function renderAt(path: string) {
@@ -141,7 +141,7 @@ describe('AppRoutes', () => {
 
     renderAt('/')
 
-    expect(await screen.findByRole('navigation')).toBeInTheDocument()
+    expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
     expect(menuLinks()).toEqual(['City Administrator', 'Partner', 'Traveler Administration'])
   })
 
