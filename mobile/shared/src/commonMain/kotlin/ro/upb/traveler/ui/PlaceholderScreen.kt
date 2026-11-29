@@ -19,13 +19,11 @@ import org.jetbrains.compose.resources.stringResource
 import ro.upb.traveler.resources.Res
 import ro.upb.traveler.resources.back
 import ro.upb.traveler.resources.coming_soon
-import ro.upb.traveler.resources.marketplace_title
 import ro.upb.traveler.resources.profile_title
 import ro.upb.traveler.resources.scan_placeholder
 import ro.upb.traveler.resources.scan_title
 import ro.upb.traveler.resources.sign_out
 import ro.upb.traveler.resources.signing_out
-import ro.upb.traveler.resources.vouchers_title
 import org.jetbrains.compose.resources.StringResource
 
 /** Empty screen with a title and a short note, used until the real screen is built. */
@@ -45,12 +43,6 @@ fun PlaceholderScreen(title: StringResource, message: StringResource = Res.strin
         )
     }
 }
-
-@Composable
-fun MarketplaceScreen(modifier: Modifier = Modifier) = PlaceholderScreen(Res.string.marketplace_title, modifier = modifier)
-
-@Composable
-fun VouchersScreen(modifier: Modifier = Modifier) = PlaceholderScreen(Res.string.vouchers_title, modifier = modifier)
 
 /** The profile tab. The profile data comes with US-02; for now it only holds the sign-out button. */
 @Composable

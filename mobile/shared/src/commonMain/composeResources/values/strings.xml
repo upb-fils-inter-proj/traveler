@@ -30,4 +30,70 @@
     <string name="signing_out">Se deconectează…</string>
     <string name="complete_profile_title">Completează-ți profilul</string>
     <string name="complete_profile_message">Formularul de profil va fi disponibil în curând.</string>
+
+    <!-- Marketplace and vouchers (US-07) -->
+    <plurals name="points_count">
+        <item quantity="one">%1$d punct</item>
+        <item quantity="few">%1$d puncte</item>
+        <item quantity="other">%1$d de puncte</item>
+    </plurals>
+    <plurals name="reward_valid_days">
+        <item quantity="one">Voucher valabil %1$d zi</item>
+        <item quantity="few">Voucher valabil %1$d zile</item>
+        <item quantity="other">Voucher valabil %1$d de zile</item>
+    </plurals>
+    <plurals name="redeem_missing_points">
+        <item quantity="one">Îți mai lipsește %1$d punct</item>
+        <item quantity="few">Îți mai lipsesc %1$d puncte</item>
+        <item quantity="other">Îți mai lipsesc %1$d de puncte</item>
+    </plurals>
+    <string name="market_balance_label">Soldul tău</string>
+    <string name="market_stores">Disponibil la: %1$s</string>
+    <string name="market_cost">Cost: %1$s</string>
+    <string name="market_loading">Se încarcă recompensele…</string>
+    <string name="market_empty_title">Nu există recompense disponibile</string>
+    <string name="market_empty_hint">Revino mai târziu sau trage în jos pentru a reîncărca lista.</string>
+    <string name="market_error_connection">Nu ai conexiune la internet. Verifică rețeaua și încearcă din nou.</string>
+    <string name="market_error_unavailable">Magazinul de recompense nu este disponibil temporar. Încearcă din nou în câteva momente.</string>
+    <string name="market_error_unknown">Lista nu s-a putut încărca. Încearcă din nou.</string>
+    <string name="market_refresh_failed">Lista nu s-a putut actualiza. Se afișează ultimele date cunoscute.</string>
+    <string name="try_again">Încearcă din nou</string>
+    <string name="cancel">Anulează</string>
+    <string name="close">Închide</string>
+    <string name="redeem_button">Răscumpără</string>
+    <string name="redeem_button_unavailable">Răscumpără, indisponibil</string>
+    <string name="redeem_confirm_title">Confirmă răscumpărarea</string>
+    <string name="redeem_confirm_balance_after">Soldul după răscumpărare: %1$s</string>
+    <string name="redeem_confirm_button">Confirmă</string>
+    <string name="redeem_pick_store">Alege magazinul în care folosești voucherul</string>
+    <string name="redeem_pick_store_required">Alege un magazin pentru a continua.</string>
+    <string name="redeem_in_progress">Se emite voucherul…</string>
+    <string name="redeem_error_title">Răscumpărarea nu a reușit</string>
+    <string name="redeem_error_no_connection">Nu am primit răspuns de la server. Dacă ai încercat deja, punctele nu se scad a doua oară: poți încerca din nou în siguranță.</string>
+    <string name="redeem_error_busy">Serverul nu a putut finaliza cererea. Poți încerca din nou: punctele se scad o singură dată.</string>
+    <string name="redeem_error_not_enough">Nu mai ai suficiente puncte pentru această recompensă: soldul s-a schimbat între timp. Lista a fost actualizată.</string>
+    <string name="redeem_error_unavailable">Recompensa nu mai este disponibilă. Lista a fost actualizată.</string>
+    <string name="redeem_error_store">Magazinul trebuie ales din nou. Lista a fost actualizată.</string>
+    <string name="redeem_error_profile">Completează-ți profilul pentru a răscumpăra recompense.</string>
+    <string name="redeem_error_not_configured">Voucherele sunt oprite temporar. Încearcă mai târziu.</string>
+    <string name="redeem_error_unknown">Ceva nu a mers bine. Nu ți s-au scăzut puncte. Încearcă din nou.</string>
+    <string name="voucher_title">Voucher</string>
+    <string name="voucher_show_staff">Arată acest cod personalului magazinului.</string>
+    <string name="voucher_store">Magazin: %1$s</string>
+    <string name="voucher_valid_until">Valabil până la %1$s</string>
+    <string name="voucher_used_on">Folosit la %1$s</string>
+    <string name="voucher_expired_on">Expirat la %1$s</string>
+    <string name="voucher_spent">Cost: %1$s</string>
+    <string name="voucher_qr_description">Cod QR al voucherului „%1$s”, valabil la %2$s. Arată-l personalului magazinului.</string>
+    <string name="voucher_not_found">Voucherul nu a fost găsit.</string>
+    <string name="voucher_not_usable">Acest voucher nu mai poate fi folosit.</string>
+    <string name="voucher_status_issued">Valabil</string>
+    <string name="voucher_status_used">Folosit</string>
+    <string name="voucher_status_expired">Expirat</string>
+    <string name="voucher_open_description">%1$s, %2$s, %3$s. Deschide codul QR.</string>
+    <string name="voucher_item_description">%1$s, %2$s, %3$s.</string>
+    <string name="vouchers_loading">Se încarcă voucherele…</string>
+    <string name="vouchers_empty_title">Nu ai încă niciun voucher</string>
+    <string name="vouchers_empty_hint">Răscumpără puncte în magazinul de recompense și voucherul apare aici.</string>
+    <string name="vouchers_refresh_failed">Lista nu s-a putut actualiza. Se afișează ultimele date cunoscute.</string>
 </resources>

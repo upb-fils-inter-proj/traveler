@@ -11,16 +11,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import androidx.savedstate.read
 import org.jetbrains.compose.resources.stringResource
 import ro.upb.traveler.auth.AuthManager
 import ro.upb.traveler.auth.AuthState
+import ro.upb.traveler.market.MarketModule
+import ro.upb.traveler.market.TouristMarketBackend
+import ro.upb.traveler.market.VOUCHER_ID_ARG
+import ro.upb.traveler.market.VOUCHER_ROUTE_PATTERN
+import ro.upb.traveler.market.voucherRoute
 import ro.upb.traveler.navigation.COMPLETE_PROFILE_ROUTE
 import ro.upb.traveler.navigation.SCAN_ROUTE
 import ro.upb.traveler.navigation.TopLevelDestination
@@ -31,6 +40,7 @@ import ro.upb.traveler.ui.MarketplaceScreen
 import ro.upb.traveler.ui.ProfileScreen
 import ro.upb.traveler.ui.ScanScreen
 import ro.upb.traveler.ui.SplashScreen
+import ro.upb.traveler.ui.VoucherScreen
 import ro.upb.traveler.ui.VouchersScreen
 import ro.upb.traveler.ui.icon
 
@@ -47,6 +57,9 @@ fun App(auth: AuthManager) {
                 startRoute = if (current.session.profileComplete) TopLevelDestination.start.route else COMPLETE_PROFILE_ROUTE,
                 signingOut = current.signingOut,
                 onSignOut = auth::logout,
+                market = remember(current.session.userId) {
+                    MarketModule.forUser(current.session.userId) { MarketModule(TouristMarketBackend(auth.api)) }
+                },
             )
         }
     }
@@ -54,7 +67,7 @@ fun App(auth: AuthManager) {
 
 /** The app after the sign-in: the bottom bar and its screens, or the profile form for a new account. */
 @Composable
-private fun MainContent(startRoute: String, signingOut: Boolean, onSignOut: () -> Unit) {
+private fun MainContent(startRoute: String, signingOut: Boolean, onSignOut: () -> Unit, market: MarketModule) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -91,8 +104,19 @@ private fun MainContent(startRoute: String, signingOut: Boolean, onSignOut: () -
             composable(TopLevelDestination.Map.route) {
                 MapScreen(onScanClick = { navController.navigate(SCAN_ROUTE) })
             }
-            composable(TopLevelDestination.Marketplace.route) { MarketplaceScreen() }
-            composable(TopLevelDestination.Vouchers.route) { VouchersScreen() }
+            composable(TopLevelDestination.Marketplace.route) {
+                MarketplaceScreen(market, onVoucherIssued = { navController.navigate(voucherRoute(it)) })
+            }
+            composable(TopLevelDestination.Vouchers.route) {
+                VouchersScreen(market, onOpenVoucher = { navController.navigate(voucherRoute(it)) })
+            }
+            composable(
+                route = VOUCHER_ROUTE_PATTERN,
+                arguments = listOf(navArgument(VOUCHER_ID_ARG) { type = NavType.StringType }),
+            ) { entry ->
+                val id = entry.arguments?.read { getString(VOUCHER_ID_ARG) }.orEmpty()
+                VoucherScreen(market, id, onBack = { navController.popBackStack() })
+            }
             composable(TopLevelDestination.Profile.route) { ProfileScreen(onSignOut = onSignOut, signingOut = signingOut) }
             composable(COMPLETE_PROFILE_ROUTE) { CompleteProfileScreen() }
             composable(SCAN_ROUTE) { ScanScreen(onBack = { navController.popBackStack() }) }
