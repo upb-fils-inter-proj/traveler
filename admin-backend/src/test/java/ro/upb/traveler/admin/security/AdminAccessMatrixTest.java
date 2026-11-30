@@ -32,6 +32,7 @@ import ro.upb.traveler.admin.inbox.InboxService;
 import ro.upb.traveler.admin.partner.PartnerService;
 import ro.upb.traveler.admin.reward.RewardService;
 import ro.upb.traveler.admin.staff.StaffAccountService;
+import ro.upb.traveler.admin.statistics.StatisticsService;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
 import ro.upb.traveler.admin.tourist.TouristService;
 import ro.upb.traveler.admin.touristclient.api.AttractionsApi;
@@ -50,6 +51,7 @@ import ro.upb.traveler.admin.touristclient.api.AttractionsApi;
   PartnerService.class,
   RewardService.class,
   InboxService.class,
+  StatisticsService.class,
   TouristService.class,
   FeatureAdminService.class,
   AdminTestBeans.class
@@ -63,18 +65,23 @@ class AdminAccessMatrixTest {
   private static final String CITY_ADMIN = "city_admin";
   private static final String TRAVELER_ADMIN = "traveler_admin";
 
-  /** Path prefix to the roles that may call everything below it. */
+  /**
+   * Path prefix to the roles that may call everything below it; the longest matching prefix
+   * decides.
+   */
   private static final Map<String, Set<String>> ALLOWED =
-      Map.of(
-          "/admin/me", Set.of(PARTNER, CITY_ADMIN, TRAVELER_ADMIN),
-          "/admin/attractions", Set.of(CITY_ADMIN, TRAVELER_ADMIN),
-          "/admin/staff", Set.of(TRAVELER_ADMIN),
-          "/admin/partners", Set.of(TRAVELER_ADMIN),
-          "/admin/rewards", Set.of(TRAVELER_ADMIN),
-          "/admin/reward-removals", Set.of(TRAVELER_ADMIN),
-          "/admin/features", Set.of(TRAVELER_ADMIN),
-          "/admin/my-store", Set.of(PARTNER),
-          "/admin/tourists", Set.of(TRAVELER_ADMIN));
+      Map.ofEntries(
+          Map.entry("/admin/me", Set.of(PARTNER, CITY_ADMIN, TRAVELER_ADMIN)),
+          Map.entry("/admin/attractions", Set.of(CITY_ADMIN, TRAVELER_ADMIN)),
+          Map.entry("/admin/staff", Set.of(TRAVELER_ADMIN)),
+          Map.entry("/admin/partners", Set.of(TRAVELER_ADMIN)),
+          Map.entry("/admin/rewards", Set.of(TRAVELER_ADMIN)),
+          Map.entry("/admin/reward-removals", Set.of(TRAVELER_ADMIN)),
+          Map.entry("/admin/features", Set.of(TRAVELER_ADMIN)),
+          Map.entry("/admin/my-store", Set.of(PARTNER)),
+          Map.entry("/admin/statistics", Set.of(CITY_ADMIN, TRAVELER_ADMIN)),
+          Map.entry("/admin/statistics/rewards", Set.of(TRAVELER_ADMIN)),
+          Map.entry("/admin/tourists", Set.of(TRAVELER_ADMIN)));
 
   private static final Map<String, RequestPostProcessor> TOKENS =
       Map.of(PARTNER, partner(), CITY_ADMIN, cityAdmin(), TRAVELER_ADMIN, travelerAdmin());
@@ -119,8 +126,8 @@ class AdminAccessMatrixTest {
         .filter(rule ->
             endpoint.pattern().equals(rule.getKey())
                 || endpoint.pattern().startsWith(rule.getKey() + "/"))
+        .max(java.util.Comparator.comparingInt(rule -> rule.getKey().length()))
         .map(Map.Entry::getValue)
-        .findFirst()
         .orElse(null);
   }
 
@@ -178,6 +185,8 @@ class AdminAccessMatrixTest {
             "GET /admin/my-store",
             "GET /admin/my-store/rewards",
             "POST /admin/my-store/rewards/{rewardId}/removal",
+            "GET /admin/statistics",
+            "GET /admin/statistics/rewards",
             "GET /admin/tourists",
             "POST /admin/tourists/{id}/deactivate",
             "POST /admin/tourists/{id}/reactivate");

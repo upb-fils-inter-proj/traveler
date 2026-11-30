@@ -86,14 +86,174 @@ class InboxServiceTest {
     assertThat(repository.claims(other, LocalDate.parse("2026-11-29"))).isZero();
   }
 
+  private final UUID reward = UUID.randomUUID();
+  private final UUID store = UUID.randomUUID();
+  private static final LocalDate DAY = LocalDate.parse("2026-11-29");
+  private static final Instant AT = Instant.parse("2026-11-29T10:00:00Z");
+
+  private InboxEvent route(String type, UUID eventId, Object attractionIds) {
+    return new InboxEvent(
+        eventId, type, AT, Map.of("attractionIds", attractionIds, "durationMinutes", 120));
+  }
+
+  private InboxEvent redemption(UUID eventId, Instant at, UUID rewardId, UUID partnerId, int pts) {
+    return new InboxEvent(
+        eventId,
+        "redemption",
+        at,
+        Map.of("rewardId", rewardId.toString(), "partnerId", partnerId.toString(), "points", pts));
+  }
+
   @Test
-  void otherTypesAreRecordedWithoutStatistics() {
+  void aGeneratedRouteAddsOneInclusionToEachAttractionOnTheBucharestDay() {
+    UUID second = UUID.randomUUID();
+    repository.knowAttraction(second);
     InboxEvent event =
         new InboxEvent(
-            UUID.randomUUID(), "redemption", Instant.parse("2026-11-29T10:00:00Z"), Map.of());
+            UUID.randomUUID(),
+            "route_generated",
+            Instant.parse("2026-11-29T22:30:00Z"),
+            Map.of("attractionIds", List.of(attraction.toString(), second.toString())));
 
     assertThat(service.process(List.of(event))).isEqualTo(new BatchResult(1, 0));
-    assertThat(repository.eventIds()).containsExactly(event.eventId());
+
+    LocalDate day = LocalDate.parse("2026-11-30");
+    assertThat(repository.routeInclusions(attraction, day)).isEqualTo(1);
+    assertThat(repository.routeInclusions(second, day)).isEqualTo(1);
+    assertThat(repository.routeInclusions(attraction, DAY)).isZero();
+    assertThat(repository.routesGenerated(day)).isEqualTo(1);
+    assertThat(repository.routesCompleted(day)).isZero();
+  }
+
+  @Test
+  void anAttractionRepeatedInOneRouteIsCountedOnce() {
+    service.process(
+        List.of(
+            route(
+                "route_generated",
+                UUID.randomUUID(),
+                List.of(attraction.toString(), attraction.toString()))));
+
+    assertThat(repository.routeInclusions(attraction, DAY)).isEqualTo(1);
+  }
+
+  @Test
+  void aGeneratedRouteWithUnknownOrBadIdsCountsTheRouteAndSkipsThoseIds() {
+    UUID unknown = UUID.randomUUID();
+    InboxEvent event =
+        route(
+            "route_generated",
+            UUID.randomUUID(),
+            List.of(attraction.toString(), unknown.toString(), "not-a-uuid"));
+
+    assertThat(service.process(List.of(event))).isEqualTo(new BatchResult(1, 0));
+
+    assertThat(repository.routeInclusions(attraction, DAY)).isEqualTo(1);
+    assertThat(repository.routeInclusions(unknown, DAY)).isZero();
+    assertThat(repository.routesGenerated(DAY)).isEqualTo(1);
+  }
+
+  @Test
+  void aGeneratedRouteWithoutAttractionIdsIsRecordedAndCountedAsARoute() {
+    InboxEvent event =
+        new InboxEvent(UUID.randomUUID(), "route_generated", AT, Map.of("durationMinutes", 60));
+
+    assertThat(service.process(List.of(event))).isEqualTo(new BatchResult(1, 0));
+
+    assertThat(repository.routesGenerated(DAY)).isEqualTo(1);
+  }
+
+  @Test
+  void aCompletedRouteIsCountedAsCompletedOnly() {
+    service.process(
+        List.of(route("route_completed", UUID.randomUUID(), List.of(attraction.toString()))));
+
+    assertThat(repository.routesCompleted(DAY)).isEqualTo(1);
+    assertThat(repository.routesGenerated(DAY)).isZero();
+    assertThat(repository.routeInclusions(attraction, DAY)).isZero();
+  }
+
+  @Test
+  void aRouteEventSentTwiceIsCountedOnce() {
+    List<InboxEvent> batch =
+        List.of(
+            route("route_generated", UUID.randomUUID(), List.of(attraction.toString())),
+            route("route_completed", UUID.randomUUID(), List.of(attraction.toString())));
+
+    service.process(batch);
+    assertThat(service.process(batch)).isEqualTo(new BatchResult(0, 2));
+
+    assertThat(repository.routeInclusions(attraction, DAY)).isEqualTo(1);
+    assertThat(repository.routesGenerated(DAY)).isEqualTo(1);
+    assertThat(repository.routesCompleted(DAY)).isEqualTo(1);
+  }
+
+  @Test
+  void aRedemptionAddsOneAndThePointsForTheRewardAndStoreOnTheBucharestDay() {
+    repository.knowReward(reward);
+    repository.knowPartner(store);
+    service.process(
+        List.of(
+            redemption(
+                UUID.randomUUID(), Instant.parse("2026-11-29T22:30:00Z"), reward, store, 150),
+            redemption(
+                UUID.randomUUID(), Instant.parse("2026-11-30T09:00:00Z"), reward, store, 150),
+            redemption(
+                UUID.randomUUID(), Instant.parse("2026-11-29T08:00:00Z"), reward, store, 40)));
+
+    LocalDate next = LocalDate.parse("2026-11-30");
+    assertThat(repository.redemptions(reward, store, next))
+        .isEqualTo(new InMemoryInboxRepository.Redemptions(2, 300));
+    assertThat(repository.redemptions(reward, store, DAY))
+        .isEqualTo(new InMemoryInboxRepository.Redemptions(1, 40));
+  }
+
+  @Test
+  void aRedemptionSentTwiceIsCountedOnce() {
+    repository.knowReward(reward);
+    repository.knowPartner(store);
+    List<InboxEvent> batch = List.of(redemption(UUID.randomUUID(), AT, reward, store, 150));
+
+    service.process(batch);
+    assertThat(service.process(batch)).isEqualTo(new BatchResult(0, 1));
+
+    assertThat(repository.redemptions(reward, store, DAY))
+        .isEqualTo(new InMemoryInboxRepository.Redemptions(1, 150));
+  }
+
+  @Test
+  void aRedemptionForAnUnknownRewardOrStoreIsRecordedButNotCounted() {
+    repository.knowReward(reward);
+    repository.knowPartner(store);
+    InboxEvent unknownReward = redemption(UUID.randomUUID(), AT, UUID.randomUUID(), store, 5);
+    InboxEvent unknownStore = redemption(UUID.randomUUID(), AT, reward, UUID.randomUUID(), 5);
+    InboxEvent good = redemption(UUID.randomUUID(), AT, reward, store, 7);
+
+    assertThat(service.process(List.of(unknownReward, unknownStore, good)))
+        .isEqualTo(new BatchResult(3, 0));
+
+    assertThat(repository.eventIds()).hasSize(3);
+    assertThat(repository.redemptions(reward, store, DAY))
+        .isEqualTo(new InMemoryInboxRepository.Redemptions(1, 7));
+  }
+
+  @Test
+  void aRedemptionWithoutValidFieldsIsRecordedButNotCounted() {
+    repository.knowReward(reward);
+    repository.knowPartner(store);
+    InboxEvent empty = new InboxEvent(UUID.randomUUID(), "redemption", AT, Map.of());
+    InboxEvent negative = redemption(UUID.randomUUID(), AT, reward, store, -5);
+    InboxEvent badId =
+        new InboxEvent(
+            UUID.randomUUID(),
+            "redemption",
+            AT,
+            Map.of("rewardId", "x", "partnerId", store.toString(), "points", 5));
+
+    assertThat(service.process(List.of(empty, negative, badId))).isEqualTo(new BatchResult(3, 0));
+
+    assertThat(repository.redemptions(reward, store, DAY))
+        .isEqualTo(new InMemoryInboxRepository.Redemptions(0, 0));
   }
 
   @Test

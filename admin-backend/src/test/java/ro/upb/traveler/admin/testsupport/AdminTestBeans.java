@@ -37,6 +37,11 @@ public class AdminTestBeans {
   }
 
   @Bean
+  public InMemoryStatisticsRepository statisticsRepository() {
+    return new InMemoryStatisticsRepository();
+  }
+
+  @Bean
   public InMemoryRewardStore rewardStore() {
     return new InMemoryRewardStore();
   }
