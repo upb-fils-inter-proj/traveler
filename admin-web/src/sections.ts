@@ -4,6 +4,9 @@ export const CITY_ADMINISTRATOR_PATH = '/city-administrator'
 /** Route of the Traveler Administration section, which holds the staff accounts. */
 export const TRAVELER_ADMINISTRATION_PATH = '/traveler-administration'
 
+/** Route of the Partner section, which holds the partner's own store. */
+export const PARTNER_PATH = '/partner'
+
 /** The staff roles the admin backend reports in `GET /admin/me`. */
 export type StaffRole = 'city_admin' | 'traveler_admin' | 'partner'
 
@@ -18,7 +21,7 @@ export const SECTIONS = [
     titleKey: 'sections.cityAdministrator',
     roles: ['city_admin', 'traveler_admin'],
   },
-  { path: '/partner', titleKey: 'sections.partner', roles: ['partner', 'traveler_admin'] },
+  { path: PARTNER_PATH, titleKey: 'sections.partner', roles: ['partner', 'traveler_admin'] },
   {
     path: TRAVELER_ADMINISTRATION_PATH,
     titleKey: 'sections.travelerAdministration',
@@ -43,3 +46,19 @@ export const NEW_ATTRACTION_PATH = `${CITY_ADMINISTRATOR_PATH}/attractions/new`
 export function attractionPath(id: string): string {
   return `${CITY_ADMINISTRATOR_PATH}/attractions/${encodeURIComponent(id)}`
 }
+
+/** Pages of Traveler Administration. The staff accounts are the first one. */
+export const STAFF_PATH = TRAVELER_ADMINISTRATION_PATH
+export const PARTNERS_PATH = `${TRAVELER_ADMINISTRATION_PATH}/partners`
+export const REWARDS_PATH = `${TRAVELER_ADMINISTRATION_PATH}/rewards`
+export const REMOVALS_PATH = `${TRAVELER_ADMINISTRATION_PATH}/removals`
+
+/** Pages of the Partner section, for the partner's own store. */
+export const PARTNER_SCAN_PATH = `${PARTNER_PATH}/scan`
+export const PARTNER_STATISTICS_PATH = `${PARTNER_PATH}/statistics`
+
+/** The statistics page, inside the City Administrator section. */
+export const STATISTICS_PATH = `${CITY_ADMINISTRATOR_PATH}/statistics`
+
+/** The tourist accounts page, inside Traveler Administration. */
+export const TOURISTS_PATH = `${TRAVELER_ADMINISTRATION_PATH}/tourists`

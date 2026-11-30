@@ -14,6 +14,7 @@ import { ApiError, toApiError } from '../api/client.ts'
 import { useApiClient, useResource } from '../api/hooks.ts'
 import ConfirmPanel from './ConfirmPanel.tsx'
 import { convertToWebp, MAX_PHOTO_BYTES, PhotoConversionError, saveFile } from './files.ts'
+import SafetyPanel from './SafetyPanel.tsx'
 import { useStatusText } from './statusText.ts'
 
 interface ActionProps {
@@ -270,6 +271,7 @@ export default function AttractionActions(props: ActionProps) {
   return (
     <div className="attraction-actions">
       <StatusActions {...props} />
+      <SafetyPanel {...props} />
       <PhotoActions {...props} />
       {!removed && <QrActions {...props} />}
     </div>

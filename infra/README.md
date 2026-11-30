@@ -25,12 +25,14 @@ docker compose ps
 | `tourist-gateway`, `admin-gateway` | One public Nginx gateway per backend: HTTPS, rate limiting, load balancing. The admin gateway also serves the admin web app |
 | `authentik-server`, `authentik-worker` | authentik 2026.8.5, the identity provider (OIDC) of both applications |
 | `authentik-db` | authentik's own PostgreSQL 16 server |
-| `object-storage` | RustFS 1.0.6 (S3 API) for attraction photos, reachable only from the admin backend |
+| `object-storage` | RustFS 1.0.6 (S3 API) for attraction photos, reachable only from the two backends (admin writes, tourist reads) |
 
 The data networks and the network between the backends are internal: the
 databases and Redis can only be reached from their own backend (authentik's
 database only from authentik), and the backends can only reach each other over
-the `backends` network.
+the `backends` network. Object storage is on `admin-data` (for the admin
+backend) and on the internal `files` network, which only it and the tourist
+backend join, so the tourist backend never reaches the admin database.
 
 Each backend runs its Flyway migrations when it starts.
 

@@ -159,6 +159,10 @@ authentik interface are overwritten the next time it is applied.
   only when the client asks for the `offline_access` scope.
 - `aud` is the client ID, so each backend accepts only its own application's
   tokens.
+- The tourist backend checks the issuer `${AUTHENTIK_PUBLIC_URL}/application/o/traveler-app/`
+  and reads the signing keys from `authentik-server` over the `authentik-edge`
+  network. Set `AUTHENTIK_PUBLIC_URL` (public address of authentik, without a
+  trailing slash) in `/opt/traveler/.env`; the deployment stops without it.
 - `sub` is the authentik user's UUID (`sub_mode: user_uuid`) instead of the
   default hashed ID, because the admin backend maps (`iss`, `sub`) to a row in
   `staff_users`, and those rows are seeded by hand on the test environment. The
@@ -227,8 +231,8 @@ issuer's keys:
 
 | Receiver | Issuer | JWKS URL | Audience |
 | --- | --- | --- | --- |
-| admin backend, `/internal/**` | `<AUTHENTIK_PUBLIC_URL>/application/o/traveler-tourist-backend/` | `<issuer>jwks/` | `traveler-tourist-backend` |
-| tourist backend, `/internal/**` | `<AUTHENTIK_PUBLIC_URL>/application/o/traveler-admin-backend/` | `<issuer>jwks/` | `traveler-admin-backend` |
+| admin backend, `/internal/**` | `http://authentik-server:9000/application/o/traveler-tourist-backend/` | `<issuer>jwks/` | `traveler-tourist-backend` |
+| tourist backend, `/internal/**` | `http://authentik-server:9000/application/o/traveler-admin-backend/` | `<issuer>jwks/` | `traveler-admin-backend` |
 
 The token endpoint of every provider is
 `<AUTHENTIK_PUBLIC_URL>/application/o/token/`. These tokens differ from user
@@ -236,6 +240,40 @@ tokens in issuer and audience, so a user token (`traveler-app`,
 `traveler-admin`) is not accepted on `/internal/**`, and a service token is not
 accepted on the public APIs. The `sub` is the service account's hashed ID and
 carries no meaning.
+
+**How each backend uses them.** Both backends do both jobs: they get a token
+for their own calls, and they check the token of the caller on `/internal/**`.
+`compose.yaml` sets the variables below; both backends are on the
+`authentik-edge` network, which is how they reach `authentik-server:9000`.
+
+| Variable | Admin backend | Tourist backend |
+| --- | --- | --- |
+| `TRAVELER_SERVICE_CLIENT_CLIENT_ID` | `traveler-admin-backend` | `traveler-tourist-backend` |
+| `TRAVELER_SERVICE_CLIENT_CLIENT_SECRET` | `ADMIN_BACKEND_CLIENT_SECRET` | `TOURIST_BACKEND_CLIENT_SECRET` |
+| `TRAVELER_SERVICE_CLIENT_TOKEN_URI` | `http://authentik-server:9000/application/o/token/` | same |
+| `TRAVELER_INTERNAL_AUTH_ISSUER` | `http://authentik-server:9000/application/o/traveler-tourist-backend/` | `http://authentik-server:9000/application/o/traveler-admin-backend/` |
+| `TRAVELER_INTERNAL_AUTH_JWK_SET_URI` | `http://authentik-server:9000/application/o/traveler-tourist-backend/jwks/` | `http://authentik-server:9000/application/o/traveler-admin-backend/jwks/` |
+| `TRAVELER_INTERNAL_AUTH_AUDIENCE` | default `traveler-tourist-backend` | default `traveler-admin-backend` |
+
+- Outgoing: the backend asks the token endpoint for a token (client
+  credentials, 2 second timeouts), keeps it until 30 seconds before it expires
+  and sends it as `Authorization: Bearer` with every call to the other backend.
+  When the other backend answers 401 it gets a new token and tries once more.
+  If authentik cannot be reached, the call fails; the tourist backend then
+  serves its cached attractions and rewards as before.
+- Incoming: `/internal/**` has its own filter chain with its own decoder.
+  Without a valid service token of the right client it answers 401. A user
+  token is refused there, and a service token is refused on the user APIs.
+  The gateways still answer 404 for `/internal/`.
+- `TRAVELER_INTERNAL_AUTH_PERMIT_ALL=true` switches the incoming check off for
+  local development. It is off by default and `compose.yaml` never sets it.
+- The issuer must be exactly the `iss` of the tokens. authentik builds it from
+  the host name of the request, and the backends ask for tokens at
+  `authentik-server:9000`, so service tokens carry the internal address, for
+  example `http://authentik-server:9000/application/o/traveler-admin-backend/`
+  (checked on the test environment). User tokens are requested through the
+  public address and carry `AUTHENTIK_PUBLIC_URL`. A wrong issuer shows up as
+  401 between the backends.
 
 ### Test users (test environment only)
 
@@ -428,12 +466,46 @@ Add to `/opt/traveler/.env` (see `.env.example` for how to generate each value):
 - `AUTHENTIK_PUBLIC_URL`, for example `https://traveller-auth.lucasain.dev`.
 - `TRAVELER_QR_PRIVATE_KEY`, the Ed25519 key that signs the attractions' QR codes.
   Keep it: a new key makes every printed code invalid.
+- `TRAVELER_QR_PUBLIC_KEY`, its public key for the tourist backend (derivation in `.env.example`).
+- `TRAVELER_VOUCHER_SIGNING_KEY`, the Ed25519 key that signs the QR codes of vouchers, for the
+  tourist backend only (generation in `.env.example`). Keep it: a new key changes every voucher's code.
+- Push notifications: the compose file sets `TRAVELER_PUSH_PROVIDER=log` for the tourist backend, so a danger alert
+  writes one log line per device (user id and the masked token) and sends nothing. To switch to Firebase later:
+  create a Firebase project, download a service account key, add its JSON on ONE line to `/opt/traveler/.env` as
+  `TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON`, set `TRAVELER_PUSH_PROVIDER=fcm` (in `.env`; compose reads it) and
+  redeploy. With `fcm` and no key the tourist backend does not start; an unknown provider does not start either.
 - `OBJECT_STORAGE_ACCESS_KEY` and `OBJECT_STORAGE_SECRET_KEY` for RustFS. The
   admin backend creates the bucket (`OBJECT_STORAGE_BUCKET`, default `traveler`).
 
 Only staff listed in the admin database can use the admin web app. Until staff
 accounts can be managed in the app, give a person a staff role with
 `./seed-staff.sh <authentik-username> <role>` (see "Test users" above).
+
+## Data exports and account deletion (US-10)
+
+The tourist backend writes the personal data exports of tourists to the same
+object storage as the photos: bucket `OBJECT_STORAGE_BUCKET`, key
+`exports/{userId}/{exportId}.json`, with the same `OBJECT_STORAGE_ACCESS_KEY` and
+`OBJECT_STORAGE_SECRET_KEY` (RustFS root key, so it can write). There is nothing
+more to set up, but:
+
+- The bucket must exist: the admin backend creates it when it starts, so start it
+  at least once before tourists request exports.
+- Exports are kept for 7 days (`TRAVELER_ACCOUNT_EXPORT_RETENTION`, default
+  `7d`); an hourly job deletes expired files and rows. If the storage is down,
+  exports fail and are retried 3 times, and the download answers 503.
+- Account deletion: `DELETE /me` deactivates the account at once, and a daily job
+  (03:30 UTC) deletes it after `TRAVELER_ACCOUNT_DELETION_GRACE_PERIOD` (default
+  `7d`, must be less than 30 days) with all its rows, and deletes its export
+  files first. The files of a deleted account must not stay in the bucket: if
+  the storage is down, the account is kept and the job retries the next day.
+- Database backups still hold the data of a deleted account. Keep them no longer
+  than 30 days, so that the data is gone within 30 days (AC-43).
+- The tourist backend's migration V7 adds the columns for this; it runs when the
+  backend starts, like the others.
+
+The test environment's bucket is not public: files are only reachable through the
+tourist backend, which streams a file to its owner after checking the token.
 
 ## Check a deployment
 

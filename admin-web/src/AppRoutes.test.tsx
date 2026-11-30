@@ -18,7 +18,7 @@ function mockStaff(me: { email: string; role: string }) {
 }
 
 function menuLinks() {
-  return within(screen.getByRole('navigation')).getAllByRole('link').map((link) => link.textContent)
+  return within(screen.getByRole('navigation', { name: 'Main navigation' })).getAllByRole('link').map((link) => link.textContent)
 }
 
 function renderAt(path: string) {
@@ -56,13 +56,16 @@ describe('AppRoutes', () => {
     expect(document.title).toBe('City Administrator - Traveler Admin')
   })
 
-  it('shows the empty page of the Partner section to a Traveler administrator', async () => {
+  it('explains the Partner section to a Traveler administrator and links to the stores', async () => {
     mockStaff({ ...CITY_ADMIN, role: 'traveler_admin' })
 
     renderAt('/partner')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Partner' })).toBeInTheDocument()
-    expect(screen.getByText('This section is empty for now.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to Partner stores' })).toHaveAttribute(
+      'href',
+      '/traveler-administration/partners',
+    )
     expect(document.title).toBe('Partner - Traveler Admin')
   })
 
@@ -138,7 +141,7 @@ describe('AppRoutes', () => {
 
     renderAt('/')
 
-    expect(await screen.findByRole('navigation')).toBeInTheDocument()
+    expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
     expect(menuLinks()).toEqual(['City Administrator', 'Partner', 'Traveler Administration'])
   })
 

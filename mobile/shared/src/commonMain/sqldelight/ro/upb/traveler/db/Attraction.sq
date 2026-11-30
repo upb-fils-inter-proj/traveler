@@ -1,5 +1,7 @@
--- Local copy of the attraction catalogue, filled from GET /internal/v1/attractions of the
--- tourist backend (InternalAttraction). Removed attractions are deleted, not stored.
+-- Local copy of the attraction catalogue, filled from GET /attractions of the tourist backend.
+-- Removed attractions are deleted, not stored. The texts are in one language per sync: the answer
+-- is stored in the _ro or the _en columns, and catalogue_state.lang says which one is filled.
+-- photo_key holds the photoUrl of the answer (a path of the API, for example /attractions/{id}/photo?v=3).
 
 CREATE TABLE attraction (
     id TEXT NOT NULL PRIMARY KEY,
@@ -19,13 +21,23 @@ CREATE TABLE attraction (
     history_ro TEXT NOT NULL DEFAULT '',
     name_en TEXT NOT NULL DEFAULT '',
     description_en TEXT NOT NULL DEFAULT '',
-    history_en TEXT NOT NULL DEFAULT ''
+    history_en TEXT NOT NULL DEFAULT '',
+    claimed INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
 );
 
--- One row: the highest catalogue version the app has stored. It is sent as "since" on the next sync.
+-- One row: the catalogue version the app has stored, sent as "version" on the next sync. The version
+-- depends on the language and on the user (it includes the claims), so both are stored with it.
 CREATE TABLE catalogue_state (
     id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
-    version INTEGER NOT NULL
+    version INTEGER NOT NULL,
+    lang TEXT,
+    user_id TEXT
+);
+
+-- Photos of the attractions, by photo_key, so that the cards open without the network.
+CREATE TABLE photo (
+    url TEXT NOT NULL PRIMARY KEY,
+    bytes BLOB NOT NULL
 );
 
 selectAll:
@@ -38,8 +50,11 @@ upsert:
 INSERT OR REPLACE INTO attraction (
     id, status, latitude, longitude, point_value, visit_minutes, danger_radius_m, danger_flag,
     danger_message, qr_version, photo_key, version,
-    name_ro, description_ro, history_ro, name_en, description_en, history_en
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    name_ro, description_ro, history_ro, name_en, description_en, history_en, claimed
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+markClaimed:
+UPDATE attraction SET claimed = 1 WHERE id = ?;
 
 deleteById:
 DELETE FROM attraction WHERE id = ?;
@@ -50,5 +65,35 @@ DELETE FROM attraction;
 selectCatalogueVersion:
 SELECT version FROM catalogue_state WHERE id = 1;
 
+ensureCatalogueState:
+INSERT OR IGNORE INTO catalogue_state (id, version) VALUES (1, 0);
+
 saveCatalogueVersion:
-INSERT OR REPLACE INTO catalogue_state (id, version) VALUES (1, ?);
+UPDATE catalogue_state SET version = ? WHERE id = 1;
+
+saveCatalogueOwner:
+UPDATE catalogue_state SET lang = ?, user_id = ? WHERE id = 1;
+
+selectCatalogueState:
+SELECT version, lang, user_id FROM catalogue_state WHERE id = 1;
+
+deleteCatalogueState:
+DELETE FROM catalogue_state;
+
+countAttractions:
+SELECT COUNT(*) FROM attraction;
+
+selectPhoto:
+SELECT bytes FROM photo WHERE url = ?;
+
+insertPhoto:
+INSERT OR REPLACE INTO photo (url, bytes) VALUES (?, ?);
+
+selectCachedPhotoUrls:
+SELECT url FROM photo;
+
+deleteUnusedPhotos:
+DELETE FROM photo WHERE url NOT IN (SELECT photo_key FROM attraction WHERE photo_key IS NOT NULL);
+
+deleteAllPhotos:
+DELETE FROM photo;

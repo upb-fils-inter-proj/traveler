@@ -4,6 +4,15 @@ spring:
   # The database comes from the environment: SPRING_DATASOURCE_URL,
   # SPRING_DATASOURCE_USERNAME and SPRING_DATASOURCE_PASSWORD.
   # Flyway runs the migrations in db/migration when the application starts.
+  # Redis (cache of the account status) comes from SPRING_DATA_REDIS_HOST,
+  # SPRING_DATA_REDIS_PORT and SPRING_DATA_REDIS_PASSWORD. Short timeouts: when Redis is
+  # down, requests fall back to the database instead of waiting.
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 500ms
+      connect-timeout: 500ms
 
 server:
   port: 8080
@@ -12,18 +21,132 @@ app:
   version: "@project.version@"
 
 traveler:
+  # Access tokens of the "Traveler app" provider in authentik. Without an issuer and a
+  # JWKS URL every token is rejected, so protected endpoints answer 401.
+  security:
+    issuer: ${TRAVELER_SECURITY_ISSUER:}
+    jwk-set-uri: ${TRAVELER_SECURITY_JWK_SET_URI:}
+    audience: ${TRAVELER_SECURITY_AUDIENCE:traveler-app}
+  # Service tokens of the admin backend on /internal/** (client "traveler-admin-backend" in
+  # authentik). Without an issuer and a JWKS URL every token is rejected, so /internal/**
+  # answers 401. permit-all switches the check off for local development only.
+  internal-auth:
+    permit-all: ${TRAVELER_INTERNAL_AUTH_PERMIT_ALL:false}
+    issuer: ${TRAVELER_INTERNAL_AUTH_ISSUER:}
+    jwk-set-uri: ${TRAVELER_INTERNAL_AUTH_JWK_SET_URI:}
+    audience: ${TRAVELER_INTERNAL_AUTH_AUDIENCE:traveler-admin-backend}
+  # This backend as a client of the admin backend (client "traveler-tourist-backend" in
+  # authentik, client-credentials grant). Without a secret calls carry no token.
+  service-client:
+    token-uri: ${TRAVELER_SERVICE_CLIENT_TOKEN_URI:http://authentik-server:9000/application/o/token/}
+    client-id: ${TRAVELER_SERVICE_CLIENT_CLIENT_ID:traveler-tourist-backend}
+    client-secret: ${TRAVELER_SERVICE_CLIENT_CLIENT_SECRET:}
+  # How one-time codes for phone verification are sent. No default on purpose: the application
+  # does not start without a value. The only provider is "log" (test environment: the code is
+  # written to the log, no SMS is sent). Production needs a real provider.
+  sms:
+    provider: ${TRAVELER_SMS_PROVIDER:}
   admin-backend:
     base-url: ${TRAVELER_ADMIN_BACKEND_BASE_URL:http://admin-backend:8080}
+    # Connect plus read stay under 2 s, so that the catalogue and the rewards answer from their
+    # last copy within 2 s when the admin backend hangs.
+    connect-timeout: ${TRAVELER_ADMIN_BACKEND_CONNECT_TIMEOUT:500ms}
+    read-timeout: ${TRAVELER_ADMIN_BACKEND_READ_TIMEOUT:1s}
+  # Failure quarantine (NFR-06): the health monitor checks the dependencies and switches the
+  # feature flags (table feature_flags, GET /features). See the README.
+  health:
+    interval: ${TRAVELER_HEALTH_INTERVAL:5s}
+  features:
+    # How long the flags are kept in memory before the table is read again.
+    cache-ttl: ${TRAVELER_FEATURES_CACHE_TTL:3s}
+  # Public key that checks the signature of QR tokens (Ed25519, X.509 SubjectPublicKeyInfo DER,
+  # base64). Without it POST /claims answers 503.
+  qr:
+    public-key: ${TRAVELER_QR_PUBLIC_KEY:}
+  # Key that signs the QR tokens of vouchers (Ed25519 private key, PKCS#8 DER, base64). Without
+  # it POST /vouchers answers 503.
+  voucher:
+    signing-key: ${TRAVELER_VOUCHER_SIGNING_KEY:}
+  # How tourists are notified of danger alerts. log (the default; test environment): one INFO line
+  # per push with the user id and the masked token, nothing is sent. fcm: Firebase Cloud Messaging
+  # (HTTP v1), needs the service account key file as JSON in TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON.
+  # An unknown value stops the startup.
+  push:
+    provider: ${TRAVELER_PUSH_PROVIDER:log}
+    fcm:
+      service-account-json: ${TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON:}
+  rewards:
+    # After a failed call the admin backend is not asked again for this long.
+    retry-backoff: 10s
+  attractions:
+    # After a failed call the admin backend is not asked again for this long.
+    retry-backoff: 10s
+  # Object storage of the attraction photos (S3 API), read only. While it is not configured
+  # or cannot be reached, the photo endpoint answers 503 and the rest keeps working.
+  s3:
+    endpoint: ${TRAVELER_S3_ENDPOINT:}
+    region: ${TRAVELER_S3_REGION:us-east-1}
+    bucket: ${TRAVELER_S3_BUCKET:}
+    access-key: ${TRAVELER_S3_ACCESS_KEY:}
+    secret-key: ${TRAVELER_S3_SECRET_KEY:}
+
+  # Data protection (US-10). The grace period is how long an account stays, deactivated, after
+  # DELETE /me before the daily erasure job deletes it; it must be less than 30 days (AC-43).
+  # Export files are kept for the retention time (AC-44: 7 days). They are stored in the bucket
+  # of traveler.s3.* under exports/{userId}/{exportId}.json.
+  account:
+    deletion-grace-period: ${TRAVELER_ACCOUNT_DELETION_GRACE_PERIOD:7d}
+    export-retention: ${TRAVELER_ACCOUNT_EXPORT_RETENTION:7d}
+
+# Circuit breakers (Resilience4j) on the calls to the admin backend, the object storage and the
+# SMS provider. After failures the breaker opens and calls fail at once; after 30 s two trial calls
+# decide whether it closes again. The timeouts of the calls are set where the clients are built.
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        registerHealthIndicator: true
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 3
+        failureRateThreshold: 50
+        slowCallDurationThreshold: 2s
+        slowCallRateThreshold: 80
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 2
+        # Half-open after 30 s even without a call: the health monitor makes the trial calls.
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+    instances:
+      adminBackend:
+        baseConfig: default
+      objectStorage:
+        baseConfig: default
+        slowCallDurationThreshold: 3s
+      smsProvider:
+        baseConfig: default
+        slowCallDurationThreshold: 3s
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info
+  health:
+    # A Redis outage must not make the backend unhealthy: it falls back to the database.
+    redis:
+      enabled: false
+    # The state of the circuit breakers is in /actuator/health/resilience (internal: the gateway
+    # does not publish /actuator). An open breaker does not make the backend unhealthy.
+    circuitbreakers:
+      enabled: true
   endpoint:
     health:
       probes:
         enabled: true
+      group:
+        resilience:
+          include: circuitBreakers
+          show-details: always
 
 springdoc:
   api-docs:

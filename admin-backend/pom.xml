@@ -21,6 +21,8 @@
     <java.version>21</java.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <springdoc.version>2.10.0</springdoc.version>
+    <resilience4j.version>2.4.0</resilience4j.version>
+    <shedlock.version>6.11.0</shedlock.version>
     <spotless.version>3.11.0</spotless.version>
 
     <!--
@@ -35,12 +37,25 @@
     <log4j2.version>2.25.5</log4j2.version>
     <openapi-generator.version>7.27.0</openapi-generator.version>
     <swagger-request-validator.version>3.0.0</swagger-request-validator.version>
+    <aws-sdk.version>2.59.4</aws-sdk.version>
+    <zxing.version>3.5.4</zxing.version>
+    <pdfbox.version>3.0.8</pdfbox.version>
     <!-- The contract between the two backends, shared by both modules. -->
     <internal-api.spec>${project.basedir}/../api/internal-api.yaml</internal-api.spec>
+    <!-- The contract of the calls from this backend to the tourist backend. -->
+    <tourist-internal-api.spec>${project.basedir}/../api/tourist-internal-api.yaml</tourist-internal-api.spec>
+    <jackson-databind-nullable.version>0.2.13</jackson-databind-nullable.version>
   </properties>
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>software.amazon.awssdk</groupId>
+        <artifactId>bom</artifactId>
+        <version>${aws-sdk.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
       <!-- Pulled in by Testcontainers (tests only). The version it asks for has known vulnerabilities. -->
       <dependency>
         <groupId>org.apache.commons</groupId>
@@ -59,6 +74,16 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
+    <!-- Circuit breakers for the calls to the other backend and to external services (NFR-06). -->
+    <dependency>
+      <groupId>io.github.resilience4j</groupId>
+      <artifactId>resilience4j-spring-boot3</artifactId>
+      <version>${resilience4j.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-aop</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-validation</artifactId>
@@ -66,6 +91,64 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+    </dependency>
+    <!-- Photos in S3-compatible object storage, through the JDK HTTP client only. -->
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>s3</artifactId>
+      <exclusions>
+        <exclusion>
+          <groupId>software.amazon.awssdk</groupId>
+          <artifactId>netty-nio-client</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>software.amazon.awssdk</groupId>
+          <artifactId>apache-client</artifactId>
+        </exclusion>
+        <!-- Unused (the client is built with url-connection-client), and it brings
+             httpcore5 versions with known vulnerabilities. -->
+        <exclusion>
+          <groupId>software.amazon.awssdk</groupId>
+          <artifactId>apache5-client</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>url-connection-client</artifactId>
+    </dependency>
+    <!-- QR codes and their printable PDF. -->
+    <dependency>
+      <groupId>com.google.zxing</groupId>
+      <artifactId>core</artifactId>
+      <version>${zxing.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.pdfbox</groupId>
+      <artifactId>pdfbox</artifactId>
+      <version>${pdfbox.version}</version>
+      <exclusions>
+        <!-- Spring provides the Commons Logging API (spring-jcl). -->
+        <exclusion>
+          <groupId>commons-logging</groupId>
+          <artifactId>commons-logging</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <!-- Runs each scheduled job on one instance only (table shedlock, created in V4). -->
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-spring</artifactId>
+      <version>${shedlock.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-provider-jdbc-template</artifactId>
+      <version>${shedlock.version}</version>
     </dependency>
     <dependency>
       <groupId>org.flywaydb</groupId>
@@ -85,10 +168,21 @@
       <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
       <version>${springdoc.version}</version>
     </dependency>
-    
+    <!-- Needed by the client generated from the tourist internal API contract. -->
+    <dependency>
+      <groupId>org.openapitools</groupId>
+      <artifactId>jackson-databind-nullable</artifactId>
+      <version>${jackson-databind-nullable.version}</version>
+    </dependency>
+
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-test</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -124,6 +218,7 @@
         <directory>${project.basedir}/../api</directory>
         <includes>
           <include>internal-api.yaml</include>
+          <include>tourist-internal-api.yaml</include>
         </includes>
       </testResource>
     </testResources>
@@ -133,7 +228,8 @@
         <artifactId>spring-boot-maven-plugin</artifactId>
       </plugin>
 
-      <!-- Provider side: the server interface generated from the internal API contract. -->
+      <!-- Provider side: the server interface generated from the internal API contract.
+           Consumer side: a client generated from the tourist internal API contract. -->
       <plugin>
         <groupId>org.openapitools</groupId>
         <artifactId>openapi-generator-maven-plugin</artifactId>
@@ -159,6 +255,29 @@
                 <useSpringBoot3>true</useSpringBoot3>
                 <useTags>true</useTags>
                 <skipDefaultInterface>true</skipDefaultInterface>
+                <openApiNullable>false</openApiNullable>
+                <hideGenerationTimestamp>true</hideGenerationTimestamp>
+              </configOptions>
+            </configuration>
+          </execution>
+          <execution>
+            <id>tourist-internal-api-client</id>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+            <configuration>
+              <inputSpec>${tourist-internal-api.spec}</inputSpec>
+              <generatorName>java</generatorName>
+              <library>restclient</library>
+              <invokerPackage>ro.upb.traveler.admin.touristclient</invokerPackage>
+              <apiPackage>ro.upb.traveler.admin.touristclient.api</apiPackage>
+              <modelPackage>ro.upb.traveler.admin.touristclient.model</modelPackage>
+              <generateApiTests>false</generateApiTests>
+              <generateModelTests>false</generateModelTests>
+              <generateApiDocumentation>false</generateApiDocumentation>
+              <generateModelDocumentation>false</generateModelDocumentation>
+              <configOptions>
+                <useJakartaEe>true</useJakartaEe>
                 <openApiNullable>false</openApiNullable>
                 <hideGenerationTimestamp>true</hideGenerationTimestamp>
               </configOptions>

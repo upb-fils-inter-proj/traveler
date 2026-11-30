@@ -38,6 +38,11 @@
     "travelerAdministration": "Administrare turiști",
     "empty": "Această secțiune este goală deocamdată."
   },
+  "cityAdmin": {
+    "menu": "Paginile Administratorului de oraș",
+    "attractions": "Atracții",
+    "statistics": "Statistici"
+  },
   "access": {
     "checking": "Se verifică accesul…",
     "deniedTitle": "Fără acces",
@@ -63,7 +68,13 @@
       "emailTaken": "Această adresă de e-mail este deja folosită de alt cont.",
       "accountDeactivated": "Contul este dezactivat. Reactivează-l mai întâi.",
       "selfChange": "Nu îți poți schimba propriul rol și nu îți poți dezactiva propriul cont.",
-      "badGateway": "Furnizorul de identitate nu a răspuns. Nu s-a schimbat nimic. Încearcă din nou peste puțin timp."
+      "badGateway": "Furnizorul de identitate nu a răspuns. Nu s-a schimbat nimic. Încearcă din nou peste puțin timp.",
+      "notAPartner": "Acest cont nu este un cont de partener. Alege un cont cu rolul Partener.",
+      "storeExists": "Acest cont de partener are deja un magazin.",
+      "partnerDeactivated": "Unul dintre magazinele alese este dezactivat. Reactivează-l sau alege alt magazin.",
+      "alreadyRemoved": "Această recompensă a fost deja retrasă din magazin.",
+      "storeDeactivated": "Magazinul este dezactivat, deci recompensele lui nu pot fi modificate. Contactează Administrarea turiști.",
+      "noStore": "Contul tău nu are încă un magazin. Contactează Administrarea turiști."
     },
     "detail": "Mesajul serverului: {{detail}}",
     "retry": "Încearcă din nou"
@@ -256,5 +267,438 @@
       "setupText": "Se va crea un link nou, de unică folosință, pentru {{email}}, în caz de parolă pierdută sau dispozitiv de autentificare pierdut. Se afișează o singură dată.",
       "setupConfirm": "Creează linkul"
     }
+  },
+  "travelerAdmin": {
+    "menu": "Paginile Administrării turiști",
+    "staff": "Conturi de personal",
+    "partners": "Magazine partenere",
+    "rewards": "Recompense",
+    "removals": "Recompense retrase",
+    "tourists": "Conturi de turiști"
+  },
+  "partners": {
+    "title": "Magazine partenere",
+    "add": "Magazin partener nou",
+    "showDeactivated": "Arată magazinele dezactivate",
+    "loading": "Se încarcă magazinele partenere…",
+    "empty": "Nu există magazine partenere de afișat.",
+    "columns": {
+      "store": "Magazin",
+      "address": "Adresă",
+      "account": "Cont de partener",
+      "contact": "E-mail de contact",
+      "status": "Stare",
+      "actions": "Acțiuni"
+    },
+    "create": {
+      "title": "Magazin partener nou",
+      "listNotice": "Magazinul {{store}} a fost creat.",
+      "createdTitle": "Magazin creat",
+      "created": "Magazinul {{store}} și contul de partener {{email}} au fost create. Partenerul se poate autentifica imediat ce deschide linkul."
+    },
+    "edit": {
+      "title": "Modifică magazinul partener",
+      "listNotice": "Magazinul {{store}} a fost salvat."
+    },
+    "form": {
+      "storeName": "Numele magazinului",
+      "address": "Adresă",
+      "location": "Locație pe hartă",
+      "mapHint": "Harta începe în Sinaia. Apasă pe hartă sau trage pinul ca să stabilești locul magazinului, sau scrie coordonatele.",
+      "contactEmail": "E-mail de contact",
+      "contactEmailOptional": "E-mail de contact (opțional)",
+      "contactEmailHint": "Dacă îl lași gol, se folosește e-mailul contului de partener.",
+      "account": "Cont de partener",
+      "accountNew": "Creează un cont de partener nou",
+      "accountExisting": "Folosește un cont de partener existent",
+      "accountEmail": "E-mailul contului",
+      "accountName": "Numele titularului contului",
+      "newAccountNote": "Contul primește rolul Partener. După salvare vezi un link de configurare, afișat o singură dată.",
+      "accountPick": "Cont de partener",
+      "accountPlaceholder": "Alege un cont",
+      "accountsLoading": "Se încarcă conturile…",
+      "noFreeAccounts": "Nu există niciun cont de partener fără magazin. Creează în schimb un cont nou.",
+      "limit": "Cel mult {{max}} de caractere.",
+      "create": "Creează magazinul",
+      "save": "Salvează magazinul",
+      "saving": "Se salvează…",
+      "fixErrors": "Unele câmpuri trebuie corectate.",
+      "reachHint": "Un magazin nou și recompensele lui ajung în aplicația mobilă în cel mult un minut.",
+      "errors": {
+        "required": "Completează acest câmp.",
+        "tooLong": "Folosește cel mult {{max}} de caractere.",
+        "emailInvalid": "Introdu o adresă de e-mail validă, de exemplu nume@exemplu.com.",
+        "emailTaken": "Această adresă de e-mail este deja folosită de alt cont.",
+        "number": "Introdu un număr, de exemplu 45,35.",
+        "latitudeRange": "Introdu o latitudine între -90 și 90.",
+        "longitudeRange": "Introdu o longitudine între -180 și 180.",
+        "locationRequired": "Pune pinul pe hartă sau introdu coordonatele.",
+        "accountRequired": "Alege un cont de partener."
+      }
+    },
+    "actions": {
+      "edit": "Modifică",
+      "editFor": "Modifică {{store}}",
+      "deactivate": "Dezactivează",
+      "deactivateFor": "Dezactivează {{store}}",
+      "deactivateTitle": "Dezactivezi acest magazin?",
+      "deactivateText": "{{store}} dispare din locațiile tuturor recompenselor sale. Îl poți reactiva mai târziu.",
+      "deactivateConfirm": "Dezactivează magazinul",
+      "deactivateDone": "Magazinul {{store}} a fost dezactivat.",
+      "reactivate": "Reactivează",
+      "reactivateFor": "Reactivează {{store}}",
+      "reactivateTitle": "Reactivezi acest magazin?",
+      "reactivateText": "{{store}} apare din nou în locațiile recompenselor sale.",
+      "reactivateConfirm": "Reactivează magazinul",
+      "reactivateDone": "Magazinul {{store}} a fost reactivat.",
+      "accountSeparate": "Aceasta nu dezactivează contul de autentificare {{email}}. Dezactivează-l separat în Conturi de personal."
+    }
+  },
+  "rewards": {
+    "title": "Recompense",
+    "add": "Recompensă nouă",
+    "showDeactivated": "Arată recompensele dezactivate",
+    "loading": "Se încarcă recompensele…",
+    "empty": "Nu există recompense de afișat.",
+    "reachHint": "Modificările ajung în aplicația mobilă în cel mult un minut.",
+    "columns": {
+      "title": "Recompensă",
+      "points": "Puncte",
+      "validDays": "Valabilitatea voucherului (zile)",
+      "stores": "Magazine active",
+      "status": "Stare",
+      "actions": "Acțiuni"
+    },
+    "create": {
+      "title": "Recompensă nouă",
+      "listNotice": "Recompensa {{title}} a fost creată."
+    },
+    "edit": {
+      "title": "Modifică recompensa",
+      "listNotice": "Recompensa {{title}} a fost salvată."
+    },
+    "form": {
+      "title": "Titlu",
+      "description": "Descriere",
+      "pointCost": "Cost în puncte",
+      "voucherValidDays": "Valabilitatea voucherului (zile)",
+      "window": "Interval de disponibilitate (opțional)",
+      "windowHint": "Lasă ambele câmpuri goale ca recompensa să fie oferită fără limită de timp.",
+      "availableFrom": "Disponibilă de la",
+      "availableUntil": "Disponibilă până la",
+      "stores": "Magazine",
+      "storesHint": "Alege magazinele active care oferă această recompensă. Le poți schimba mai târziu.",
+      "noStores": "Nu există încă magazine active. Adaugă mai întâi un magazin partener.",
+      "storesElsewhere": "Magazinele acestei recompense se schimbă cu butonul Magazine din listă.",
+      "limit": "Cel mult {{max}} de caractere.",
+      "range": "Un număr întreg, cel mult {{max}}.",
+      "create": "Creează recompensa",
+      "save": "Salvează recompensa",
+      "saving": "Se salvează…",
+      "fixErrors": "Unele câmpuri trebuie corectate.",
+      "errors": {
+        "required": "Completează acest câmp.",
+        "tooLong": "Folosește cel mult {{max}} de caractere.",
+        "wholeNumber": "Introdu un număr întreg mai mare decât 0.",
+        "outOfRange": "Introdu un număr între 1 și {{max}}.",
+        "dateInvalid": "Introdu o dată și o oră valide.",
+        "untilBeforeFrom": "Sfârșitul trebuie să fie după început."
+      }
+    },
+    "actions": {
+      "edit": "Modifică",
+      "editFor": "Modifică {{title}}",
+      "stores": "Magazine",
+      "storesFor": "Magazinele pentru {{title}}",
+      "deactivate": "Dezactivează",
+      "deactivateFor": "Dezactivează {{title}}",
+      "deactivateTitle": "Dezactivezi această recompensă?",
+      "deactivateText": "{{title}} este ascunsă din piață în cel mult un minut. Voucherele deja emise rămân valabile și pot fi folosite în continuare.",
+      "deactivateConfirm": "Dezactivează recompensa",
+      "deactivateDone": "Recompensa {{title}} a fost dezactivată.",
+      "reactivate": "Reactivează",
+      "reactivateFor": "Reactivează {{title}}",
+      "reactivateTitle": "Reactivezi această recompensă?",
+      "reactivateText": "{{title}} apare din nou în piață, la magazinele ei, în cel mult un minut.",
+      "reactivateConfirm": "Reactivează recompensa",
+      "reactivateDone": "Recompensa {{title}} a fost reactivată."
+    },
+    "stores": {
+      "title": "Magazinele pentru {{title}}",
+      "current": "Magazine curente",
+      "none": "Această recompensă nu este încă atribuită niciunui magazin.",
+      "active": "Activă",
+      "removed": "Retrasă",
+      "storeDeactivated": "(magazin dezactivat)",
+      "reason": "Motiv: {{reason}}",
+      "takeAway": "Retrage",
+      "takeAwayFor": "Retrage de la {{store}}",
+      "assignAgain": "Atribuie din nou",
+      "assignAgainFor": "Atribuie din nou la {{store}}",
+      "removeTitle": "Retragi recompensa de la acest magazin?",
+      "removeText": "{{title}} nu va mai fi oferită la {{store}}. Celelalte magazine și voucherele deja emise nu sunt afectate. O poți atribui din nou mai târziu.",
+      "removeConfirm": "Retrage",
+      "add": "Adaugă magazine",
+      "nothingToAdd": "Toate magazinele active au deja această recompensă.",
+      "addConfirm": "Adaugă magazinele alese",
+      "close": "Închide"
+    }
+  },
+  "removals": {
+    "title": "Recompense retrase",
+    "intro": "Recompensele retrase de la un magazin, cu motivul indicat.",
+    "filterStore": "Magazin",
+    "filterReward": "Recompensă",
+    "all": "Toate",
+    "loading": "Se încarcă retragerile…",
+    "empty": "Nicio recompensă nu a fost retrasă.",
+    "columns": {
+      "reward": "Recompensă",
+      "store": "Magazin",
+      "reason": "Motiv",
+      "removedAt": "Retrasă la",
+      "removedBy": "Retrasă de"
+    }
+  },
+  "removal": {
+    "reason": "Motiv",
+    "reasonHint": "Cel puțin {{min}} caractere. Motivul se păstrează în istoricul retragerilor.",
+    "errors": {
+      "tooShort": "Scrie cel puțin {{min}} caractere.",
+      "tooLong": "Folosește cel mult {{max}} de caractere."
+    }
+  },
+  "stats": {
+    "title": "Statistici",
+    "intro": "Numere agregate despre atracții. Nu sunt afișate nume, conturi sau poziții ale turiștilor.",
+    "filters": "Filtre",
+    "attraction": "Atracție",
+    "allAttractions": "Toate atracțiile",
+    "from": "De la",
+    "to": "Până la",
+    "rangeHint": "Se afișează mai întâi ultimele 30 de zile. Intervalul poate avea cel mult 366 de zile.",
+    "range": {
+      "missing": "Introdu ambele date.",
+      "order": "Data de început nu poate fi după data de sfârșit.",
+      "tooLong": "Intervalul poate avea cel mult 366 de zile."
+    },
+    "tabs": {
+      "label": "Vizualizările statisticilor",
+      "overview": "Prezentare generală",
+      "rewards": "Recompense"
+    },
+    "loading": "Se încarcă statisticile…",
+    "updated": "Statisticile pentru perioada {{from}} – {{to}} au fost încărcate.",
+    "totals": {
+      "title": "Totaluri",
+      "claims": "Revendicări",
+      "routeInclusions": "Includeri în trasee",
+      "redemptions": "Răscumpărări",
+      "pointsSpent": "Puncte cheltuite"
+    },
+    "chart": {
+      "title": "Pe zile",
+      "loading": "Se încarcă graficul…",
+      "alt": "Grafic liniar cu revendicările, includerile în trasee și răscumpărările pe zile, de la {{from}} până la {{to}}. Aceleași numere sunt în tabelul de mai jos.",
+      "failed": "Graficul nu a putut fi încărcat. Numerele sunt în tabelul de mai jos.",
+      "tableToggle": "Arată numerele zilnice ca tabel",
+      "tableCaption": "Revendicări, includeri în trasee și răscumpărări pe zile",
+      "day": "Ziua"
+    },
+    "attractions": {
+      "title": "Pe atracții",
+      "caption": "Revendicări și includeri în trasee pe atracții",
+      "name": "Atracție",
+      "empty": "Nu există numere pentru această perioadă."
+    },
+    "empty": "Nu există activitate în această perioadă.",
+    "rewards": {
+      "title": "Răscumpărări pe recompense și magazine",
+      "caption": "Răscumpărări pe recompense și magazine",
+      "reward": "Recompensă",
+      "store": "Magazin",
+      "redemptions": "Răscumpărări",
+      "pointsSpent": "Puncte cheltuite",
+      "loading": "Se încarcă statisticile recompenselor…",
+      "empty": "Nicio recompensă nu a fost răscumpărată în această perioadă.",
+      "total": "Total"
+    }
+  },
+  "tourists": {
+    "title": "Conturi de turiști",
+    "intro": "Conturile de turiști din aplicația mobilă, cu minimul de date personale necesar pentru a găsi și gestiona un cont.",
+    "search": "Caută după nume sau id de cont",
+    "searchButton": "Caută",
+    "clear": "Șterge căutarea",
+    "loading": "Se încarcă conturile de turiști…",
+    "empty": "Nu există conturi de turiști de afișat.",
+    "noMatch": "Niciun cont de turist nu corespunde căutării „{{query}}”.",
+    "unavailable": "Serviciul pentru turiști nu a răspuns. Nu s-a modificat nimic. Încearcă din nou peste puțin timp.",
+    "columns": {
+      "name": "Nume",
+      "phone": "Telefon (mascat)",
+      "status": "Stare",
+      "created": "Creat la",
+      "lastLogin": "Ultima autentificare",
+      "actions": "Acțiuni"
+    },
+    "noProfile": "Profil necompletat",
+    "neverSignedIn": "Niciodată",
+    "status": {
+      "active": "Activ",
+      "deactivated": "Dezactivat",
+      "profile_pending": "Profil în așteptare"
+    },
+    "paging": {
+      "label": "Paginile conturilor de turiști",
+      "previous": "Înapoi",
+      "next": "Înainte",
+      "position": "Pagina {{page}} din {{pages}}"
+    },
+    "actions": {
+      "deactivate": "Dezactivează",
+      "reactivate": "Reactivează",
+      "deactivateFor": "Dezactivează contul lui {{name}}",
+      "reactivateFor": "Reactivează contul lui {{name}}",
+      "deactivateTitle": "Dezactivezi acest cont?",
+      "deactivateText": "Contul lui {{name}} va fi dezactivat. Persoana pierde accesul în cel mult 1 minut și este deconectată din aplicație.",
+      "reactivateTitle": "Reactivezi acest cont?",
+      "reactivateText": "Contul lui {{name}} va fi din nou activ. Persoana se poate autentifica din nou în aplicație.",
+      "deactivateConfirm": "Dezactivează contul",
+      "reactivateConfirm": "Reactivează contul",
+      "cancel": "Renunță",
+      "deactivateDone": "Contul lui {{name}} a fost dezactivat. Accesul se încheie în cel mult 1 minut.",
+      "reactivateDone": "Contul lui {{name}} a fost reactivat."
+    },
+    "unnamed": "Contul {{id}}"
+  },
+  "myStore": {
+    "loading": "Se încarcă magazinul tău…",
+    "loadingRewards": "Se încarcă recompensele…",
+    "rewards": "Recompensele magazinului tău",
+    "empty": "Magazinul tău nu oferă încă nicio recompensă.",
+    "hint": "O retragere ajunge în aplicația mobilă în cel mult un minut. Voucherele deja emise rămân valabile.",
+    "deactivated": "Magazinul tău este dezactivat. Contactează Administrarea turiști.",
+    "offered": "Oferită",
+    "removed": "Retrasă",
+    "reason": "Motiv: {{reason}}",
+    "rewardDeactivated": "Această recompensă este dezactivată.",
+    "remove": "Retrage",
+    "removeFor": "Retrage {{title}}",
+    "removeTitle": "Retragi această recompensă din magazinul tău?",
+    "removeText": "{{title}} nu va mai fi oferită la magazinul tău. Celelalte magazine nu sunt afectate. Doar Administrarea turiști o poate atribui din nou.",
+    "removeConfirm": "Retrage recompensa",
+    "removedDone": "Recompensa {{title}} a fost retrasă din magazinul tău.",
+    "adminNote": "Secțiunea Partener arată magazinul unui cont de partener, deci este goală pentru Administrarea turiști. Gestionează magazinele și recompensele în Administrarea turiști.",
+    "adminLink": "Mergi la Magazine partenere"
+  },
+  "scan": {
+    "button": "Scanează voucher",
+    "title": "Scanează voucher",
+    "close": "Înapoi la magazinul meu",
+    "cameraLabel": "Imaginea camerei. Îndreaptă camera spre codul QR al voucherului.",
+    "starting": "Se pornește camera…",
+    "hint": "Ține codul QR al voucherului în imagine.",
+    "camera": {
+      "denied": "Camera este blocată, deci voucherele nu pot fi scanate. Poți introduce codul manual mai jos.",
+      "allowHow": "Pentru a permite camera, atinge simbolul cu lacăt sau cameră de lângă adresa web, setează Cameră pe Permite și reîncarcă pagina.",
+      "unsupported": "Acest browser sau această conexiune nu poate folosi camera. Pagina trebuie deschisă prin HTTPS. Introdu codul manual mai jos.",
+      "notFound": "Nu s-a găsit nicio cameră pe acest dispozitiv. Introdu codul manual mai jos.",
+      "error": "Camera nu a putut fi pornită. Reîncarcă pagina sau introdu codul manual mai jos."
+    },
+    "manualLabel": "Codul voucherului (fără cameră)",
+    "manualHint": "Scrie sau lipește codul afișat sub codul QR. Începe cu {{prefix}}",
+    "manualSubmit": "Verifică codul",
+    "checking": "Se verifică voucherul…",
+    "slow": "Verificarea durează încă, te rugăm să aștepți.",
+    "next": "Scanează următorul",
+    "retry": "Încearcă din nou",
+    "result": {
+      "accepted": "Acceptat",
+      "points": "Puncte cheltuite: {{points}}",
+      "used": "Deja folosit",
+      "usedAt": "Folosit pe {{time}}",
+      "usedNoTime": "Acest voucher a fost folosit deja.",
+      "expired": "Expirat",
+      "expiredOn": "A expirat pe {{date}}",
+      "expiredNoDate": "Acest voucher a expirat.",
+      "wrongStore": "Alt magazin",
+      "wrongStoreText": "Acest voucher aparține altui magazin.",
+      "invalid": "Nu este un voucher Traveler",
+      "invalidText": "Acest cod nu este un voucher Traveler. Nu s-a verificat nimic.",
+      "noStore": "Fără magazin",
+      "noStoreText": "Contul tău nu are încă un magazin. Contactează Administrarea turiști.",
+      "unavailable": "Voucherul nu a putut fi verificat",
+      "unavailableText": "Serviciul de vouchere nu a răspuns. Nu s-a schimbat nimic.",
+      "timedOutText": "Verificarea a durat prea mult.",
+      "failed": "Voucherul nu a putut fi verificat",
+      "failedText": "Ceva nu a mers bine (eroarea {{status}}). Nu s-a schimbat nimic."
+    }
+  },
+  "partnerStats": {
+    "menu": "Paginile partenerului",
+    "myStore": "Magazinul meu",
+    "title": "Statisticile mele",
+    "hint": "Numere agregate, doar pentru magazinul tău. Nu apare niciun turist.",
+    "range": "Perioadă",
+    "from": "De la",
+    "to": "Până la",
+    "errors": {
+      "missing": "Alege ambele date.",
+      "order": "Data de început nu poate fi după data de sfârșit.",
+      "tooLong": "Perioada poate avea cel mult {{max}} de zile."
+    },
+    "loading": "Se încarcă statisticile…",
+    "empty": "Niciun voucher nu a fost folosit la magazinul tău în această perioadă.",
+    "perReward": "Răscumpărări pe recompensă",
+    "perDay": "Răscumpărări pe zi",
+    "columns": {
+      "reward": "Recompensă",
+      "redemptions": "Răscumpărări",
+      "points": "Puncte cheltuite"
+    },
+    "total": "Total"
+  },
+  "danger": {
+    "badge": "Periculoasă",
+    "badgeTitle": "Avertizare de pericol: {{message}}",
+    "filter": "Doar periculoase",
+    "title": "Siguranță",
+    "stateSafe": "Nicio avertizare de pericol nu este activă pentru această atracție.",
+    "stateDangerous": "Marcată ca periculoasă. Turiștii din apropiere sunt avertizați.",
+    "stateMessage": "Textul avertizării: {{message}}",
+    "stateRadius": "Raza avertizării: {{radius}} m",
+    "flag": "Marchează ca periculoasă",
+    "edit": "Schimbă avertizarea",
+    "remove": "Elimină marcajul",
+    "removeConfirmTitle": "Elimini marcajul de pericol?",
+    "removeConfirmText": "Avertizarea încetează pentru turiști. Poți marca atracția din nou oricând.",
+    "removeConfirm": "Elimină marcajul",
+    "dialogTitle": "Marchează {{name}} ca periculoasă",
+    "dialogIntro": "Turiștii aflați pe traseu în interiorul razei primesc avertizarea și punctele acestei atracții.",
+    "message": "Textul avertizării",
+    "messageHint": "Se afișează turiștilor în aplicație, cel mult {{max}} de caractere. De obicei se scrie în română.",
+    "radius": "Raza pericolului (metri)",
+    "radiusHint": "Între {{min}} și {{max}} de metri.",
+    "radiusSlider": "Raza pericolului, glisor",
+    "preview": "Cercul roșu de pe hartă arată zona avertizării.",
+    "mapLoading": "Se încarcă harta…",
+    "submit": "Marchează ca periculoasă",
+    "saving": "Se trimite…",
+    "cancel": "Renunță",
+    "errors": {
+      "messageRequired": "Scrie textul avertizării.",
+      "messageTooLong": "Folosește cel mult {{max}} de caractere.",
+      "radiusInvalid": "Introdu un număr întreg de metri între {{min}} și {{max}}.",
+      "removed": "Această atracție a fost eliminată, deci marcajul de pericol nu mai poate fi schimbat."
+    },
+    "result": {
+      "immediate": "Turiștii au fost avertizați. Turiști care au primit punctele: {{count}}.",
+      "immediateNoCount": "Turiștii au fost avertizați.",
+      "pending": "Marcajul este salvat și va ajunge în aplicație în cel mult un minut.",
+      "removed": "Marcajul de pericol a fost eliminat.",
+      "removedPending": "Marcajul a fost eliminat. Schimbarea va ajunge în aplicație în cel mult un minut."
+    },
+    "noneFlagged": "Nicio atracție nu este marcată ca periculoasă."
   }
 }
