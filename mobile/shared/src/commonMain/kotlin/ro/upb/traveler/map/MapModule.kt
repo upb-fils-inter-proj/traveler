@@ -18,11 +18,16 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.filterNotNull
 import ro.upb.traveler.auth.EpochClock
 import ro.upb.traveler.auth.SystemEpochClock
+import ro.upb.traveler.data.RouteStore
 import ro.upb.traveler.location.GpsState
 import ro.upb.traveler.location.LocationFeedback
 import ro.upb.traveler.location.LocationSettings
 import ro.upb.traveler.location.LocationTracker
 import ro.upb.traveler.location.LocationUploader
+import ro.upb.traveler.route.RouteController
+import ro.upb.traveler.route.TouristRouteBackend
+import ro.upb.traveler.scan.CheckIn
+import ro.upb.traveler.scan.PointsBalance
 
 /** What each platform gives to the map: the SQLite driver and the position of the phone. */
 class MapPlatform(
@@ -46,7 +51,7 @@ class MapModule(
     userId: String,
     scope: CoroutineScope,
     tiles: TilePrefetcher? = SinaiaTilePrefetcher(),
-    language: () -> String = ::apiLanguage,
+    private val language: () -> String = ::apiLanguage,
     clock: EpochClock = SystemEpochClock,
     locationSettings: LocationSettings = LocationSettings(),
 ) {
@@ -55,12 +60,35 @@ class MapModule(
     val photos = PhotoStore(api, cache)
     val proximity = ProximityMonitor()
 
+    /** The balance after the last check-in of this run, for the profile tab. */
+    val points = PointsBalance()
+
     private val uploader = LocationUploader(api::reportLocation, clock, locationSettings)
 
     /** The banner on top of the map (GPS and server problems) and the dimmed state of the dot. */
     val feedback = LocationFeedback(scope, tracker.gpsIssue, uploader.serverFailing, locationSettings)
 
     private val sync = CatalogueSync(api, cache, userId, language)
+
+    /** The active recommended route: restored from the database, kept up to date after each check-in. */
+    val routes = RouteController(
+        scope = scope,
+        backend = TouristRouteBackend(api),
+        store = RouteStore(platform.database),
+        userId = userId,
+        clock = SystemEpochClock,
+        location = { tracker.location.value },
+        language = language,
+    )
+
+    /**
+     * The check-in of the scan screen: it marks the attraction claimed in [cache] and starts a sync, which redraws the
+     * pin. The claim also goes to [routes], which counts the stops left and shows the completion.
+     */
+    val checkIn = CheckIn(api, cache, points, scope, sync = { sync.sync() }, onClaimed = routes::onClaimed)
+
+    /** An attraction of the cache with its texts in the current language, or null. */
+    fun attraction(id: String): MapAttraction? = cache.attraction(id)?.toMapAttraction(language())
 
     /** True when the app starts without a catalogue of this user (first start, or another user signed in): the progress screen comes first. */
     val firstRunNeeded: Boolean = FirstRunCoordinator.isNeeded(cache, userId)

@@ -28,4 +28,24 @@ class StringsTest {
         val romanian = File(resources, "values/strings.xml").readText()
         assertTrue('ș' in romanian && 'ț' in romanian, "the Romanian texts use ș and ț")
     }
+
+    @Test
+    fun theScanTextsExistInBothLanguages() {
+        for (folder in listOf("values", "values-en")) {
+            val found = names(folder)
+            listOf("scan_error_invalid", "scan_error_too_far", "scan_error_too_far_distance", "scan_wait_location", "scan_permission_settings")
+                .forEach { assertTrue(it in found, "$it missing in $folder") }
+        }
+    }
+
+    @Test
+    fun theRouteTextsExistInBothLanguages() {
+        for (folder in listOf("values", "values-en")) {
+            val found = names(folder)
+            listOf(
+                "route_button", "route_stops_left", "route_refresh", "route_dismiss", "route_nothing", "route_loading",
+                "route_done_title", "route_done_bonus", "route_duration_option", "route_problem_network",
+            ).forEach { assertTrue(it in found, "$it missing in $folder") }
+        }
+    }
 }

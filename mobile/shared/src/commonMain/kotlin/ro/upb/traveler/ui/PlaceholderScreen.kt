@@ -1,14 +1,11 @@
 package ro.upb.traveler.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,11 +13,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import ro.upb.traveler.resources.Res
-import ro.upb.traveler.resources.back
 import ro.upb.traveler.resources.coming_soon
-import ro.upb.traveler.resources.scan_attraction
-import ro.upb.traveler.resources.scan_placeholder
-import ro.upb.traveler.resources.scan_title
 import org.jetbrains.compose.resources.StringResource
 
 /** Empty screen with a title and a short note, used until the real screen is built. */
@@ -38,27 +31,5 @@ fun PlaceholderScreen(title: StringResource, message: StringResource = Res.strin
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 12.dp),
         )
-    }
-}
-
-/**
- * Empty scan screen. The camera and the QR reader come with the check-in story. When the user comes from the
- * check-in shortcut of the map, [attractionName] is the attraction that was preselected.
- */
-@Composable
-fun ScanScreen(onBack: () -> Unit, modifier: Modifier = Modifier, attractionName: String? = null) {
-    Box(modifier = modifier.fillMaxSize().safeDrawingPadding()) {
-        PlaceholderScreen(Res.string.scan_title, Res.string.scan_placeholder)
-        if (attractionName != null) {
-            Text(
-                text = stringResource(Res.string.scan_attraction, attractionName),
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp, start = 24.dp, end = 24.dp),
-            )
-        }
-        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart)) {
-            Text(stringResource(Res.string.back))
-        }
     }
 }

@@ -2,11 +2,13 @@ package ro.upb.traveler.data
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import ro.upb.traveler.db.TravelerDatabase
+import ro.upb.traveler.route.ActiveRoute
+import ro.upb.traveler.route.RouteStop
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** The database of the skeleton (version 1) must open with the catalogue of the tourist API (version 2) and keep its rows. */
+/** The database of the skeleton (version 1) must open with the catalogue of the tourist API and the route (version 3) and keep its rows. */
 class MigrationTest {
     private val schemaVersion1 = listOf(
         """CREATE TABLE attraction (
@@ -22,8 +24,8 @@ class MigrationTest {
     )
 
     @Test
-    fun version2IsTheCurrentSchema() {
-        assertEquals(2L, TravelerDatabase.Schema.version)
+    fun version3IsTheCurrentSchema() {
+        assertEquals(3L, TravelerDatabase.Schema.version)
     }
 
     @Test
@@ -45,6 +47,24 @@ class MigrationTest {
         cache.savePhoto("/p", byteArrayOf(1))
         assertEquals(true, cache.attractions().single().claimed)
         assertNull(cache.photo("/q"))
+        driver.close()
+    }
+
+    @Test
+    fun migratingFromVersion2AddsTheRouteTablesAndKeepsTheCatalogue() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        schemaVersion1.forEach { driver.execute(null, it, 0) }
+        TravelerDatabase.Schema.migrate(driver, 1, 2).value
+
+        TravelerDatabase.Schema.migrate(driver, 2, 3).value
+        val database = TravelerDatabase(driver)
+
+        assertEquals("Castelul Peleș", AttractionCache(database).attractions().single().name_ro)
+        val store = RouteStore(database)
+        assertNull(store.load("user", 0))
+        val route = ActiveRoute("r", 60, 55, 10_000, listOf(RouteStop("a", 1, 40, 45.36, 25.54, "Peleș", false)))
+        store.save("user", route)
+        assertEquals(route, store.load("user", 0))
         driver.close()
     }
 }

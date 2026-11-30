@@ -78,6 +78,10 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
     LaunchedEffect(module, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { module.pollCatalogue() }
     }
+    // The active route is read from the backend when the map comes to the foreground (it was restored from the database).
+    LaunchedEffect(module, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { module.routes.sync() }
+    }
 
     val lang = if (Locale.current.language == "en") "en" else "ro"
     val rows by module.cache.observeAttractions().collectAsState(initial = remember(module) { module.cache.attractions() })
@@ -99,7 +103,11 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
 
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var promptDismissed by rememberSaveable { mutableStateOf(false) }
+    val routeState by module.routes.state.collectAsState()
+    val activeRoute = routeState.route
+    // The points of a stop stay as they were when the route was made, even if the catalogue changed since.
     val selected = attractions.firstOrNull { it.id == selectedId }
+        ?.let { stop -> activeRoute?.pinnedPoints(stop.id)?.let { stop.copy(pointValue = it.toLong()) } ?: stop }
     val accent = MaterialTheme.colorScheme.primary
 
     val mapState = rememberMapState(
@@ -109,6 +117,7 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
             zoom = MapConfig.INITIAL_ZOOM,
         ),
     ) {
+        RouteLineLayer(route = activeRoute, userPosition = userPosition)
         AttractionLayers(
             attractions = attractions,
             highlightedId = nearby?.attraction?.id,
@@ -117,6 +126,7 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
             userDimmed = dimmed,
             onMarkerClick = { selectedId = it },
         )
+        RouteBadgeLayers(route = activeRoute)
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -155,6 +165,8 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
             horizontalAlignment = Alignment.End,
         ) {
+            RouteControls(controller = module.routes, state = routeState)
+            Spacer(Modifier.height(12.dp))
             FloatingActionButton(onClick = onScanClick) {
                 Icon(imageVector = CameraIcon, contentDescription = stringResource(Res.string.map_scan_button))
             }
@@ -182,5 +194,7 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
                 )
             }
         }
+
+        RouteCompletionDialog(state = routeState, onDismiss = module.routes::dismissCompletion)
     }
 }

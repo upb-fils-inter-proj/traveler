@@ -110,6 +110,13 @@ kotlin {
             implementation(libs.sqldelight.android.driver)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.androidx.browser)
+            // The QR scanner: CameraX for the preview and the frames, the bundled ML Kit model to read the code (no
+            // Google Play services download).
+            implementation(libs.androidx.camera.core)
+            implementation(libs.androidx.camera.camera2)
+            implementation(libs.androidx.camera.lifecycle)
+            implementation(libs.androidx.camera.view)
+            implementation(libs.mlkit.barcode.scanning)
             implementation(libs.kotlinx.coroutines.android)
             // The OpenGL render backend of MapLibre Native. It runs on every phone and emulator.
             runtimeOnly(libs.maplibre.compose.runtime.opengl.android)

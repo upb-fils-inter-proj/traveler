@@ -53,6 +53,9 @@ INSERT OR REPLACE INTO attraction (
     name_ro, description_ro, history_ro, name_en, description_en, history_en, claimed
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
+markClaimed:
+UPDATE attraction SET claimed = 1 WHERE id = ?;
+
 deleteById:
 DELETE FROM attraction WHERE id = ?;
 
