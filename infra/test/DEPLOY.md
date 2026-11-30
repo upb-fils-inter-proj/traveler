@@ -344,13 +344,14 @@ app are not asked.
 - *First sign-in without a device.* After the password, authentik shows a QR
   code for an authenticator app (TOTP, 6 digits, 30 seconds). The person scans
   it and enters the first code, which finishes the sign-in. The stage
-  `traveler-admin-mfa-validate` has `not_configured_action: configure`.
+  `traveler-admin-login-mfa` has `not_configured_action: configure`.
 - *Every later sign-in.* authentik asks for the code of the device (TOTP or a
-  WebAuthn key, if the person added one in their authentik settings).
-  The code is needed at sign-in to authentik and again every time the admin
-  web app asks for a token (the authorization check accepts no earlier code, so an
-  administrator typically enters a code twice; relax `last_auth_threshold` of
-  `traveler-admin-mfa-validate` if that proves annoying).
+  WebAuthn key, if the person added one in their authentik settings) at sign-in,
+  and once more when the admin web app asks for a token. A code works only once,
+  so the second prompt needs the next code from the app: the person waits up to
+  30 seconds. This is deliberate. authentik can skip a repeated prompt only
+  through a "remember this browser" cookie, which would also let a session
+  without a second factor through.
 
 **Why it is built this way.** authentik sessions are shared between
 applications. Someone who signed in to the Traveler app (or to authentik
@@ -362,7 +363,7 @@ authorization request, whichever flow created the session. Its validation stage
 is bound to the group `traveler-administrators` with a policy binding; for
 anyone else the stage is skipped (the flow is otherwise empty, which is the
 implicit consent of the default flow). `last_auth_threshold` is `seconds=0`, so
-a code used a moment ago in another session is not accepted as proof. An
+the stage always asks. An
 application policy on the authentication method was not used: it can only
 allow or deny, it could not enrol a new device, and it would need the same
 flow anyway.
@@ -374,17 +375,20 @@ flow anyway.
   an account in authentik stops refreshing, and the admin backend checks the
   account status on every request.
 - Closed gap, for the record: the default authentication flow asks no second
-  factor, so someone who knew only an administrator's password could sign in
-  there, enrol their own device in the authentik user settings and pass the
-  check above with it. To prevent this, `traveler-staff.yaml` adds the stage
-  `traveler-admin-login-mfa` to `default-authentication-flow` (order 35, after
-  the password and before the login stage), bound to `traveler-administrators`
-  like the other one and with the same enrolment stage. Administrators now need
-  a second factor to get any authentik session. The stage is added by slug; the
-  managed default blueprint is not replaced. Partners and tourists do not get
-  the stage. What remains: an administrator with no device yet is enrolled at
-  their first sign-in, so the person who first uses the password (the setup
-  link) must be the administrator.
+  factor from a person who has no device, so someone who knew only an
+  administrator's password could sign in there, enrol their own device in the
+  authentik user settings and pass the check above with it. To prevent this,
+  `traveler-staff.yaml` adds the stage `traveler-admin-login-mfa` to
+  `default-authentication-flow` (order 35, after the password and the default
+  flow's own validation stage, before the login stage). A policy
+  (`traveler-administrator-without-device`: member of `traveler-administrators`
+  and no authenticator) makes it apply only to administrators without a device,
+  who must enrol one before they get a session. Administrators who have a device
+  are asked for it by the default flow's own stage (order 30). The stage is added
+  by slug; the managed default blueprint is not replaced. Partners and tourists
+  are not affected. What remains: an administrator with no device yet is enrolled
+  at the first sign-in, so the person who first uses the setup link must be that
+  administrator.
 
 **Lost device.** An administrator who lost the device cannot get a Traveler
 admin token. Open the user in authentik (Directory > Users > the user > MFA
@@ -399,8 +403,8 @@ The flow `traveler-staff-setup` (designation recovery) is the recovery flow of
 the default brand. A link created by the API opens it with the user already
 identified: the person chooses a password (12 characters at least, repeated)
 and the flow ends. An administrator enrols the second factor at the next Traveler
-admin sign-in. The link is a one-time token: it expires after 30 minutes by
-default and is deleted when used.
+admin sign-in. The link works once (a second use shows the form but
+the password is refused) and expires after the duration given in the request.
 
 The admin backend creates a link with:
 
@@ -409,12 +413,12 @@ POST <authentik>/api/v3/core/users/{user pk}/recovery/
 Authorization: Bearer <AUTHENTIK_ADMIN_API_TOKEN>
 Content-Type: application/json
 
-{"token_duration": "days=2"}          (optional; the body can be left out)
+{"token_duration": "days=1"}          (the admin backend sends this; the body can be left out)
 ```
 
 The answer is `{"link": "<url>"}`. `{user pk}` is the integer `pk` of the
-authentik user (the `uuid` is not accepted). Use `token_duration` to give a new
-staff member more time than the default; the format is `days=2`, `hours=12`.
+authentik user (the `uuid` is not accepted). Without `token_duration` the default of the
+authentik system settings applies. The format is `days=1`, `hours=12`.
 The link is built from the host of the request, so the admin backend should call
 authentik through its public URL, or replace the host with
 `TRAVELER_AUTHENTIK_PUBLIC_URL`, before showing it to a person.
