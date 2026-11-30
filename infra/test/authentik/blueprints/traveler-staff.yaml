@@ -98,7 +98,10 @@ entries:
       not_configured_action: configure
       configuration_stages:
         - !KeyOf totp-setup-stage
-      # Ask every time: a code used a moment ago in another session does not count.
+      # Ask every time. (The threshold works through a "remember this browser"
+      # cookie, which would let a session without a second factor through.)
+      # A code can be used only once, so right after signing in the person has
+      # to wait for the next code from the app.
       last_auth_threshold: seconds=0
       webauthn_user_verification: preferred
   - model: authentik_flows.flow
@@ -133,16 +136,25 @@ entries:
       timeout: 30
       failure_result: false
 
-  # The same check at sign-in. Without it, someone who knows only an
+  # The same protection at sign-in. Without it, someone who knows only an
   # administrator's password could sign in through the default authentication
   # flow (no second factor), enrol their own device in the authentik user
-  # settings and then pass the check above with it. The stage is added to the
-  # default authentication flow by slug (the managed default blueprint is not
-  # replaced) after its password stage (20) and its own, optional, MFA stage (30).
-  # Members of traveler-administrators without a device must enrol one here; for
-  # everybody else the stage is skipped, so their sign-in does not change.
-  # A code entered a moment ago (the default flow's own stage) is not asked for
-  # again within a minute.
+  # settings and then pass the check above with it. The default flow already
+  # has an optional validation stage (order 30) that asks everybody who has a
+  # device, so this stage is only the missing piece: it applies to members of
+  # traveler-administrators who have NO device yet and makes them enrol one
+  # before they get a session. It is added to the default flow by slug (the
+  # managed default blueprint is not replaced). Others are not affected.
+  - model: authentik_policies_expression.expressionpolicy
+    id: admin-without-device-policy
+    identifiers:
+      name: traveler-administrator-without-device
+    attrs:
+      expression: |
+        return (
+            ak_is_group_member(request.user, name="traveler-administrators")
+            and not ak_user_has_authenticator(request.user)
+        )
   - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
     id: mfa-login-stage
     identifiers:
@@ -152,7 +164,7 @@ entries:
       not_configured_action: configure
       configuration_stages:
         - !KeyOf totp-setup-stage
-      last_auth_threshold: minutes=1
+      last_auth_threshold: seconds=0
       webauthn_user_verification: preferred
   - model: authentik_flows.flowstagebinding
     id: mfa-login-binding
@@ -161,14 +173,17 @@ entries:
       stage: !KeyOf mfa-login-stage
       order: 35
     attrs:
-      evaluate_on_plan: true
+      # Nobody is signed in when the flow is planned, so a check at plan time
+      # would always fail. Keep the stage in the plan and check again when the
+      # flow reaches it, for the user who just gave a password.
+      evaluate_on_plan: false
       re_evaluate_policies: true
       policy_engine_mode: any
       invalid_response_action: retry
   - model: authentik_policies.policybinding
     identifiers:
       target: !KeyOf mfa-login-binding
-      group: !KeyOf administrators-group
+      policy: !KeyOf admin-without-device-policy
       order: 0
     attrs:
       negate: false
