@@ -1,0 +1,296 @@
+# yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+#
+# Staff accounts of the Traveler admin application in authentik 2026.8.5:
+#   1. the two staff groups and the role of the admin backend,
+#   2. two-factor authentication for administrators (the authorization flow of
+#      the Traveler admin provider, see traveler.yaml),
+#   3. the recovery flow behind the "setup link" and the brand's recovery flow,
+#   4. the service account the admin backend uses to manage staff accounts.
+# The worker applies this file on its own. See ../../DEPLOY.md, "Staff accounts
+# and two-factor authentication".
+version: 1
+metadata:
+  name: Traveler - Staff access
+entries:
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Brand
+      required: false
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Authentication flow
+      required: false
+
+  # ---------------------------------------------------------------- groups
+  # The admin backend puts every staff user in exactly one of these groups,
+  # according to the role it keeps in the admin database. They grant nothing
+  # inside authentik; they only decide who is asked for a second factor.
+  # The role of the admin backend (defined first, the groups attach object-level
+  # permissions to it) may view these two groups and change their members.
+  - model: authentik_rbac.role
+    id: backend-role
+    identifiers:
+      name: traveler-admin-backend-api
+    attrs:
+      # On all users: view, add, change (this is how an account is deactivated)
+      # and reset password (this is what creates a recovery link). Nothing else:
+      # no deleting users, no editing groups, flows, providers or applications.
+      permissions:
+        - authentik_core.view_user
+        - authentik_core.add_user
+        - authentik_core.change_user
+        - authentik_core.reset_user_password
+  - model: authentik_core.group
+    id: administrators-group
+    identifiers:
+      name: traveler-administrators
+    attrs:
+      is_superuser: false
+      attributes:
+        notes: City Administrators and Traveler Administration. Must use two-factor authentication.
+    permissions:
+      - permission: authentik_core.view_group
+        role: !KeyOf backend-role
+      - permission: authentik_core.add_user_to_group
+        role: !KeyOf backend-role
+      - permission: authentik_core.remove_user_from_group
+        role: !KeyOf backend-role
+  - model: authentik_core.group
+    id: partners-group
+    identifiers:
+      name: traveler-partners
+    attrs:
+      is_superuser: false
+      attributes:
+        notes: Partner stores. No second factor.
+    permissions:
+      - permission: authentik_core.view_group
+        role: !KeyOf backend-role
+      - permission: authentik_core.add_user_to_group
+        role: !KeyOf backend-role
+      - permission: authentik_core.remove_user_from_group
+        role: !KeyOf backend-role
+
+  # ------------------------------------------------- two-factor authentication
+  # The authorization flow of the Traveler admin provider. authentik runs it
+  # every time the admin web app asks for a token, whatever flow created the
+  # browser session, and sessions are shared between applications. A session
+  # that signed in without a second factor (for example through the Traveler
+  # app) therefore does not get a Traveler admin token for an administrator.
+  # The validation stage is bound to the group, so partners and everybody else
+  # pass straight through (implicit consent, like the default flow).
+  - model: authentik_stages_authenticator_totp.authenticatortotpstage
+    id: totp-setup-stage
+    identifiers:
+      name: traveler-admin-totp-setup
+    attrs:
+      friendly_name: Traveler admin
+      digits: 6
+  - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
+    id: mfa-validate-stage
+    identifiers:
+      name: traveler-admin-mfa-validate
+    attrs:
+      device_classes: [totp, webauthn]
+      # No device yet: the person enrols a TOTP device in the same flow.
+      not_configured_action: configure
+      configuration_stages:
+        - !KeyOf totp-setup-stage
+      # Ask every time. (The threshold works through a "remember this browser"
+      # cookie, which would let a session without a second factor through.)
+      # A code can be used only once, so right after signing in the person has
+      # to wait for the next code from the app.
+      last_auth_threshold: seconds=0
+      webauthn_user_verification: preferred
+  - model: authentik_flows.flow
+    id: admin-authorization-flow
+    identifiers:
+      slug: traveler-admin-authorization
+    attrs:
+      name: Traveler admin authorization
+      title: Sign in to Traveler admin
+      designation: authorization
+      authentication: require_authenticated
+  - model: authentik_flows.flowstagebinding
+    id: mfa-validate-binding
+    identifiers:
+      target: !KeyOf admin-authorization-flow
+      stage: !KeyOf mfa-validate-stage
+      order: 10
+    attrs:
+      evaluate_on_plan: true
+      re_evaluate_policies: false
+      policy_engine_mode: any
+      invalid_response_action: retry
+  # The stage runs only when the user is in traveler-administrators.
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf mfa-validate-binding
+      group: !KeyOf administrators-group
+      order: 0
+    attrs:
+      negate: false
+      enabled: true
+      timeout: 30
+      failure_result: false
+
+  # The same protection at sign-in. Without it, someone who knows only an
+  # administrator's password could sign in through the default authentication
+  # flow (no second factor), enrol their own device in the authentik user
+  # settings and then pass the check above with it. The default flow already
+  # has an optional validation stage (order 30) that asks everybody who has a
+  # device, so this stage is only the missing piece: it applies to members of
+  # traveler-administrators who have NO device yet and makes them enrol one
+  # before they get a session. It is added to the default flow by slug (the
+  # managed default blueprint is not replaced). Others are not affected.
+  - model: authentik_policies_expression.expressionpolicy
+    id: admin-without-device-policy
+    identifiers:
+      name: traveler-administrator-without-device
+    attrs:
+      expression: |
+        return (
+            ak_is_group_member(request.user, name="traveler-administrators")
+            and not ak_user_has_authenticator(request.user)
+        )
+  - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
+    id: mfa-login-stage
+    identifiers:
+      name: traveler-admin-login-mfa
+    attrs:
+      device_classes: [totp, webauthn]
+      not_configured_action: configure
+      configuration_stages:
+        - !KeyOf totp-setup-stage
+      last_auth_threshold: seconds=0
+      webauthn_user_verification: preferred
+  - model: authentik_flows.flowstagebinding
+    id: mfa-login-binding
+    identifiers:
+      target: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+      stage: !KeyOf mfa-login-stage
+      order: 35
+    attrs:
+      # Nobody is signed in when the flow is planned, so a check at plan time
+      # would always fail. Keep the stage in the plan and check again when the
+      # flow reaches it, for the user who just gave a password.
+      evaluate_on_plan: false
+      re_evaluate_policies: true
+      policy_engine_mode: any
+      invalid_response_action: retry
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf mfa-login-binding
+      policy: !KeyOf admin-without-device-policy
+      order: 0
+    attrs:
+      negate: false
+      enabled: true
+      timeout: 30
+      failure_result: false
+
+  # ------------------------------------------------------------ recovery flow
+  # The link authentik returns for POST /api/v3/core/users/{pk}/recovery/
+  # opens this flow with the user already identified: the person only chooses a
+  # password. An administrator enrols the second factor at the next Traveler
+  # admin sign-in (the flow above).
+  - model: authentik_policies_password.passwordpolicy
+    id: staff-password-policy
+    identifiers:
+      name: traveler-staff-password-policy
+    attrs:
+      password_field: password
+      length_min: 12
+      error_message: The password must have at least 12 characters.
+      check_static_rules: true
+      check_have_i_been_pwned: false
+      check_zxcvbn: true
+      zxcvbn_score_threshold: 2
+  - model: authentik_stages_prompt.prompt
+    id: password-prompt
+    identifiers:
+      name: traveler-staff-setup-password
+    attrs:
+      field_key: password
+      label: Password
+      type: password
+      required: true
+      placeholder: Password
+      order: 0
+  - model: authentik_stages_prompt.prompt
+    id: password-repeat-prompt
+    identifiers:
+      name: traveler-staff-setup-password-repeat
+    attrs:
+      field_key: password_repeat
+      label: Password (repeat)
+      type: password
+      required: true
+      placeholder: Password (repeat)
+      order: 1
+  - model: authentik_stages_prompt.promptstage
+    id: setup-prompt-stage
+    identifiers:
+      name: traveler-staff-setup-prompt
+    attrs:
+      fields:
+        - !KeyOf password-prompt
+        - !KeyOf password-repeat-prompt
+      validation_policies:
+        - !KeyOf staff-password-policy
+  - model: authentik_stages_user_write.userwritestage
+    id: setup-write-stage
+    identifiers:
+      name: traveler-staff-setup-write
+    attrs:
+      user_creation_mode: never_create
+  - model: authentik_flows.flow
+    id: staff-setup-flow
+    identifiers:
+      slug: traveler-staff-setup
+    attrs:
+      name: Traveler staff setup
+      title: Choose your Traveler password
+      designation: recovery
+      authentication: none
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf staff-setup-flow
+      stage: !KeyOf setup-prompt-stage
+      order: 10
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf staff-setup-flow
+      stage: !KeyOf setup-write-stage
+      order: 20
+  # The recovery flow of the default brand, which is what the recovery API uses.
+  - model: authentik_brands.brand
+    identifiers:
+      default: true
+    attrs:
+      flow_recovery: !KeyOf staff-setup-flow
+
+  # ------------------------------------------------ admin backend service account
+  # Its role (permissions) is at the top of this file.
+  - model: authentik_core.user
+    id: backend-user
+    identifiers:
+      username: traveler-admin-backend-api
+    attrs:
+      name: Traveler admin backend (API)
+      type: service_account
+      is_active: true
+      path: goauthentik.io/service-accounts
+      roles:
+        - !KeyOf backend-role
+  - model: authentik_core.token
+    identifiers:
+      identifier: traveler-admin-backend-api-token
+    attrs:
+      user: !KeyOf backend-user
+      intent: api
+      expiring: false
+      description: Token of the Traveler admin backend, read from AUTHENTIK_ADMIN_API_TOKEN.
+      key: !Env AUTHENTIK_ADMIN_API_TOKEN

@@ -291,8 +291,10 @@ The passwords come from `TEST_TOURIST_PASSWORD`, `TEST_PARTNER_PASSWORD`,
 `TEST_CITY_ADMIN_PASSWORD` and `TEST_TRAVELER_ADMIN_PASSWORD` in `.env`. The
 blueprint sets them each time it is applied, so a changed value takes effect
 after `ak apply_blueprint custom/test-users.yaml`. Sign in with the username on
-the standard authentik login page; the applications use authentik's default
-authentication flow, so a local user can sign in. Tourists use these accounts
+the standard authentik login page (the applications use authentik's default
+authentication flow). The test city admin and traveler admin must set up an
+authenticator app at their first Traveler admin sign-in (see "Staff accounts
+and two-factor authentication"). Tourists use these accounts
 until Google sign-in (EN-04.2) is set up. **Do not deploy this file to
 production:** delete it from the blueprints folder and remove the `TEST_*_PASSWORD`
 lines from `compose.yaml` there.
@@ -319,6 +321,143 @@ Only the test partner gets a placeholder row in `partners` (a partner is tied
 to a store by `partners.staff_user_id`). Partner stores of real people are
 created by Traveler Administration in the admin web app, so
 `./seed-staff.sh <username> partner` seeds the staff role only.
+
+### Staff accounts and two-factor authentication
+
+[`authentik/blueprints/traveler-staff.yaml`](authentik/blueprints/traveler-staff.yaml)
+holds everything the admin backend's staff-account endpoints (US-13) need. The
+worker applies it by itself, like `traveler.yaml`; `traveler.yaml` and
+`test-users.yaml` ask authentik to apply it first.
+
+**Groups.** `traveler-administrators` (City Administrators and Traveler
+Administration) and `traveler-partners`. The admin backend puts each staff user
+in exactly one of them according to the role it keeps in the admin database.
+The groups carry no permissions in authentik. The test users are members
+(`test-users.yaml`): the city admin and the traveler admin of
+`traveler-administrators`, the partner of `traveler-partners`.
+`seed-staff.sh` does not touch groups.
+
+**Who is asked for a second factor.** Only members of `traveler-administrators`,
+and only when signing in to Traveler admin. Partners, tourists and the Traveler
+app are not asked.
+
+- *First sign-in without a device.* After the password, authentik shows a QR
+  code for an authenticator app (TOTP, 6 digits, 30 seconds). The person scans
+  it and enters the first code, which finishes the sign-in. The stage
+  `traveler-admin-login-mfa` has `not_configured_action: configure`.
+- *Every later sign-in.* authentik asks for the code of the device (TOTP or a
+  WebAuthn key, if the person added one in their authentik settings) at sign-in,
+  and once more when the admin web app asks for a token. A code works only once,
+  so the second prompt needs the next code from the app: the person waits up to
+  30 seconds. This is deliberate. authentik can skip a repeated prompt only
+  through a "remember this browser" cookie, which would also let a session
+  without a second factor through.
+
+**Why it is built this way.** authentik sessions are shared between
+applications. Someone who signed in to the Traveler app (or to authentik
+itself) with a password only already has a session when the admin web app asks
+for a token, so a check placed in the *authentication* flow would not run. The
+second factor is therefore in the **authorization flow** of the Traveler admin
+provider (`traveler-admin-authorization`), which authentik runs on every
+authorization request, whichever flow created the session. Its validation stage
+is bound to the group `traveler-administrators` with a policy binding; for
+anyone else the stage is skipped (the flow is otherwise empty, which is the
+implicit consent of the default flow). `last_auth_threshold` is `seconds=0`, so
+the stage always asks. An
+application policy on the authentication method was not used: it can only
+allow or deny, it could not enrol a new device, and it would need the same
+flow anyway.
+
+**Limits to know.**
+
+- Refresh tokens do not go through the flow again: the second factor is proved
+  when the token is first issued, and a refresh token lasts 30 days. Disabling
+  an account in authentik stops refreshing, and the admin backend checks the
+  account status on every request.
+- Closed gap, for the record: the default authentication flow asks no second
+  factor from a person who has no device, so someone who knew only an
+  administrator's password could sign in there, enrol their own device in the
+  authentik user settings and pass the check above with it. To prevent this,
+  `traveler-staff.yaml` adds the stage `traveler-admin-login-mfa` to
+  `default-authentication-flow` (order 35, after the password and the default
+  flow's own validation stage, before the login stage). A policy
+  (`traveler-administrator-without-device`: member of `traveler-administrators`
+  and no authenticator) makes it apply only to administrators without a device,
+  who must enrol one before they get a session. Administrators who have a device
+  are asked for it by the default flow's own stage (order 30). The stage is added
+  by slug; the managed default blueprint is not replaced. Partners and tourists
+  are not affected. What remains: an administrator with no device yet is enrolled
+  at the first sign-in, so the person who first uses the setup link must be that
+  administrator.
+
+**Lost device.** An administrator who lost the device cannot get a Traveler
+admin token. Open the user in authentik (Directory > Users > the user > MFA
+Devices) as `akadmin`, delete the TOTP device, and send a new setup link if the
+password is lost as well (see below). At the next Traveler admin sign-in the
+person enrols a new device. The service account of the admin backend cannot
+delete devices.
+
+### Setup links (recovery flow)
+
+The flow `traveler-staff-setup` (designation recovery) is the recovery flow of
+the default brand. A link created by the API opens it with the user already
+identified: the person chooses a password (12 characters at least, repeated)
+and the flow ends. An administrator enrols the second factor at the next Traveler
+admin sign-in. The link works once (a second use shows the form but
+the password is refused) and expires after the duration given in the request.
+
+The admin backend creates a link with:
+
+```
+POST <authentik>/api/v3/core/users/{user pk}/recovery/
+Authorization: Bearer <AUTHENTIK_ADMIN_API_TOKEN>
+Content-Type: application/json
+
+{"token_duration": "days=1"}          (the admin backend sends this; the body can be left out)
+```
+
+The answer is `{"link": "<url>"}`. `{user pk}` is the integer `pk` of the
+authentik user (the `uuid` is not accepted). Without `token_duration` the default of the
+authentik system settings applies. The format is `days=1`, `hours=12`.
+The link is built from the host of the request, so the admin backend should call
+authentik through its public URL, or replace the host with
+`TRAVELER_AUTHENTIK_PUBLIC_URL`, before showing it to a person.
+
+### Service account of the admin backend
+
+`traveler-staff.yaml` creates the user `traveler-admin-backend-api` (type
+service account) and an API token with the identifier
+`traveler-admin-backend-api-token`, intent `api`, no expiry. The key of the
+token is the value of `AUTHENTIK_ADMIN_API_TOKEN`. Generate it with
+`openssl rand -hex 32` and set it in `/opt/traveler/.env` **before the deploy**:
+the worker refuses to start without it. The admin backend sends it as
+`Authorization: Bearer <token>` (`TRAVELER_AUTHENTIK_API_TOKEN`). Like the
+other secrets read by blueprints, a new value takes effect after
+`ak apply_blueprint custom/traveler-staff.yaml`.
+
+The user has the RBAC role `traveler-admin-backend-api`:
+
+| Permission | Scope | Used for |
+| --- | --- | --- |
+| `authentik_core.view_user` | all users | `GET /api/v3/core/users/` (`?username=`, `?email=`) |
+| `authentik_core.add_user` | all users | `POST /api/v3/core/users/` |
+| `authentik_core.change_user` | all users | `PATCH /api/v3/core/users/{pk}/` (name, email, `is_active`: deactivate or reactivate) |
+| `authentik_core.reset_user_password` | all users | `POST /api/v3/core/users/{pk}/recovery/` |
+| `authentik_core.view_group` | only the two staff groups | `GET /api/v3/core/groups/?name=traveler-administrators` (the group's uuid) |
+| `authentik_core.add_user_to_group` | only the two staff groups | `POST /api/v3/core/groups/{uuid}/add_user/` with `{"pk": <user pk>}` |
+| `authentik_core.remove_user_from_group` | only the two staff groups | `POST /api/v3/core/groups/{uuid}/remove_user/` with `{"pk": <user pk>}` |
+
+It cannot delete users, create or change groups, flows, providers,
+applications or tokens, or see other groups. A staff user is created with
+`{"username": <email>, "name": ..., "email": ..., "is_active": true, "path": "users/traveler-staff"}`;
+moving between groups is a `remove_user` and an `add_user`. Accounts are
+deactivated, never deleted.
+
+**Residual risk.** authentik cannot limit a permission on users to the staff
+users: `change_user` and `reset_user_password` apply to every user, including
+`akadmin`. Whoever holds the token can reset an authentik administrator's
+password. Keep the token only in the admin backend's environment, and never log
+it.
 
 ## Admin web app, photos and QR codes
 
