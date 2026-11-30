@@ -141,6 +141,7 @@ paths:
                 $ref: "#/components/schemas/RedeemResult"
               example:
                 voucherId: 4d3f1c2e-8f5a-4c1b-9a64-2f0f6a7b5e10
+                rewardId: 9b2c7d3e-1f40-4a58-8c6d-3e5f7a9b1c20
                 rewardTitle: Free coffee
                 pointsSpent: 150
                 issuedAt: "2026-12-01T09:30:00Z"
@@ -410,6 +411,7 @@ components:
       additionalProperties: false
       required:
         - voucherId
+        - rewardId
         - rewardTitle
         - pointsSpent
         - issuedAt
@@ -418,6 +420,10 @@ components:
         voucherId:
           type: string
           format: uuid
+        rewardId:
+          type: string
+          format: uuid
+          description: The reward of the voucher (the id in the admin backend), for the audit log
         rewardTitle:
           type: string
         pointsSpent:
@@ -544,3 +550,11 @@ components:
             - VOUCHER_EXPIRED
             - WRONG_STORE
             - INVALID_VOUCHER
+        usedAt:
+          type: string
+          format: date-time
+          description: With `VOUCHER_USED`, when the voucher was used
+        expiresAt:
+          type: string
+          format: date-time
+          description: With `VOUCHER_EXPIRED`, when the voucher expired

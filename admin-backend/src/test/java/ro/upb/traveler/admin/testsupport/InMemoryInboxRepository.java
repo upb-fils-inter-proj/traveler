@@ -90,6 +90,24 @@ public class InMemoryInboxRepository implements InboxRepository {
     return true;
   }
 
+  public synchronized void knowReward(UUID rewardId, UUID partnerId) {
+    knownRewards.add(rewardId);
+    knownPartners.add(partnerId);
+  }
+
+  /**
+   * Redemptions counted for the reward at the store on that day (the count of {@link
+   * #redemptions}).
+   */
+  public synchronized int redemptionCount(UUID rewardId, UUID partnerId, LocalDate day) {
+    return redemptions(rewardId, partnerId, day).count();
+  }
+
+  /** Points counted for the reward at the store on that day. */
+  public synchronized int pointsSpent(UUID rewardId, UUID partnerId, LocalDate day) {
+    return redemptions(rewardId, partnerId, day).points();
+  }
+
   @Override
   public synchronized int addRouteInclusions(Collection<UUID> attractionIds, LocalDate day) {
     int counted = 0;

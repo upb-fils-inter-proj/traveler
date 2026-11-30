@@ -256,6 +256,66 @@ class InboxServiceTest {
         .isEqualTo(new InMemoryInboxRepository.Redemptions(0, 0));
   }
 
+  private InboxEvent redemption(UUID reward, UUID partner, Object points, Instant at) {
+    return new InboxEvent(
+        UUID.randomUUID(),
+        "redemption",
+        at,
+        Map.of("rewardId", reward.toString(), "partnerId", partner.toString(), "points", points));
+  }
+
+  @Test
+  void aRedemptionIsCountedForTheRewardAndTheStoreOnTheBucharestDay() {
+    UUID reward = UUID.randomUUID();
+    UUID partner = UUID.randomUUID();
+    repository.knowReward(reward, partner);
+
+    service.process(
+        List.of(
+            redemption(reward, partner, 150, Instant.parse("2026-11-29T22:30:00Z")),
+            redemption(reward, partner, 150, Instant.parse("2026-11-30T08:00:00Z"))));
+
+    LocalDate day = LocalDate.parse("2026-11-30");
+    assertThat(repository.redemptionCount(reward, partner, day)).isEqualTo(2);
+    assertThat(repository.pointsSpent(reward, partner, day)).isEqualTo(300);
+    assertThat(repository.redemptionCount(reward, partner, LocalDate.parse("2026-11-29"))).isZero();
+  }
+
+  @Test
+  void aRedemptionBatchSentTwiceIsCountedOnce() {
+    UUID reward = UUID.randomUUID();
+    UUID partner = UUID.randomUUID();
+    repository.knowReward(reward, partner);
+    List<InboxEvent> batch =
+        List.of(redemption(reward, partner, 50, Instant.parse("2026-11-29T10:00:00Z")));
+
+    service.process(batch);
+    service.process(batch);
+
+    assertThat(repository.redemptionCount(reward, partner, LocalDate.parse("2026-11-29")))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void aRedemptionForAnUnknownRewardOrWithBadFieldsIsRecordedButNotCounted() {
+    UUID reward = UUID.randomUUID();
+    UUID partner = UUID.randomUUID();
+    Instant at = Instant.parse("2026-11-29T10:00:00Z");
+
+    BatchResult result =
+        service.process(
+            List.of(
+                redemption(reward, partner, 10, at),
+                new InboxEvent(
+                    UUID.randomUUID(),
+                    "redemption",
+                    at,
+                    Map.of("rewardId", "r1", "partnerId", "p1", "points", "x"))));
+
+    assertThat(result).isEqualTo(new BatchResult(2, 0));
+    assertThat(repository.redemptionCount(reward, partner, LocalDate.parse("2026-11-29"))).isZero();
+  }
+
   @Test
   void anEmptyBatchIsRejected() {
     assertThatThrownBy(() -> service.process(List.of())).isInstanceOf(InvalidEventException.class);

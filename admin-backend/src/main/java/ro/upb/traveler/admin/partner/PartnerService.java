@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -84,13 +85,21 @@ public class PartnerService {
     return response(requireStore(partners, actor));
   }
 
-  /** The store of a partner account. It is found by the account, never by an id from a request. */
+  /**
+   * The store of a partner account, found by the account and never by an id from a request. Every
+   * endpoint of /admin/my-store gets its store here; {@code NO_STORE} is a 404 for the store and
+   * reward endpoints.
+   */
   public static Partner requireStore(PartnerRepository partners, StaffUser actor) {
-    return partners
-        .findByStaffUserId(actor.id())
+    return findStore(partners, actor)
         .orElseThrow(() ->
             ApiErrors.notFound(
                 "NO_STORE", "Your account has no store yet. Ask Traveler Administration."));
+  }
+
+  /** The store of a partner account, or empty when Traveler Administration has not made one. */
+  public static Optional<Partner> findStore(PartnerRepository partners, StaffUser actor) {
+    return partners.findByStaffUserId(actor.id());
   }
 
   public PartnerResponse.Onboarded onboard(PartnerOnboardingInput input, StaffUser actor) {

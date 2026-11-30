@@ -11,6 +11,7 @@ import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,7 +36,8 @@ import org.springframework.util.StringUtils;
  * 6.1.8.1.1, {@code WRONG_STORE}); it holds no user data.
  *
  * <p>The key is {@code traveler.voucher.signing-key}: an Ed25519 private key, PKCS#8 DER in base64.
- * The admin backend needs the matching public key for the partner scan (a later story).
+ * The partner scan is checked here, by the tourist backend ({@link #verify}): the admin backend
+ * only forwards the token, so it needs no key.
  */
 @Component
 class VoucherSigner {
@@ -43,6 +45,11 @@ class VoucherSigner {
   private static final Logger log = LoggerFactory.getLogger(VoucherSigner.class);
 
   static final String PREFIX = "TRVV1.";
+
+  private static final int PAYLOAD_LENGTH = 40;
+  private static final int MAX_TOKEN_LENGTH = 256;
+  // Year 9999: far beyond any voucher, and safe for Instant and for timestamptz.
+  private static final long MAX_EPOCH_SECOND = 253_402_300_799L;
 
   private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
 
@@ -70,7 +77,7 @@ class VoucherSigner {
     if (privateKey == null) {
       throw new IllegalStateException("The voucher signing key is not configured");
     }
-    ByteBuffer payload = ByteBuffer.allocate(40);
+    ByteBuffer payload = ByteBuffer.allocate(PAYLOAD_LENGTH);
     payload
         .putLong(voucherId.getMostSignificantBits())
         .putLong(voucherId.getLeastSignificantBits())
@@ -86,6 +93,54 @@ class VoucherSigner {
     } catch (GeneralSecurityException e) {
       throw new IllegalStateException("The voucher token could not be signed", e);
     }
+  }
+
+  /** What a verified token says; {@code expiresAt} is in whole seconds. */
+  record Scanned(UUID voucherId, UUID partnerId, Instant expiresAt) {}
+
+  /**
+   * Checks a scanned token: the shape, the Ed25519 signature and the payload. Ed25519 is
+   * deterministic, so the token is made again from its own payload with the private key and must be
+   * identical (compared in constant time); that also refuses a signature or a payload that is
+   * encoded in another way. Empty for anything that is not a token of ours. The token is never
+   * logged.
+   *
+   * @throws IllegalStateException when no signing key is configured
+   */
+  Optional<Scanned> verify(String token) {
+    if (privateKey == null) {
+      throw new IllegalStateException("The voucher signing key is not configured");
+    }
+    if (token == null || !token.startsWith(PREFIX) || token.length() > MAX_TOKEN_LENGTH) {
+      return Optional.empty();
+    }
+    String[] parts = token.split("\\.", -1);
+    if (parts.length != 3) {
+      return Optional.empty();
+    }
+    byte[] payload;
+    try {
+      payload = Base64.getUrlDecoder().decode(parts[1]);
+    } catch (IllegalArgumentException e) {
+      return Optional.empty();
+    }
+    if (payload.length != PAYLOAD_LENGTH) {
+      return Optional.empty();
+    }
+    ByteBuffer buffer = ByteBuffer.wrap(payload);
+    UUID voucherId = new UUID(buffer.getLong(), buffer.getLong());
+    UUID partnerId = new UUID(buffer.getLong(), buffer.getLong());
+    long expiry = buffer.getLong();
+    if (expiry < 0 || expiry > MAX_EPOCH_SECOND) {
+      return Optional.empty();
+    }
+    Instant expiresAt = Instant.ofEpochSecond(expiry);
+    String expected = token(voucherId, partnerId, expiresAt);
+    boolean valid =
+        MessageDigest.isEqual(
+            expected.getBytes(StandardCharsets.US_ASCII),
+            token.getBytes(StandardCharsets.US_ASCII));
+    return valid ? Optional.of(new Scanned(voucherId, partnerId, expiresAt)) : Optional.empty();
   }
 
   /** SHA-256 of the token as UTF-8: what {@code vouchers.token_hash} holds. */

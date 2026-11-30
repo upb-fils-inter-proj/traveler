@@ -2,12 +2,13 @@ package ro.upb.traveler.admin.statistics;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
  * Reads the summary tables of the statistics (stats_attraction_daily, stats_reward_daily,
  * stats_routes_daily). Only sums: nothing here reaches a user. Ranges are inclusive on both days.
- * Reusable by the partner's own-store statistics (stats_reward_daily has a partner_id index).
+ * The store methods serve the partner's own-store statistics: every query is for one store.
  */
 public interface StatisticsRepository {
 
@@ -46,4 +47,13 @@ public interface StatisticsRepository {
 
   /** Redemptions per reward and store, the most redeemed first. */
   List<RewardTotals> rewardTotals(LocalDate from, LocalDate to);
+
+  /** Redemptions and points per reward of one store, in the days (both included). */
+  List<StoreStatisticsResponse.RewardTotal> storeRewardTotals(
+      UUID partnerId, LocalDate from, LocalDate to);
+
+  /**
+   * Redemptions per day of one store, in the days (both included); days without rows are absent.
+   */
+  Map<LocalDate, Integer> storeRedemptionsPerDay(UUID partnerId, LocalDate from, LocalDate to);
 }

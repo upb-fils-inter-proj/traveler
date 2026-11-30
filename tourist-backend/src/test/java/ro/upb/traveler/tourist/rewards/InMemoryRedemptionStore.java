@@ -84,4 +84,37 @@ final class InMemoryRedemptionStore implements RedemptionStore, VoucherRepositor
   List<String> changes() {
     return writes.stream().filter(w -> !w.equals("lock")).toList();
   }
+
+  @Override
+  public Optional<Voucher> findByTokenHashForUpdate(byte[] tokenHash) {
+    writes.add("lock-voucher");
+    return vouchers.values().stream()
+        .filter(v -> java.util.Arrays.equals(v.tokenHash(), tokenHash))
+        .findFirst();
+  }
+
+  @Override
+  public boolean markUsed(UUID voucherId, java.time.Instant usedAt) {
+    Voucher v = vouchers.get(voucherId);
+    if (v == null || v.usedAt() != null) {
+      return false;
+    }
+    writes.add("used");
+    vouchers.put(
+        voucherId,
+        new Voucher(
+            v.id(),
+            v.userId(),
+            v.rewardId(),
+            v.partnerId(),
+            v.tokenHash(),
+            v.pointsSpent(),
+            v.issuedAt(),
+            v.expiresAt(),
+            usedAt,
+            v.rewardTitle(),
+            v.partnerName(),
+            v.partnerAddress()));
+    return true;
+  }
 }

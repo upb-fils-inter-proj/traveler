@@ -31,6 +31,7 @@ import ro.upb.traveler.tourist.internal.AppUsersInternalController;
 import ro.upb.traveler.tourist.internal.AttractionsInternalController;
 import ro.upb.traveler.tourist.internal.StatusInternalController;
 import ro.upb.traveler.tourist.internal.VouchersInternalController;
+import ro.upb.traveler.tourist.rewards.VoucherScanService;
 
 /**
  * Provider side of api/tourist-internal-api.yaml: the controllers map every operation of the
@@ -89,6 +90,7 @@ class TouristInternalApiContractTest {
   @Autowired private MockMvc mvc;
   @Autowired private RequestMappingHandlerMapping handlerMapping;
   @MockitoBean private CurrentUserResolver resolver;
+  @MockitoBean private VoucherScanService voucherScans;
   @MockitoBean private AccountService accountService;
   @MockitoBean private ro.upb.traveler.tourist.danger.DangerService danger;
 
@@ -187,13 +189,24 @@ class TouristInternalApiContractTest {
         post,
         200,
         """
-        {"voucherId":"4d3f1c2e-8f5a-4c1b-9a64-2f0f6a7b5e10","rewardTitle":"Free coffee",
+        {"voucherId":"4d3f1c2e-8f5a-4c1b-9a64-2f0f6a7b5e10",
+        "rewardId":"9b2c7d3e-1f40-4a58-8c6d-3e5f7a9b1c20","rewardTitle":"Free coffee",
         "pointsSpent":150,"issuedAt":"2026-12-01T09:30:00Z","usedAt":"2026-12-05T14:02:11Z"}
         """);
     for (String code :
         new String[] {"VOUCHER_USED", "VOUCHER_EXPIRED", "WRONG_STORE", "INVALID_VOUCHER"}) {
       assertValid(post, 409, problem(409, "Conflict", code));
     }
+    assertValid(
+        post,
+        409,
+        problem(409, "Conflict", "VOUCHER_USED")
+            .replace("}", ",\"usedAt\":\"2026-12-05T14:02:11Z\"}"));
+    assertValid(
+        post,
+        409,
+        problem(409, "Conflict", "VOUCHER_EXPIRED")
+            .replace("}", ",\"expiresAt\":\"2026-12-31T00:00:00Z\"}"));
   }
 
   @Test

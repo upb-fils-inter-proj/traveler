@@ -33,9 +33,11 @@ import ro.upb.traveler.admin.partner.PartnerService;
 import ro.upb.traveler.admin.reward.RewardService;
 import ro.upb.traveler.admin.staff.StaffAccountService;
 import ro.upb.traveler.admin.statistics.StatisticsService;
+import ro.upb.traveler.admin.statistics.StoreStatisticsService;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
 import ro.upb.traveler.admin.tourist.TouristService;
 import ro.upb.traveler.admin.touristclient.api.AttractionsApi;
+import ro.upb.traveler.admin.voucher.VoucherRedemptionService;
 
 /**
  * Walks every mapped /admin endpoint and checks who may call it. The table below is the decision: a
@@ -50,6 +52,8 @@ import ro.upb.traveler.admin.touristclient.api.AttractionsApi;
   StaffAccountService.class,
   PartnerService.class,
   RewardService.class,
+  VoucherRedemptionService.class,
+  StoreStatisticsService.class,
   InboxService.class,
   StatisticsService.class,
   TouristService.class,
@@ -185,6 +189,8 @@ class AdminAccessMatrixTest {
             "GET /admin/my-store",
             "GET /admin/my-store/rewards",
             "POST /admin/my-store/rewards/{rewardId}/removal",
+            "POST /admin/my-store/vouchers/redeem",
+            "GET /admin/my-store/statistics",
             "GET /admin/statistics",
             "GET /admin/statistics/rewards",
             "GET /admin/tourists",

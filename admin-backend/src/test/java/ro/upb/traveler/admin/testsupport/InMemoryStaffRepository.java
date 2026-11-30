@@ -18,11 +18,16 @@ public class InMemoryStaffRepository implements StaffRepository {
   public static final StaffUser PARTNER =
       new StaffUser(UUID.randomUUID(), "partner@example.ro", StaffUser.PARTNER);
 
+  /** A second partner account, for the tests of the isolation between stores. */
+  public static final StaffUser PARTNER_B =
+      new StaffUser(UUID.randomUUID(), "partner-b@example.ro", StaffUser.PARTNER);
+
   private static final Map<String, StaffUser> BY_SUBJECT =
       Map.of(
           "city-admin-subject", CITY_ADMIN,
           "traveler-admin-subject", TRAVELER_ADMIN,
-          "partner-subject", PARTNER);
+          "partner-subject", PARTNER,
+          "partner-b-subject", PARTNER_B);
 
   @Override
   public Optional<StaffUser> findActive(String issuer, String subject) {

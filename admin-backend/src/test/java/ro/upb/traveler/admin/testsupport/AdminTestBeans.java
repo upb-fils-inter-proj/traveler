@@ -7,6 +7,8 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import org.mockito.Mockito;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -18,6 +20,7 @@ import ro.upb.traveler.admin.partner.PartnerRepository;
 import ro.upb.traveler.admin.qr.QrCodeService;
 import ro.upb.traveler.admin.reward.RewardRepository;
 import ro.upb.traveler.admin.touristclient.api.AppUsersApi;
+import ro.upb.traveler.admin.touristclient.api.VouchersApi;
 
 /** Fakes for the web slice tests: no database and no object storage. */
 @TestConfiguration
@@ -54,6 +57,18 @@ public class AdminTestBeans {
   @Bean
   public RewardRepository rewardRepository(InMemoryRewardStore store) {
     return store.rewardRepository;
+  }
+
+  /** 20 December 2026, 12:00 UTC: 14:00 on the same day in Bucharest. */
+  @Bean
+  public Clock statisticsClock() {
+    return Clock.fixed(Instant.parse("2026-12-20T12:00:00Z"), ZoneOffset.UTC);
+  }
+
+  /** The client of the tourist backend's voucher scan; each test says what it answers. */
+  @Bean
+  public VouchersApi touristVouchersApi() {
+    return Mockito.mock(VouchersApi.class);
   }
 
   @Bean
@@ -136,5 +151,10 @@ public class AdminTestBeans {
 
   public static JwtRequestPostProcessor partner() {
     return token("partner-subject");
+  }
+
+  /** The second partner account, owner of another store. */
+  public static JwtRequestPostProcessor partnerB() {
+    return token("partner-b-subject");
   }
 }

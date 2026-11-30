@@ -40,6 +40,7 @@ Calls between the backends use service tokens of authentik (client credentials):
 | `TRAVELER_INTERNAL_AUTH_PERMIT_ALL` | `true` switches that check off, for local development only (default `false`) |
 | `TRAVELER_SERVICE_CLIENT_TOKEN_URI`, `_CLIENT_ID`, `_CLIENT_SECRET` | This backend as a client of the tourist backend: token endpoint of authentik, `traveler-admin-backend` and its secret. Without a secret calls carry no token |
 | `TRAVELER_TOURIST_BACKEND_BASE_URL`, `_CONNECT_TIMEOUT`, `_READ_TIMEOUT` | Address of the tourist backend (default `http://tourist-backend:8080`) and the timeouts of the calls (default 1s and 5s) |
+| `TRAVELER_TOURIST_BACKEND_VOUCHER_CONNECT_TIMEOUT`, `_VOUCHER_READ_TIMEOUT` | Timeouts of the partner voucher scan only (default 400ms and 1500ms, so the scan answers within 2 s) |
 | `TRAVELER_HEALTH_INTERVAL` | How often the health monitor runs, default `5s` |
 | `TRAVELER_FEATURES_CACHE_TTL` | How long the feature flags are kept in memory, default `3s` |
 
@@ -111,7 +112,7 @@ values ('<issuer URL>', '<authentik user UUID>', '<email>', 'traveler_admin');
 - `/admin/attractions`: attraction management (`city_admin` and `traveler_admin`), danger flags see below
 - `/admin/staff`: staff accounts and roles (`traveler_admin`), see below
 - `/admin/partners`, `/admin/rewards`, `/admin/reward-removals`: partner stores, rewards and the removal history (`traveler_admin`), see below
-- `/admin/my-store`: the partner's own store and rewards (`partner`), see below
+- `/admin/my-store`: the partner's own store, rewards, voucher scan and statistics (`partner`), see below
 - `/admin/statistics`, `/admin/statistics/rewards`: statistics (`city_admin` and `traveler_admin`; the second one `traveler_admin` only), see Statistics
 - `/admin/tourists`: search, deactivate and reactivate tourist accounts (`traveler_admin`), see below
 - `/admin/features`: the feature flags of this backend (`traveler_admin`), see Resilience and feature flags
@@ -144,6 +145,8 @@ backend (P2) in batches of at most 500. It answers `{"accepted": n, "duplicates"
   nothing to group, and the payload is only available while the batch is received.
   Counting in the same transaction also makes the numbers exact (an event is counted if
   and only if its id is recorded) and current, not up to one hour late.
+  The partner statistics (`/admin/my-store/statistics`) read the `redemption` rows of
+  `stats_reward_daily` (per store, reward and day).
 - Errors: 400 for an unknown `type`, an empty batch, more than 500 events, a claim
   without `attractionId` and `points`, or a payload with a user identity field
   (`userId`, `email`, `sub`, ...). A rejected batch records nothing.
@@ -187,9 +190,9 @@ Rewards without redemptions in the range are not listed.
 
 Migration `V7` adds `stats_routes_daily` and indexes on `day` for the two other summary
 tables (their primary keys start with the attraction or reward, so range scans over all
-attractions need them). `StatisticsRepository` has no dependency on the web layer and
-`stats_reward_daily` has a `(partner_id, day)` index, so the statistics of a single store
-can reuse it.
+attractions need them). `StatisticsRepository` serves both views: the admin queries above
+and the queries of the partner's own store (`storeRewardTotals`, `storeRedemptionsPerDay`,
+`StoreStatisticsService`), which use the `(partner_id, day)` index of `stats_reward_daily`.
 
 ## Who may use what
 
@@ -208,6 +211,8 @@ endpoint that has no decision in its table.
 | `/admin/features/**` | no | no | yes |
 | `/admin/tourists/**` | no | no | yes |
 | `/admin/my-store/**` | own store only | no | no |
+| `/admin/my-store/vouchers/redeem` | own store only | no | no |
+| `/admin/my-store/statistics` | own store only | no | no |
 | `/admin/statistics` | no | yes | yes |
 | `/admin/statistics/rewards` | no | no | yes |
 
@@ -278,9 +283,62 @@ a store id):
 | `GET /admin/my-store` | the store; 404 `NO_STORE` when the account has none |
 | `GET /admin/my-store/rewards` | `{"items": [...]}`: the store's rewards, active and removed |
 | `POST /admin/my-store/rewards/{rewardId}/removal` `{"reason"}` | Removes the reward from this store only. The reason needs at least 10 characters after trimming (400 otherwise). 404 when the reward is not offered at the store, 409 `ALREADY_REMOVED` or `STORE_DEACTIVATED` |
+| `POST /admin/my-store/vouchers/redeem` `{"qrToken"}` | The voucher scan, see below |
+| `GET /admin/my-store/statistics?from=&to=` | The statistics of the own store, see below |
 
 Codes: `EMAIL_TAKEN`, `NOT_A_PARTNER`, `ACCOUNT_DEACTIVATED`, `STORE_EXISTS`,
-`PARTNER_DEACTIVATED`, `ALREADY_REMOVED`, `STORE_DEACTIVATED`, `NO_STORE`.
+`PARTNER_DEACTIVATED`, `ALREADY_REMOVED`, `STORE_DEACTIVATED`, `NO_STORE`,
+`VOUCHER_USED`, `VOUCHER_EXPIRED`, `WRONG_STORE`, `INVALID_VOUCHER`,
+`TOURIST_BACKEND_UNAVAILABLE`.
+
+### Data isolation by store (US-08)
+
+A partner only ever sees and changes its own store. The store is found from the signed-in
+account (`PartnerService.requireStore` / `findStore`, by `partners.staff_user_id`), never from
+the request: no `/admin/my-store` endpoint has a store in its path, query or body, and a store
+id sent anyway is ignored. `StoreIsolationTest` has two partners with their own rewards and
+statistics and checks the store, the rewards, their removal, the statistics and the voucher
+scan (`WRONG_STORE`); it also reads the mapped `/admin/my-store` endpoints and fails if one
+takes a store, partner or shop from the request. A new partner endpoint must use the same
+resolver, go into the role table above and into `AdminAccessMatrixTest`.
+
+### Voucher scan
+
+`POST /admin/my-store/vouchers/redeem` takes `{"qrToken": "TRVV1...."}` (at most 512 characters)
+and an optional `Idempotency-Key` header (1 to 100 characters). It forwards the token with the
+partner's store to the tourist backend (`VouchersApi.redeemVoucher`, which checks the signature,
+the store and the dates and marks the voucher as used in one transaction) and answers 200
+`{"voucherId", "rewardTitle", "pointsSpent", "issuedAt", "usedAt"}`. The 409 `code` of the
+tourist backend is passed on: `VOUCHER_USED` (with `usedAt`), `VOUCHER_EXPIRED` (with
+`expiresAt`), `WRONG_STORE`, `INVALID_VOUCHER`. 403 `NO_STORE` when the account has no store
+(nothing is called). Everything else that goes wrong with the call (timeout, connection
+refused, 5xx, 401, an answer that cannot be read) is 502 `TOURIST_BACKEND_UNAVAILABLE`.
+
+- AC-33 says the scan answers within 2 seconds. The scan has its own client (bean `VouchersApi`
+  in `TouristBackendClientConfig`) with a 1.5 s read timeout and a 0.4 s connect timeout
+  (`TRAVELER_TOURIST_BACKEND_VOUCHER_READ_TIMEOUT`, `..._VOUCHER_CONNECT_TIMEOUT`); the other
+  calls keep the longer timeouts. `TouristVoucherClientTimeoutTest` checks it against a slow
+  HTTP server. A service token that has to be fetched first adds the time of the token call.
+- The call carries the `Idempotency-Key` of the caller, or a new one. A 502 can come after the
+  voucher was in fact marked as used (the answer was lost): the web app should send the same
+  key again, and the tourist backend then returns the first answer. Without a key a second scan
+  says `VOUCHER_USED`.
+- A used voucher writes one `audit_log` row `voucher.redeem` (entity `voucher`) with
+  `voucherId`, `rewardId` and `partnerId`. The token and the key are never stored or logged. A
+  failing audit write is logged and does not turn the answer into an error: the voucher is used.
+- A deactivated store can still scan: issued vouchers stay valid.
+
+### Statistics of the store
+
+`GET /admin/my-store/statistics?from=YYYY-MM-DD&to=YYYY-MM-DD` reads `stats_reward_daily` for the
+own store only. Both days are included and are Europe/Bucharest calendar days. Default: the 30
+days up to today; with only `from`, up to today; with only `to`, the 30 days before it. At most
+366 days (400 otherwise, also when `from` is after `to`). Answer:
+`{"from", "to", "rewards": [{"rewardId", "title", "redemptions", "pointsSpent"}], "days": [{"day", "redemptions"}]}`;
+`rewards` has the rewards with redemptions in the range, most redemptions first; `days` has
+every day of the range, 0 where there is none. 404 `NO_STORE` without a store. The rows come
+from the `redemption` events of the tourist backend (see Event inbox): they count the vouchers
+issued for a reward at the store, not the scans.
 
 Versions: every change that the tourist backend can see (the reward, its status,
 an assignment, or the name, address, location or status of a store that offers

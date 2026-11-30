@@ -278,6 +278,35 @@ class RewardServiceTest {
   }
 
   @Test
+  void aReasonOfExactlyTenCharactersAfterTrimmingIsAccepted() {
+    RewardResponse created = offered("Coffee", storeA);
+
+    StoreRewardResponse removed =
+        service.removeFromMyStore(created.id(), "   1234567890   ", ownerA);
+
+    assertThat(removed.assignmentStatus()).isEqualTo("removed");
+    assertThat(removed.removalReason()).isEqualTo("1234567890");
+  }
+
+  @Test
+  void removingARewardLeavesItsStatusAndIssuedVouchersAlone() {
+    // Vouchers live in the tourist backend and keep their own copy of the reward title; the
+    // removal only changes the assignment and the reward version, so nothing there is invalidated
+    // and the reward itself stays active for the other stores (AC: issued vouchers stay valid).
+    RewardResponse created = offered("Coffee", storeA, storeB);
+
+    service.removeFromMyStore(created.id(), "Not selling it any more", ownerA);
+
+    RewardResponse after = service.get(created.id());
+    assertThat(after.status()).isEqualTo("active");
+    assertThat(after.title()).isEqualTo("Coffee");
+    assertThat(
+            store.rewardRepository.findChangedSince(created.version()).rewards().get(0).locations())
+        .extracting(RewardLocation::partnerId)
+        .containsExactly(storeB.id());
+  }
+
+  @Test
   void aPartnerCannotTouchARewardOfAnotherStore() {
     RewardResponse onlyAtB = offered("Only at B", storeB);
 
