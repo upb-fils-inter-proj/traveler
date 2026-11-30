@@ -8,8 +8,9 @@ through the Traveler app OIDC application in authentik.
 The app has the sign-in, the bottom bar, the map of Sinaia with the attractions
 (see [Map](#map)), the location tracking with its GPS states (see [Location](#location)),
 the profile form, the Profile tab with "Your data" (see [Profile](#profile) and
-[Your data (GDPR)](#your-data-gdpr)) and the local database. The other screens are
-empty placeholders.
+[Your data (GDPR)](#your-data-gdpr)), the reward marketplace with the vouchers and
+their QR code (see [Marketplace and vouchers](#marketplace-and-vouchers)) and the
+local database. The scan screen is an empty placeholder.
 
 ## Stack
 
@@ -365,6 +366,60 @@ the redirect URI is also put in the Android manifest.
 Server side: the provider "Traveler app" in authentik reads its redirect URI from
 `TRAVELER_APP_REDIRECT_URI`. It must be `ro.upb.traveler:/oauth2redirect`, the
 same value as the app. If you change one, change the other.
+
+## Marketplace and vouchers
+
+The Marketplace tab (`ui/MarketplaceScreen.kt`) shows the point balance and the
+rewards of `GET /rewards`, cheapest first, with pull to refresh and loading,
+empty and error states. A reward the user cannot afford has a disabled redeem
+button and says how many points are missing. The balance and the missing
+points are computed from the same balance, so they stay right after a
+redemption. Redeeming opens a confirmation with the cost, the balance after
+and, for a reward with several stores, a store picker (the confirm button
+stays disabled until a store is chosen). The Vouchers tab lists
+`GET /me/vouchers`: valid vouchers open the QR screen, used and expired ones
+are greyed out with their dates.
+
+The logic is in `market/` and does not depend on the UI. `MarketModule` holds
+the three states (reward list, voucher list, redeem flow). One instance lives
+for the whole process and per user (`MarketModule.forUser`), so a redemption
+that is running survives the rotation of the screen.
+
+Redeeming sends `POST /vouchers` with an `Idempotency-Key` (a random UUID per
+attempt). If the result is unknown (no answer, 5xx, 429) the key is kept: the
+"Try again" button, and a new confirmation of the same reward and store, send
+the same key, and the backend returns the same voucher and takes the points
+once. A final answer (201, 409, 400, 403) ends the attempt, and the next one
+gets a new key. After a refusal the list is loaded again (a balance that
+changed elsewhere is shown at once). After an unknown result that the user
+closes, the balance and the voucher list are loaded again too.
+
+The key lives in memory only. If the app is killed while a request has no
+answer, the next attempt has a new key: the voucher list then shows whether
+the first one went through. The voucher list is not stored on the phone yet,
+so the QR code of a voucher needs a connection the first time it is opened in
+a session (the spec asks for an offline wallet: see the open points of the
+story).
+
+### QR code
+
+`qr/QrCode.kt` encodes the `qrToken` with
+[`io.github.alexzhirkevich:qrose-encoder-matrix`](https://github.com/alexzhirkevich/qrose)
+(MIT, Kotlin Multiplatform with Android and iOS builds, maintained, on the same
+Compose line as the app). Only the encoder is used: it returns the module
+matrix, so the app draws the code itself (`ui/QrCodeView.kt`) and the tests can
+read it. Settings, chosen for a code that a phone camera reads on a screen:
+
+- error correction level M (about 15 % of the code can be unreadable), version
+  chosen by the length of the token (about 8, 49 modules);
+- the mask with the lowest penalty of ISO 18004 (the library always uses mask 0);
+- black modules on a white square, a quiet zone of 4 modules, a whole number of
+  pixels per module, in light and dark theme alike.
+
+`androidHostTest` decodes the matrix with ZXing (a test dependency only) to
+prove that a reader gets the token back, also at small sizes and with a damaged
+patch. The voucher screen keeps the screen on while the code is shown
+(`KeepScreenOn`: `keepScreenOn` on Android, `idleTimerDisabled` on iOS).
 
 ## Local database
 
