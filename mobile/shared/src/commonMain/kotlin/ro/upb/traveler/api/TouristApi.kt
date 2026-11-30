@@ -233,6 +233,54 @@ class TouristApi(private val api: ApiClient, private val http: HttpClient, priva
     }
 
     /**
+     * `GET /routes/current/alerts?since=`: the danger flags on the active route since the instant [since] (the
+     * `serverTime` of the last answer; null the first time). 204 is [AlertsResponse.NoRoute]; any other status is an
+     * [ApiException].
+     */
+    suspend fun alerts(since: String?): AlertsResponse {
+        val response = api.request("/routes/current/alerts") {
+            method = HttpMethod.Get
+            if (since != null) parameter("since", since)
+        }
+        return when {
+            response.status == HttpStatusCode.NoContent -> AlertsResponse.NoRoute
+            response.status.isSuccess() -> AlertsResponse.Alerts(response.body<AlertsDto>())
+            else -> throw ApiException(response.status.value)
+        }
+    }
+
+    /** `GET /features` (also for an account whose profile is pending): which features work. */
+    suspend fun features(): FeaturesDto {
+        val response = api.request("/features") { method = HttpMethod.Get }
+        if (!response.status.isSuccess()) throw ApiException(response.status.value)
+        return response.body<FeaturesDto>()
+    }
+
+    /** Gives the calls of this client to [reporter], which learns from them which features work. */
+    fun reportFeaturesTo(reporter: ro.upb.traveler.features.FeatureReporter?) {
+        api.featureReporter = reporter
+    }
+
+    /** `PUT /me/device-token` (204): registers the push token of this phone. [platform] is `android` or `ios`. */
+    suspend fun registerDeviceToken(platform: String, token: String) {
+        val response = api.request("/me/device-token") {
+            method = HttpMethod.Put
+            contentType(ContentType.Application.Json)
+            setBody(DeviceTokenDto(platform, token))
+        }
+        if (!response.status.isSuccess()) throw ApiException(response.status.value)
+    }
+
+    /** `DELETE /me/device-token?token=` (204): the phone no longer gets pushes. Called on sign-out. */
+    suspend fun unregisterDeviceToken(token: String) {
+        val response = api.request("/me/device-token") {
+            method = HttpMethod.Delete
+            parameter("token", token)
+        }
+        if (!response.status.isSuccess()) throw ApiException(response.status.value)
+    }
+
+    /**
      * `POST /auth/logout` (204) with the given access token. It does not refresh: the logout is best effort,
      * and an expired token only means that the server session ends by itself.
      */

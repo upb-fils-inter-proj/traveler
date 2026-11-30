@@ -14,6 +14,7 @@ class ScanMessagesTest {
         ScanFailure.ProfileIncomplete,
         ScanFailure.NotConfigured,
         ScanFailure.Network,
+        ScanFailure.FeatureUnavailable,
         ScanFailure.Unexpected,
     )
 

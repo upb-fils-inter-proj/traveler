@@ -48,4 +48,31 @@ class StringsTest {
             ).forEach { assertTrue(it in found, "$it missing in $folder") }
         }
     }
+
+    @Test
+    fun theFeatureTextsExistInBothLanguages() {
+        for (folder in listOf("values", "values-en")) {
+            val found = names(folder)
+            listOf(
+                "feature_unavailable_title", "feature_unavailable_message", "feature_maintenance_title", "feature_maintenance_message",
+                "feature_banner_checkin", "feature_banner_routes", "feature_banner_marketplace", "feature_banner_vouchers",
+                "feature_banner_profile", "feature_scan_unavailable", "feature_route_unavailable", "feature_checkin_unavailable",
+                "scan_error_feature_unavailable",
+            ).forEach { assertTrue(it in found, "$it missing in $folder") }
+        }
+        val romanian = File(resources, "values/strings.xml").readText()
+        assertTrue(">Temporar indisponibil<" in romanian && ">În mentenanță<" in romanian)
+        assertTrue(">Temporarily unavailable<" in File(resources, "values-en/strings.xml").readText())
+    }
+
+    @Test
+    fun theAlertTextsExistInBothLanguagesAndTakeTheirArguments() {
+        for (folder in listOf("values", "values-en")) {
+            val text = File(resources, "$folder/strings.xml").readText()
+            listOf("alert_title" to "%1\$s", "alert_points" to "%1\$d", "alert_dismiss" to "").forEach { (name, argument) ->
+                val line = Regex("""<string name="$name">(.*)</string>""").find(text)?.groupValues?.get(1)
+                assertTrue(line != null && argument in line, "$name missing or without $argument in $folder")
+            }
+        }
+    }
 }

@@ -35,6 +35,9 @@ sealed interface ScanFailure {
 
     data object NotConfigured : ScanFailure
 
+    /** Check-in is switched off for now: the entry points are disabled until the feature is back. */
+    data object FeatureUnavailable : ScanFailure
+
     /** No connection: [retry][ScanController.retry] sends the same code again. */
     data object Network : ScanFailure
 
@@ -163,6 +166,7 @@ class ScanController(
         )
         is CheckInOutcome.AlreadyClaimed -> ScanState.AlreadyYours(outcome.attractionId?.let(lookup)?.name)
         CheckInOutcome.NoConnection -> ScanState.Error(ScanFailure.Network)
+        CheckInOutcome.FeatureUnavailable -> ScanState.Error(ScanFailure.FeatureUnavailable)
         // The app moves to the login screen by itself; this is only what the screen shows until then.
         CheckInOutcome.SessionEnded -> ScanState.Error(ScanFailure.Unexpected)
         is CheckInOutcome.Refused -> {

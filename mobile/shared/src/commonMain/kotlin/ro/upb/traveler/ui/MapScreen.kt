@@ -44,6 +44,8 @@ import ro.upb.traveler.map.MapConfig
 import ro.upb.traveler.map.MapModule
 import ro.upb.traveler.map.toMapAttraction
 import ro.upb.traveler.resources.Res
+import ro.upb.traveler.resources.feature_checkin_unavailable
+import ro.upb.traveler.resources.feature_scan_unavailable
 import ro.upb.traveler.resources.map_attribution
 import ro.upb.traveler.resources.map_checkin_shortcut
 import ro.upb.traveler.resources.map_scan_button
@@ -104,6 +106,10 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var promptDismissed by rememberSaveable { mutableStateOf(false) }
     val routeState by module.routes.state.collectAsState()
+    // Only the actions follow the flags: the map, the markers and the route on screen come from the phone.
+    val entryPoints = rememberEntryPoints()
+    val checkInOn = entryPoints.checkIn
+    val routesOn = entryPoints.routes
     val activeRoute = routeState.route
     // The points of a stop stay as they were when the route was made, even if the catalogue changed since.
     val selected = attractions.firstOrNull { it.id == selectedId }
@@ -165,19 +171,27 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
             horizontalAlignment = Alignment.End,
         ) {
-            RouteControls(controller = module.routes, state = routeState)
+            RouteControls(controller = module.routes, state = routeState, available = routesOn)
             Spacer(Modifier.height(12.dp))
-            FloatingActionButton(onClick = onScanClick) {
-                Icon(imageVector = CameraIcon, contentDescription = stringResource(Res.string.map_scan_button))
+            if (checkInOn) {
+                FloatingActionButton(onClick = onScanClick) {
+                    Icon(imageVector = CameraIcon, contentDescription = stringResource(Res.string.map_scan_button))
+                }
+            } else {
+                UnavailableFab(CameraIcon, stringResource(Res.string.feature_scan_unavailable))
             }
             Spacer(Modifier.height(12.dp))
             AnimatedVisibility(visible = nearby != null && selected == null) {
                 nearby?.let { near ->
-                    ExtendedFloatingActionButton(
-                        onClick = { onCheckIn(near.attraction.id) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(Res.string.map_checkin_shortcut, near.attraction.name))
+                    if (checkInOn) {
+                        ExtendedFloatingActionButton(
+                            onClick = { onCheckIn(near.attraction.id) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(Res.string.map_checkin_shortcut, near.attraction.name))
+                        }
+                    } else {
+                        UnavailableButton(stringResource(Res.string.feature_checkin_unavailable))
                     }
                 }
             }
@@ -189,6 +203,7 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
                     lang = lang,
                     photos = module.photos,
                     canCheckIn = nearby?.attraction?.id == selected.id,
+                    checkInAvailable = checkInOn,
                     onCheckIn = { onCheckIn(selected.id) },
                     onClose = { selectedId = null },
                 )

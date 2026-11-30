@@ -1,5 +1,8 @@
 package ro.upb.traveler
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -8,6 +11,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -15,6 +19,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -29,6 +34,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import org.jetbrains.compose.resources.stringResource
+import ro.upb.traveler.alerts.PushDispatcher
 import ro.upb.traveler.auth.AuthManager
 import ro.upb.traveler.auth.AuthState
 import ro.upb.traveler.market.MarketModule
@@ -46,6 +52,12 @@ import ro.upb.traveler.navigation.TopLevelDestination
 import ro.upb.traveler.navigation.scanRoute
 import ro.upb.traveler.ui.AccountDeletedScreen
 import ro.upb.traveler.ui.CompleteProfileScreen
+import ro.upb.traveler.features.FeatureKey
+import ro.upb.traveler.ui.DangerAlertBanners
+import ro.upb.traveler.ui.FeatureBanner
+import ro.upb.traveler.ui.FeatureGate
+import ro.upb.traveler.ui.FeatureUnavailable
+import ro.upb.traveler.ui.LocalFeatureFlags
 import ro.upb.traveler.ui.LoginScreen
 import ro.upb.traveler.ui.MapScreen
 import ro.upb.traveler.ui.MarketplaceScreen
@@ -87,6 +99,7 @@ fun App(auth: AuthManager, map: MapPlatform) {
                         if (now !is AuthState.SignedIn || now.signingOut) {
                             module.cache.clear()
                             module.routes.clear()
+                            module.clearAlerts()
                         }
                     }
                 }
@@ -107,6 +120,13 @@ fun App(auth: AuthManager, map: MapPlatform) {
 /** The app after the sign-in: the bottom bar and its screens, or the profile form for a new account. */
 @Composable
 private fun MainContent(auth: AuthManager, startRoute: String, signingOut: Boolean, map: MapModule, market: MarketModule) {
+    CompositionLocalProvider(LocalFeatureFlags provides map.features) {
+        MainScaffold(auth, startRoute, signingOut, map, market)
+    }
+}
+
+@Composable
+private fun MainScaffold(auth: AuthManager, startRoute: String, signingOut: Boolean, map: MapModule, market: MarketModule) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -116,6 +136,27 @@ private fun MainContent(auth: AuthManager, startRoute: String, signingOut: Boole
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(map, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { map.runLocation() }
+    }
+    // Danger alerts and the push token: foreground only. The poll itself runs only while a route is active.
+    LaunchedEffect(map, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            map.pushTokens.start()
+            try {
+                map.alertPoller.run()
+            } finally {
+                map.pushTokens.stop()
+            }
+        }
+    }
+    // The feature flags: read at once and then every minute, in the foreground only.
+    LaunchedEffect(map, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { map.features.run() }
+    }
+    // Push messages (when a provider is on) are handled like polled alerts.
+    val scope = rememberCoroutineScope()
+    DisposableEffect(map) {
+        PushDispatcher.attach(map.pushHandler, scope)
+        onDispose { PushDispatcher.detach(map.pushHandler) }
     }
 
     Scaffold(
@@ -142,49 +183,84 @@ private fun MainContent(auth: AuthManager, startRoute: String, signingOut: Boole
             }
         },
     ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = startRoute,
-            modifier = Modifier.padding(innerPadding),
-        ) {
-            composable(TopLevelDestination.Map.route) {
-                MapScreen(
-                    module = map,
-                    onCheckIn = { attractionId -> navController.navigate(scanRoute(attractionId)) },
-                    onScanClick = { navController.navigate(scanRoute()) },
-                )
-            }
-            composable(TopLevelDestination.Marketplace.route) {
-                MarketplaceScreen(market, onVoucherIssued = { navController.navigate(voucherRoute(it)) })
-            }
-            composable(TopLevelDestination.Vouchers.route) {
-                VouchersScreen(market, onOpenVoucher = { navController.navigate(voucherRoute(it)) })
-            }
-            composable(
-                route = VOUCHER_ROUTE_PATTERN,
-                arguments = listOf(navArgument(VOUCHER_ID_ARG) { type = NavType.StringType }),
-            ) { entry ->
-                val id = entry.arguments?.read { getString(VOUCHER_ID_ARG) }.orEmpty()
-                VoucherScreen(market, id, onBack = { navController.popBackStack() })
-            }
-            composable(TopLevelDestination.Profile.route) {
-                ProfileScreen(model = auth.profileTab, privacy = auth.privacy, onSignOut = auth::logout, signingOut = signingOut)
-            }
-            composable(COMPLETE_PROFILE_ROUTE) { CompleteProfileScreen(auth.profileSetup) }
-            composable(
-                route = SCAN_ROUTE_PATTERN,
-                arguments = listOf(
-                    navArgument(SCAN_ATTRACTION_ARG) {
-                        type = NavType.StringType
-                        nullable = true
-                        defaultValue = null
-                    },
-                ),
-            ) { entry ->
-                // The check-in shortcut preselects an attraction: it is only a hint, the scanned code decides.
-                val preselected = entry.arguments?.read { getStringOrNull(SCAN_ATTRACTION_ARG) }
-                ScanScreen(module = map, preselectedId = preselected, onBack = { navController.popBackStack() })
+        Column(modifier = Modifier.padding(innerPadding)) {
+            // The banner of the features of this screen that are off (check-in and routes on the map, and so on).
+            FeatureBanner(keys = bannerKeysFor(currentDestination?.route))
+            Box(modifier = Modifier.weight(1f)) {
+                NavHost(
+                    navController = navController,
+                    startDestination = startRoute,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    composable(TopLevelDestination.Map.route) {
+                        MapScreen(
+                            module = map,
+                            onCheckIn = { attractionId -> navController.navigate(scanRoute(attractionId)) },
+                            onScanClick = { navController.navigate(scanRoute()) },
+                        )
+                    }
+                    composable(TopLevelDestination.Marketplace.route) {
+                        FeatureGate(FeatureKey.Marketplace) {
+                            MarketplaceScreen(market, onVoucherIssued = { navController.navigate(voucherRoute(it)) })
+                        }
+                    }
+                    composable(TopLevelDestination.Vouchers.route) {
+                        FeatureGate(FeatureKey.Vouchers) {
+                            VouchersScreen(market, onOpenVoucher = { navController.navigate(voucherRoute(it)) })
+                        }
+                    }
+                    composable(
+                        route = VOUCHER_ROUTE_PATTERN,
+                        arguments = listOf(navArgument(VOUCHER_ID_ARG) { type = NavType.StringType }),
+                    ) { entry ->
+                        val id = entry.arguments?.read { getString(VOUCHER_ID_ARG) }.orEmpty()
+                        FeatureGate(FeatureKey.Vouchers) {
+                            VoucherScreen(market, id, onBack = { navController.popBackStack() })
+                        }
+                    }
+                    composable(TopLevelDestination.Profile.route) {
+                        // The push token is deleted first, while the session still exists.
+                        ProfileScreen(
+                            model = auth.profileTab,
+                            privacy = auth.privacy,
+                            onSignOut = { auth.logout(beforeSignOut = map.pushTokens::unregister) },
+                            signingOut = signingOut,
+                        )
+                    }
+                    composable(COMPLETE_PROFILE_ROUTE) { CompleteProfileScreen(auth.profileSetup) }
+                    composable(
+                        route = SCAN_ROUTE_PATTERN,
+                        arguments = listOf(
+                            navArgument(SCAN_ATTRACTION_ARG) {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            },
+                        ),
+                    ) { entry ->
+                        // The check-in shortcut preselects an attraction: it is only a hint, the scanned code decides.
+                        val preselected = entry.arguments?.read { getStringOrNull(SCAN_ATTRACTION_ARG) }
+                        val back = { navController.popBackStack(); Unit }
+                        FeatureGate(
+                            key = FeatureKey.Checkin,
+                            unavailable = { reason -> FeatureUnavailable(reason, onBack = back) },
+                        ) {
+                            ScanScreen(module = map, preselectedId = preselected, onBack = back)
+                        }
+                    }
+                }
+                DangerAlertBanners(center = map.alerts, modifier = Modifier.align(Alignment.TopCenter))
             }
         }
     }
 }
+
+/** The features whose banner shows on the screen with this route: the map has the check-in and the routes, the scan screen the check-in. */
+internal fun bannerKeysFor(route: String?): List<FeatureKey> = when {
+    route == null -> emptyList()
+    route.startsWith(SCAN_ROUTE) -> listOf(FeatureKey.Checkin)
+    route == TopLevelDestination.Map.route -> listOf(FeatureKey.Checkin, FeatureKey.Routes)
+    route == TopLevelDestination.Profile.route -> listOf(FeatureKey.Profile)
+    else -> emptyList()
+}
+

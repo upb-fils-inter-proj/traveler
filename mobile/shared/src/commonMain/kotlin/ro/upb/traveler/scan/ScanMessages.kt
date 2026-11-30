@@ -4,6 +4,7 @@ import org.jetbrains.compose.resources.StringResource
 import ro.upb.traveler.resources.Res
 import ro.upb.traveler.resources.scan_error_closed
 import ro.upb.traveler.resources.scan_error_dangerous
+import ro.upb.traveler.resources.scan_error_feature_unavailable
 import ro.upb.traveler.resources.scan_error_invalid
 import ro.upb.traveler.resources.scan_error_network
 import ro.upb.traveler.resources.scan_error_not_configured
@@ -21,6 +22,7 @@ fun ScanFailure.messageRes(): StringResource = when (this) {
     is ScanFailure.TooFar -> Res.string.scan_error_too_far
     ScanFailure.ProfileIncomplete -> Res.string.scan_error_profile
     ScanFailure.NotConfigured -> Res.string.scan_error_not_configured
+    ScanFailure.FeatureUnavailable -> Res.string.scan_error_feature_unavailable
     ScanFailure.Network -> Res.string.scan_error_network
     ScanFailure.Unexpected -> Res.string.scan_error_unexpected
 }

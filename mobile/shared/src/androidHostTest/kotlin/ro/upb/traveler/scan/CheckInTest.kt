@@ -107,6 +107,18 @@ class CheckInTest {
         "photoUrl":null,"claimed":true}]}"""
 
     @Test
+    fun aSwitchedOffCheckInIsItsOwnOutcomeAndChangesNothing() = runTest {
+        val (rec, checkIn) = setup { problem(HttpStatusCode.ServiceUnavailable, """{"status":503,"code":"FEATURE_UNAVAILABLE","feature":"checkin"}""") }
+
+        assertEquals(CheckInOutcome.FeatureUnavailable, checkIn.claim(code, fix))
+
+        assertFalse(cache.attraction(id)!!.claimed)
+        assertNull(points.balance.value)
+        // No catalogue sync follows: the claim did not happen.
+        assertEquals(0, rec.to("/attractions").size)
+    }
+
+    @Test
     fun postsTheCodeAndThePositionAsJson() = runTest {
         val (rec, checkIn) = setup { req ->
             if (req.url.encodedPath == "/claims") json("""{"attractionId":"$id","pointsAwarded":10,"pointsBalance":30,"claimedAt":"2026-12-01T10:00:00Z"}""", HttpStatusCode.Created)
