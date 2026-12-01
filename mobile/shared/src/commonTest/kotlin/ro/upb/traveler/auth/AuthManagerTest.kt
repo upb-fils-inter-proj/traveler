@@ -24,6 +24,7 @@ import ro.upb.traveler.api.TouristApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -53,6 +54,7 @@ class AuthManagerTest {
     private var sessionAnswer: Pair<HttpStatusCode, String> = HttpStatusCode.OK to SESSION_ACTIVE
     private var tokenAnswer: Pair<HttpStatusCode, String> = HttpStatusCode.OK to tokenJson("login-access", "login-refresh")
     private var hang = false
+    private var attractionsAnswer: Pair<HttpStatusCode, String> = HttpStatusCode.Unauthorized to "{}"
     private val browser = FakeBrowser.signsIn()
 
     private val handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { req ->
@@ -62,7 +64,7 @@ class AuthManagerTest {
             "/auth/session" -> json(sessionAnswer.second, sessionAnswer.first)
             "/auth/logout" -> respond("", HttpStatusCode.NoContent)
             "/application/o/revoke/" -> json("{}")
-            "/attractions" -> json("{}", HttpStatusCode.Unauthorized)
+            "/attractions" -> json(attractionsAnswer.second, attractionsAnswer.first)
             else -> json("{}", HttpStatusCode.NotFound)
         }
     }
@@ -310,5 +312,41 @@ class AuthManagerTest {
         tokenAnswer = HttpStatusCode.BadRequest to """{"error":"invalid_grant"}"""
         runCatching { api.request("/attractions") }
         assertEquals(AuthState.SignedOut(AuthError.SessionExpired), m.state.first { it is AuthState.SignedOut })
+    }
+
+    private fun TestScope.signedInManager(): Pair<ApiClient, AuthManager> {
+        store.tokens = stored()
+        val oidc = OidcClient(rec.client, TEST_CONFIG)
+        val tokens = TokenManager(store, oidc, clock)
+        val api = ApiClient(rec.client, TEST_CONFIG.apiBaseUrl, tokens)
+        val connectivity = ConnectivityMonitor { true }
+        val m = AuthManager(
+            TEST_CONFIG, oidc, tokens, TouristApi(api, rec.client, TEST_CONFIG.apiBaseUrl),
+            ConnectivityGate(connectivity, ProviderProbe { true }), browser, connectivity, api.sessionExpired,
+            CoroutineScope(backgroundScope.coroutineContext), accountDeactivated = api.accountDeactivated,
+        )
+        return api to m
+    }
+
+    @Test
+    fun aDeactivatedAccountGoesBackToTheLoginWithTheDeactivatedMessage() = runTest {
+        val (api, m) = signedInManager()
+        m.start()
+        assertIs<AuthState.SignedIn>(m.settled())
+        attractionsAnswer = HttpStatusCode.Forbidden to """{"status":403,"code":"ACCOUNT_DEACTIVATED"}"""
+        runCatching { api.request("/attractions") }
+        assertEquals(AuthState.SignedOut(AuthError.AccountDeactivated), m.state.first { it is AuthState.SignedOut })
+        assertNull(store.tokens)
+    }
+
+    @Test
+    fun anotherForbiddenAnswerKeepsTheUserSignedIn() = runTest {
+        val (api, m) = signedInManager()
+        m.start()
+        val signedIn = m.settled()
+        attractionsAnswer = HttpStatusCode.Forbidden to """{"status":403,"code":"SOMETHING_ELSE"}"""
+        assertEquals(HttpStatusCode.Forbidden, api.request("/attractions").status)
+        assertEquals(signedIn, m.state.value)
+        assertNotNull(store.tokens)
     }
 }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,6 +51,7 @@ class AuthManager(
     private val logoutTimeoutMs: Long = LOGOUT_TIMEOUT_MS,
     fileSaver: FileSaver = NoFileSaver,
     clock: EpochClock = SystemEpochClock,
+    accountDeactivated: Flow<Unit> = emptyFlow(),
 ) {
     private val mutableState = MutableStateFlow<AuthState>(AuthState.Restoring)
     val state: StateFlow<AuthState> = mutableState.asStateFlow()
@@ -82,6 +84,15 @@ class AuthManager(
                 if (mutableState.value is AuthState.SignedIn) {
                     clearProfileState()
                     mutableState.value = AuthState.SignedOut(AuthError.SessionExpired)
+                }
+            }
+        }
+        // The backend says that the account is deactivated or deleted: back to the login screen with that message.
+        scope.launch {
+            accountDeactivated.collect {
+                if (mutableState.value is AuthState.SignedIn) {
+                    clearProfileState()
+                    mutableState.value = AuthState.SignedOut(AuthError.AccountDeactivated)
                 }
             }
         }
@@ -285,6 +296,7 @@ class AuthManager(
 
     private fun errorFor(e: Exception): AuthError =
         when {
+            e is AccountDeactivatedException -> AuthError.AccountDeactivated
             e is SessionExpiredException -> AuthError.SessionExpired
             e is NetworkException || e is OidcException && e.kind in NETWORK_KINDS || e is ApiException && e.status >= 500 ->
                 if (connectivity.isOnline()) AuthError.ProviderUnavailable else AuthError.NoInternet
@@ -341,5 +353,6 @@ fun createAuthManager(
         connectivity = platform.connectivity,
         sessionExpired = client.sessionExpired,
         fileSaver = platform.fileSaver,
+        accountDeactivated = client.accountDeactivated,
     )
 }

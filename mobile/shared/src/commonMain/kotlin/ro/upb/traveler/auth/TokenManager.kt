@@ -4,7 +4,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** The stored session cannot be used any more (no tokens, too old, or refused by the provider): sign in again. */
-class SessionExpiredException(message: String = "The session has expired") : Exception(message)
+open class SessionExpiredException(message: String = "The session has expired") : Exception(message)
+
+/** The backend answered 403 `ACCOUNT_DEACTIVATED` or `ACCOUNT_UNKNOWN`: the account is deactivated or deleted, so the session ends like after a 401. */
+class AccountDeactivatedException : SessionExpiredException("The account is deactivated")
 
 /**
  * Keeps the tokens up to date. One lock makes sure that parallel calls refresh once, which matters when the
