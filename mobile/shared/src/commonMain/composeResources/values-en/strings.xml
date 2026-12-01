@@ -121,7 +121,7 @@
     <string name="scan_permission_message">Traveler needs the camera to read the QR code at the attraction. Open the app settings, allow camera access and come back here.</string>
     <string name="scan_permission_settings">Open settings</string>
     <string name="scan_camera_error">The camera could not be started. Check that no other app is using it and try again.</string>
-    <string name="scan_wait_location">Waiting for a precise location. Scanning is paused until your position is accurate enough.</string>
+    <string name="scan_wait_location">The GPS signal is weak or missing, so the code was not sent. Wait for a better signal or move to open sky; the code is then scanned automatically.</string>
     <string name="scan_checking">Checking the code…</string>
     <string name="scan_success_title">Checked in!</string>
     <string name="scan_success_points">+%1$d points</string>

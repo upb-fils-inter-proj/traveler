@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -80,13 +81,6 @@ import ro.upb.traveler.scan.shouldAskNow
 private const val GATE_TICK_MS = 1_000L
 
 /**
- * A fix is old after 10 s, and the tracker only reports a fix after 10 m of movement, so a user who stands still at the
- * attraction would soon have no usable fix. While there is none, the tracker is restarted this often to get one. This
- * is a workaround until US-03 gives the tracker its own GPS states.
- */
-private const val LOCATION_POKE_MS = 3_000L
-
-/**
  * The scan screen: the camera, a hint, and what happened to the last code. [preselectedId] is the attraction that the
  * check-in shortcut chose; it is only a hint, the attraction of the scanned code is the one that is claimed.
  */
@@ -110,7 +104,14 @@ fun ScanScreen(module: MapModule, preselectedId: String?, onBack: () -> Unit, mo
             location = { tracker.location.value },
             lookup = module::attraction,
             claim = module.checkIn::claim,
+            checkInAllowed = { tracker.checkInAllowed.value },
         )
+    }
+
+    // The scanner needs the best position wherever the user is (US-06): precise mode while this screen is open.
+    DisposableEffect(tracker) {
+        tracker.setScannerOpen(true)
+        onDispose { tracker.setScannerOpen(false) }
     }
 
     // The map stops the tracker when it leaves the screen, which can happen after this screen has started it.
@@ -118,21 +119,15 @@ fun ScanScreen(module: MapModule, preselectedId: String?, onBack: () -> Unit, mo
     LaunchedEffect(controller, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             tracker.start()
-            var lastPoke = 0L
             while (true) {
-                val ready = controller.refreshGate().ready
-                val now = SystemEpochClock.nowMillis()
-                if (!ready && now - lastPoke >= LOCATION_POKE_MS) {
-                    lastPoke = now
-                    tracker.stop()
-                    tracker.start()
-                }
+                controller.refreshGate()
                 delay(GATE_TICK_MS)
             }
         }
     }
     val location by tracker.location.collectAsState()
-    LaunchedEffect(location) { controller.refreshGate() }
+    val checkInAllowed by tracker.checkInAllowed.collectAsState()
+    LaunchedEffect(location, checkInAllowed) { controller.refreshGate() }
 
     val state by controller.state.collectAsState()
     val gate by controller.gate.collectAsState()

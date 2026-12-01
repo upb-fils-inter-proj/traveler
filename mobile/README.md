@@ -170,8 +170,8 @@ runs from `MainContent` inside `repeatOnLifecycle(STARTED)`, so tracking runs wh
 and stops in the background (FR-07, battery). It starts again on resume. The map reads the state:
 `LocationTracker.location` (last fix with accuracy and time), `gpsState`, `gpsIssue`, `checkInAllowed` and `accuracyMode`.
 Everything added by US-03 has a default in the interface, so a fake tracker in another feature's tests still compiles.
-`setScannerOpen(true)` is for the scanner (US-06): it forces the precise mode while the scanner is open, and the scan button
-should read `checkInAllowed`.
+`setScannerOpen(true)` is for the scanner (US-06): it forces the precise mode while the scanner is open. The scan screen calls it
+and reads `checkInAllowed`: while the state is WEAK or LOST a scanned code is not sent as a claim.
 
 The platform part is a `LocationSource` that only gives the permission and raw fixes: `AndroidLocationTracker`
 (`LocationManager`: the app does not depend on Google Play services, which `FusedLocationProviderClient` needs, and nothing
@@ -246,13 +246,13 @@ decides which attraction is claimed). The logic is in `scan/` and has no UI:
   camera is refused, a modal explains it and its button opens the settings of the app
   (Android: app details, iOS: `UIApplicationOpenSettingsURLString`). It is checked again
   when the app resumes. If the camera cannot start for another reason, the screen says so.
-- **Location gate** (`scan/LocationGate.kt`, `locationGate`): the check-in uses the last fix
-  of `LocationTracker`, only if it is at most 10 s old and accurate to 50 m or better (an
-  unknown accuracy counts as weak). Otherwise nothing is sent: the screen shows "waiting for
-  a precise location" and the same code is read again when the fix is good. When US-03 has
-  its own GPS states, switch this function to them. While there is no good fix the screen
-  restarts the tracker every 3 s, because the tracker only reports a fix after 10 m of
-  movement and a user who stands still would get none.
+- **Location gate** (`scan/LocationGate.kt`, `locationGate`, and `LocationTracker.checkInAllowed`): a code is sent
+  only if the last fix of `LocationTracker` is at most 10 s old and accurate to 50 m or better (an unknown accuracy
+  counts as weak) and the tracker says `checkInAllowed`, which is true only in the GPS state OK. While the state is WEAK or
+  LOST the camera still opens and reads codes, but nothing is sent: the screen says the signal is weak, to wait or to move
+  to open sky, and the same code is read again (and sent) as soon as the state is OK. The screen calls
+  `setScannerOpen(true)` while it is open (precise GPS wherever the user is) and `setScannerOpen(false)` when it closes.
+  The tracker asks the platform for a fix every 2 s, so the screen does not restart it.
 - **State machine** (`scan/ScanController.kt`): idle, decoding, claiming, then success,
   "already yours" or error. Codes are ignored while one is running and after a success; the
   same code is ignored for 4 s; a different one is read at once. Codes that do not start
