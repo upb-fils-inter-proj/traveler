@@ -8,6 +8,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import ro.upb.traveler.tourist.attractions.InvalidRequestException;
 import ro.upb.traveler.tourist.auth.CurrentUser;
+import ro.upb.traveler.tourist.features.Feature;
+import ro.upb.traveler.tourist.features.RequiresFeature;
 
 /** The safety alerts of the active route, polled by the app. */
 @RestController
@@ -24,6 +26,7 @@ class AlertController {
    * the attractions on the active route; 204 when there is no active route.
    */
   @GetMapping("/routes/current/alerts")
+  @RequiresFeature(Feature.ALERTS)
   ResponseEntity<AlertsDto> alerts(CurrentUser user, @RequestParam(required = false) String since) {
     Instant parsed = null;
     if (since != null && !since.isBlank()) {
