@@ -1,0 +1,37 @@
+-- Version 4 to 5: the vouchers and the rewards list that the Vouchers and Marketplace tabs show without a connection.
+CREATE TABLE wallet_state (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    user_id TEXT NOT NULL,
+    saved_at INTEGER NOT NULL
+);
+
+CREATE TABLE saved_voucher (
+    id TEXT NOT NULL PRIMARY KEY,
+    reward_title TEXT NOT NULL,
+    partner_id TEXT NOT NULL,
+    store_name TEXT NOT NULL,
+    store_address TEXT NOT NULL,
+    points_spent INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    issued_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT,
+    qr_token TEXT
+);
+
+CREATE TABLE rewards_state (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    user_id TEXT NOT NULL,
+    points_balance INTEGER NOT NULL,
+    saved_at INTEGER NOT NULL
+);
+
+CREATE TABLE saved_reward (
+    position INTEGER NOT NULL PRIMARY KEY,
+    id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    point_cost INTEGER NOT NULL,
+    voucher_valid_days INTEGER NOT NULL,
+    locations TEXT NOT NULL
+);
