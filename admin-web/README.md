@@ -228,6 +228,24 @@ In tests the camera component (`src/partner/QrScanner.tsx`) is replaced by a stu
   Reactivate with a confirmation. A 502 shows that the tourist service did not
   answer, with a retry. The list accepts the count as `total` or `totalItems`.
 
+## Feature flags
+
+When a service fails, the admin backend switches off the feature that needs it
+(`scanner`, `danger`, `users`, `staff`, `photos`, see its README). The flag client in
+`src/features/` reads `GET /admin/features` (every role may) when the app starts, every
+10 s while the page is visible (`document.visibilityState`), when the page becomes
+visible again, and at once when any call answers `503` with code `FEATURE_UNAVAILABLE`.
+A failed read keeps the last answer.
+
+- A banner above the page names the unavailable features the signed-in role uses
+  (a partner is only told about the scanner, a city admin about danger flags and photos).
+- The entry points of such a feature are disabled with a short reason: the scan button
+  and scanner page (partner), the danger flag buttons, the photo upload, the staff
+  account actions (the list stays readable), and the tourist accounts page and menu item.
+- When the flag comes back the banner goes and the entry points work again, no reload.
+- Before the first answer every feature counts as on. Pages outside the app layout see
+  every feature as on.
+
 ## Languages
 
 The app is available in Romanian and English (`i18next` with `react-i18next`).

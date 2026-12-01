@@ -208,7 +208,8 @@ endpoint that has no decision in its table.
 | `/admin/partners/**` | no | no | yes |
 | `/admin/rewards/**` | no | no | yes |
 | `/admin/reward-removals` | no | no | yes |
-| `/admin/features/**` | no | no | yes |
+| `GET /admin/features` | yes | yes | yes |
+| `/admin/features/**` (details, switching) | no | no | yes |
 | `/admin/tourists/**` | no | no | yes |
 | `/admin/my-store/**` | own store only | no | no |
 | `/admin/my-store/vouchers/redeem` | own store only | no | no |
@@ -390,19 +391,36 @@ Table `feature_flags` of the admin database (`key`, `enabled`, `reason`, `update
 Keys: `scanner` (voucher scan), `danger` (danger flags), `users` (app users),
 `staff` (staff accounts), `photos` (attraction photos). A key without a row is on.
 `FeatureFlagService` keeps the table in memory for 3 s; if the table cannot be read,
-every flag is reported off ("database"). The flags are information for the admin web
-app: the endpoints themselves already answer 502 or 503 at once through the breakers.
+every flag is reported off ("database").
 
-`GET /admin/features` (`traveler_admin`):
+`GET /admin/features` (every staff role: partner, city admin, Traveler Admin) is what the
+admin web app reads for its banner. It says nothing sensitive:
 
 ```json
-{"flags": [{"key": "scanner", "enabled": true, "reason": null, "manual": false}, ... ],
+{"flags": [{"key": "scanner", "enabled": true, "reason": null}, ... ],
  "updatedAt": "2026-12-20T10:00:05Z"}
 ```
 
-`reason` is `unavailable: <dependency>` for the monitor and `manual: <note>` for an
-administrator. The flags of the tourist app (`checkin`, `routes`, `marketplace`,
+`reason` is null while the feature is on, `maintenance` when an administrator switched it
+off and `unavailable` when a failing dependency did. The stored note and the dependency
+name stay out of it. `GET /admin/features/details` (`traveler_admin`) has the full row:
+`reason` as stored (`unavailable: <dependency>` or `manual: <note>`) and `manual`. The flags of the tourist app (`checkin`, `routes`, `marketplace`,
 `vouchers`, `profile`, `alerts`) are in the tourist database and its `GET /features`.
+
+### Guarded endpoints
+
+`@RequiresFeature(Feature.X)` (same as in the tourist backend) makes an endpoint answer
+`503` problem+json with code `FEATURE_UNAVAILABLE`, `feature` (the key) and
+`Retry-After: 10` while the flag is off; the handler does not run. The guard runs after
+authentication, so 401 and 403 still come first. Flags are read from memory.
+
+| Feature | Guarded | Not guarded, and why |
+| --- | --- | --- |
+| `scanner` | `POST /admin/my-store/vouchers/redeem` | |
+| `danger` | `PUT /admin/attractions/{id}/danger` | |
+| `users` | all of `/admin/tourists/**` (the list is read from the tourist backend too) | |
+| `staff` | `POST /admin/staff`, `PUT .../role`, `PUT .../status`, `POST .../setup-link` | `GET /admin/staff` and `GET /admin/staff/{id}`: read from the database, names are empty when authentik is down |
+| `photos` | `PUT` and `GET /admin/attractions/{id}/photo` | the rest of the attraction endpoints (database only) |
 
 ### Health monitor
 
