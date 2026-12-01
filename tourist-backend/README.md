@@ -115,6 +115,10 @@ checks that every operation is mapped and that the examples are valid.
 403 if the account is deactivated, and 403 with the detail "No session for this
 account. Call POST /auth/session first." if the account was never created. The
 backend does not create accounts silently: only `/auth/session` does.
+The 403 is a problem+json with a machine-readable `code`: `ACCOUNT_DEACTIVATED`
+(deactivated by an administrator or by a deletion request; also the answer of
+`POST /auth/session`) or `ACCOUNT_UNKNOWN` (no such account, for example one that
+was already erased). The mobile app signs the user out on these two codes only.
 
 The status is cached in Redis under `user-status:{id}` for 60 seconds; a second
 key `user-id:{issuer}|{subject}` (also 60 s) maps the token to the id. So a

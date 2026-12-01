@@ -19,9 +19,18 @@ class ProblemResponses {
   }
 
   void write(HttpServletResponse response, HttpStatus status, String detail) throws IOException {
+    write(response, status, detail, null);
+  }
+
+  /** With a machine-readable {@code code} property, which the mobile app reads. */
+  void write(HttpServletResponse response, HttpStatus status, String detail, String code)
+      throws IOException {
     response.setStatus(status.value());
     response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-    objectMapper.writeValue(
-        response.getOutputStream(), ProblemDetail.forStatusAndDetail(status, detail));
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+    if (code != null) {
+      problem.setProperty("code", code);
+    }
+    objectMapper.writeValue(response.getOutputStream(), problem);
   }
 }
