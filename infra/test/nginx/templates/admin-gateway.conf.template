@@ -1,6 +1,14 @@
-# Public gateway of the admin backend: HTTPS termination, rate limiting and
-# load balancing. When the container starts, the Nginx image replaces the
-# names in braces below with the values of the environment variables.
+# Gateway of the admin backend, behind the edge proxy (edge.conf.template):
+# HTTPS termination, rate limiting and load balancing. When the container
+# starts, the Nginx image replaces the names in braces below with the values
+# of the environment variables.
+
+# The edge proxy (edge.conf.template) is the only client of this gateway: take the
+# client address from it, so that each client has its own rate limit.
+set_real_ip_from 10.0.0.0/8;
+set_real_ip_from 172.16.0.0/12;
+set_real_ip_from 192.168.0.0/16;
+real_ip_header X-Real-IP;
 
 limit_req_zone $binary_remote_addr zone=admin_api:10m rate=${ADMIN_RATE_LIMIT};
 

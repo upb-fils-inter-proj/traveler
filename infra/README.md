@@ -36,22 +36,30 @@ backend join, so the tourist backend never reaches the admin database.
 
 Each backend runs its Flyway migrations when it starts.
 
-### Gateways and certificates
+### Edge proxy, gateways and certificates
 
-Only the gateways publish a port: the tourist gateway on `TOURIST_HTTPS_PORT`
-(443) and the admin gateway on `ADMIN_HTTPS_PORT` (8443), HTTPS only. Both block
-`/internal/` and `/actuator/`, so the calls between the backends and the
-health endpoints are never public. The one exception is authentik, which
-publishes plain HTTP on `AUTHENTIK_HTTP_PORT` (9000) for a tunnel or an HTTPS
-proxy in front of it, see [`test/DEPLOY.md`](test/DEPLOY.md).
+Only the edge proxy publishes a port: `EDGE_HTTPS_PORT` (443), HTTPS only. It
+sends each host name to its service: `TOURIST_SERVER_NAME` to the tourist
+gateway, `ADMIN_SERVER_NAME` to the admin gateway and `AUTHENTIK_SERVER_NAME` to
+authentik (plain HTTP inside, with the WebSocket and forwarded headers authentik
+needs). Any other host name goes to the tourist gateway. A tunnel or a load
+balancer therefore sends every host name to the same address, see
+[`test/DEPLOY.md`](test/DEPLOY.md). The edge proxy is on its own `ingress`
+network with the two gateways and the authentik server, so it cannot reach the
+backends directly.
 
-Each gateway reads `fullchain.pem` and `privkey.pem` from its own folder,
-`test/certs/tourist` and `test/certs/admin`. The certificates are never
-committed. For a first run, create throwaway ones:
+The gateways rate-limit each client (the edge proxy passes the client address
+on) and block `/internal/` and `/actuator/`, so the calls between the backends
+and the health endpoints are never public.
+
+The edge proxy and each gateway read `fullchain.pem` and `privkey.pem` from
+their own folder: `test/certs/edge`, `test/certs/tourist` and
+`test/certs/admin`. The certificates are never committed. For a first run,
+create throwaway ones:
 
 ```bash
 cd infra/test
-for gateway in tourist admin; do
+for gateway in edge tourist admin; do
   mkdir -p certs/$gateway
   openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=localhost" \
     -keyout certs/$gateway/privkey.pem -out certs/$gateway/fullchain.pem

@@ -10,7 +10,9 @@
 #   backends        the only path between the two backends (no outside access)
 #   files           object storage and the tourist backend (photos); the admin
 #                   backend reaches the storage over admin-data
-#   *-edge          a backend and its public gateway, or authentik and its port
+#   *-edge          a backend and its gateway, or authentik and the backends
+#   ingress         the edge proxy and what it forwards to: the two gateways
+#                   and the authentik server (not the backends)
 #
 name: traveler-test
 
@@ -181,8 +183,29 @@ services:
       start_period: 40s
     restart: unless-stopped
 
-  # One public gateway per backend: HTTPS, rate limiting, load balancing.
-  # With authentik-server, these are the only services that publish a port.
+  # The one entry point: routes each public host name to its gateway or to
+  # authentik (nginx/templates/edge.conf.template). It is the only service that
+  # publishes a port, so a tunnel or a load balancer sends every host name here.
+  edge:
+    image: nginx:1.28-alpine
+    environment:
+      TOURIST_SERVER_NAME: ${TOURIST_SERVER_NAME:?Set TOURIST_SERVER_NAME in .env}
+      ADMIN_SERVER_NAME: ${ADMIN_SERVER_NAME:?Set ADMIN_SERVER_NAME in .env}
+      AUTHENTIK_SERVER_NAME: ${AUTHENTIK_SERVER_NAME:?Set AUTHENTIK_SERVER_NAME in .env}
+    volumes:
+      - ./nginx/templates/edge.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${CERTS_DIR:-./certs}/edge:/etc/nginx/certs:ro
+    ports:
+      - "${EDGE_HTTPS_PORT:-443}:443"
+    depends_on:
+      - tourist-gateway
+      - admin-gateway
+      - authentik-server
+    networks: [ingress]
+    restart: unless-stopped
+
+  # One gateway per backend, behind the edge proxy: HTTPS, rate limiting, load
+  # balancing.
   tourist-gateway:
     image: nginx:1.28-alpine
     environment:
@@ -191,12 +214,10 @@ services:
     volumes:
       - ./nginx/templates/tourist-gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ${CERTS_DIR:-./certs}/tourist:/etc/nginx/certs:ro
-    ports:
-      - "${TOURIST_HTTPS_PORT:-443}:443"
     depends_on:
       tourist-backend:
         condition: service_healthy
-    networks: [tourist-edge]
+    networks: [tourist-edge, ingress]
     restart: unless-stopped
 
   # Serves the admin web app and forwards the admin API (admin-web/Dockerfile). The
@@ -218,12 +239,10 @@ services:
     volumes:
       - ./nginx/templates/admin-gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ${CERTS_DIR:-./certs}/admin:/etc/nginx/certs:ro
-    ports:
-      - "${ADMIN_HTTPS_PORT:-8443}:443"
     depends_on:
       admin-backend:
         condition: service_healthy
-    networks: [admin-edge]
+    networks: [admin-edge, ingress]
     restart: unless-stopped
 
   # Object storage for attraction photos (S3 API): RustFS. Only the two backends
@@ -254,7 +273,8 @@ services:
   # Compose file of authentik 2026.8.5. Differences: the database is on an
   # internal network; the worker gets no Docker socket (root-equivalent, and
   # outposts are not used), so it does not need to run as root; named volumes
-  # instead of folders next to this file; only the HTTP port is published.
+  # instead of folders next to this file; nothing is published, the edge proxy
+  # forwards the authentik host name to the server.
   authentik-db:
     image: postgres:16.16-alpine
     environment:
@@ -274,7 +294,7 @@ services:
 
   # The server and the worker use the health check built into the image
   # (ak healthcheck), and deploy.sh waits for it like for the backends.
-  # Plain HTTP: the tunnel or a proxy in front of it provides HTTPS.
+  # Plain HTTP: the edge proxy in front of it provides HTTPS.
   authentik-server:
     image: ghcr.io/goauthentik/server:2026.8.7
     command: server
@@ -282,12 +302,10 @@ services:
     volumes:
       - authentik-data:/data
     shm_size: 512mb
-    ports:
-      - "${AUTHENTIK_HTTP_PORT:-9000}:9000"
     depends_on:
       authentik-db:
         condition: service_healthy
-    networks: [authentik-edge, authentik-data]
+    networks: [authentik-edge, authentik-data, ingress]
     restart: unless-stopped
 
   authentik-worker:
@@ -324,6 +342,7 @@ services:
     restart: unless-stopped
 
 networks:
+  ingress:
   tourist-edge:
   admin-edge:
   authentik-edge:
