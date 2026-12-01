@@ -148,7 +148,7 @@ it opens, from the local database, then keeps it up to date.
   highlight, claimed, closed).
 - **Catalogue sync** (`data/CatalogueSync.kt`): `GET /attractions?lang=&version=`
   with the stored version. 304 keeps the cache, 200 replaces it, an error keeps it.
-  It runs when the map opens and then every 60 seconds while the app is in the
+  It runs when the map opens and then every 20 seconds (a conditional request: 304 with no body when nothing changed) while the app is in the
   foreground (it stops in the background and runs again when the app returns). The
   backend version depends on the language and on the claims of the user, so the
   cache remembers both. A cache of another user or language is never used for a
@@ -321,7 +321,7 @@ are in `ui/RoutePanel.kt` and the map layers in `ui/RouteLayers.kt`.
 When the administrators flag an attraction as dangerous, the user hears about it in three ways.
 
 - **Red area on the map.** The catalogue sync brings `dangerFlag` into the cache and the
-  map draws the red circle. Without a route this is the 60 second catalogue sync. During a
+  map draws the red circle. Without a route this is the 20 second catalogue sync. During a
   route an alert also starts a sync at once, so the red area is on the map within 30 seconds
   (at most 15 s until the next poll, then the sync).
 - **Poll during a route (works without push).** `AlertPoller` calls

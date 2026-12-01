@@ -181,20 +181,45 @@ class CatalogueSyncTest {
     }
 
     @Test
-    fun pollsEveryMinute() = runTest {
+    fun pollsEvery20SecondsSoADangerFlagIsOnTheMapWithin30() = runTest {
         var calls = 0
         val job = launch { pollEvery(CATALOGUE_POLL_INTERVAL_MS) { calls++ } }
 
         runCurrent()
         assertEquals(1, calls)
-        advanceTimeBy(59_000)
+        advanceTimeBy(19_000)
         assertEquals(1, calls)
         advanceTimeBy(2_000)
         assertEquals(2, calls)
-        advanceTimeBy(60_000)
+        advanceTimeBy(20_000)
         assertEquals(3, calls)
         job.cancel()
-        assertEquals(60_000L, CATALOGUE_POLL_INTERVAL_MS)
+        assertEquals(20_000L, CATALOGUE_POLL_INTERVAL_MS)
+        assertTrue(CATALOGUE_POLL_INTERVAL_MS <= 20_000L, "must leave margin under the 30 s criterion")
+    }
+
+    @Test
+    fun theUnchangedPollIs304AndAFlagAppearsOnTheNextPoll() = runTest {
+        var body = catalogue(5, item("a", "Castelul Peleș"))
+        var current = "5"
+        val (rec, sync) = setup { req ->
+            if (req.url.parameters["version"] == current) respond304() else json(body)
+        }
+
+        assertEquals(SyncResult.Updated(1), sync.sync())
+        assertNull(rec.catalogueRequests().single().url.parameters["version"])
+        // The next poll is conditional and costs a 304 with no body.
+        assertEquals(SyncResult.NotModified, sync.sync())
+        assertEquals("5", rec.catalogueRequests().last().url.parameters["version"])
+        assertEquals(false, cache.attractions().single().danger_flag)
+
+        // The backend now answers another version with the flag: the next poll shows it.
+        body = catalogue(5_010_000, item("a", "Castelul Peleș", danger = true))
+        current = "5010000"
+        assertEquals(SyncResult.Updated(1), sync.sync())
+
+        assertEquals(true, cache.attractions().single().danger_flag)
+        assertEquals(5_010_000L, cache.catalogueVersion())
     }
 
     private fun MockRequestHandleScope.respond304(): HttpResponseData =
