@@ -144,6 +144,7 @@ class DangerIT {
   @Autowired private JdbcTemplate jdbc;
   @Autowired private StringRedisTemplate redis;
   @Autowired private DangerReconciler reconciler;
+  @Autowired private io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry breakers;
 
   private final UUID a = UUID.randomUUID();
   private final UUID b = UUID.randomUUID();
@@ -155,6 +156,8 @@ class DangerIT {
   void setUp() throws Exception {
     SENDER.sent.clear();
     SENDER.failing.clear();
+    // A test that makes the admin backend fail must not leave the breaker open for the next one.
+    breakers.circuitBreaker(ro.upb.traveler.tourist.resilience.Breakers.ADMIN_BACKEND).reset();
     publishCatalogue(false, null, 100);
     subject = "tourist-" + UUID.randomUUID();
     touristId =
