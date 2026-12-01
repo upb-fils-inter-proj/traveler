@@ -6,6 +6,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import ro.upb.traveler.admin.features.Feature;
+import ro.upb.traveler.admin.features.RequiresFeature;
 import ro.upb.traveler.admin.security.StaffAuthentication;
 import ro.upb.traveler.admin.web.ApiErrors;
 
@@ -15,6 +17,7 @@ import ro.upb.traveler.admin.web.ApiErrors;
  */
 @RestController
 @RequestMapping("/admin/my-store/vouchers")
+@RequiresFeature(Feature.SCANNER)
 class MyStoreVoucherController {
 
   static final int MAX_KEY_LENGTH = 100;

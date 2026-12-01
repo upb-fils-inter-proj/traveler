@@ -19,8 +19,11 @@ import ro.upb.traveler.admin.web.ApiErrors;
 
 /**
  * The feature flags of the admin backend (the parts of the admin web app that depend on a failing
- * service). Only Traveler Administration may use these endpoints; the rule is in the access table
- * of {@code SecurityConfig}. The flags of the tourist app are in the tourist database.
+ * service). {@code GET /admin/features} is open to every staff role, so each role sees the banner
+ * of the features it uses; it only says whether a feature is on and, if not, the coarse reason. The
+ * detail (note, manual or automatic) is in {@code GET /admin/features/details}, and switching a
+ * flag is for Traveler Administration only; the rules are in the access table of {@code
+ * SecurityConfig}. The flags of the tourist app are in the tourist database.
  */
 @RestController
 @RequestMapping("/admin/features")
@@ -34,8 +37,19 @@ class AdminFeaturesController {
     this.admin = admin;
   }
 
+  /**
+   * Which features are on, for the "temporarily unavailable" state of the web app. Answered from
+   * memory.
+   */
   @GetMapping
-  FeaturesResponse list() {
+  PublicFeaturesResponse list() {
+    return new PublicFeaturesResponse(
+        flags.flags().stream().map(PublicFlag::of).toList(), flags.updatedAt());
+  }
+
+  /** The flags with their stored reason and whether an administrator set them. */
+  @GetMapping("/details")
+  FeaturesResponse details() {
     return new FeaturesResponse(
         flags.flags().stream().map(FlagResponse::of).toList(), flags.updatedAt());
   }
@@ -64,6 +78,23 @@ class AdminFeaturesController {
   }
 
   record FlagInput(@NotNull Boolean enabled, @Size(max = 200) String reason) {}
+
+  record PublicFeaturesResponse(List<PublicFlag> flags, Instant updatedAt) {}
+
+  /**
+   * @param reason null while the feature is on; {@code maintenance} when an administrator switched
+   *     it off, {@code unavailable} when a failing dependency did. The stored note and the name of
+   *     the dependency stay out of this answer.
+   */
+  record PublicFlag(String key, boolean enabled, String reason) {
+    static PublicFlag of(FeatureFlag flag) {
+      String reason = null;
+      if (!flag.enabled()) {
+        reason = flag.isManual() ? "maintenance" : "unavailable";
+      }
+      return new PublicFlag(flag.key(), flag.enabled(), reason);
+    }
+  }
 
   record FeaturesResponse(List<FlagResponse> flags, Instant updatedAt) {}
 

@@ -125,7 +125,14 @@ class AdminAccessMatrixTest {
     return endpoints;
   }
 
+  /** Rules for one method of a path, where the other methods follow the prefix table. */
+  private static final Map<String, Set<String>> ALLOWED_BY_METHOD =
+      Map.of("GET /admin/features", Set.of(PARTNER, CITY_ADMIN, TRAVELER_ADMIN));
+
   private static Set<String> allowedRoles(Endpoint endpoint) {
+    if (ALLOWED_BY_METHOD.containsKey(endpoint.toString())) {
+      return ALLOWED_BY_METHOD.get(endpoint.toString());
+    }
     return ALLOWED.entrySet().stream()
         .filter(rule ->
             endpoint.pattern().equals(rule.getKey())
