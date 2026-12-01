@@ -328,6 +328,70 @@ class StaffAccountServiceTest {
     assertThat(audit.entries()).isEmpty();
   }
 
+  /**
+   * A staff row whose authentik user lives outside the staff path (akadmin, a tourist, an admin).
+   */
+  private StaffAccount staffRowOfUserIn(String email, String path) {
+    AuthentikUser user = authentik.seedInPath(email, path);
+    return accounts.add(ISSUER, user.uuid(), email, "city_admin", "active");
+  }
+
+  @Test
+  void aUserOutsideTheStaffPathIsNeverChangedWhateverStaffUsersSays() {
+    for (String path : new String[] {"users", "goauthentik.io/service-accounts", "users/other"}) {
+      StaffAccount target = staffRowOfUserIn("who" + path.length() + "@example.ro", path);
+
+      assertThatThrownBy(() -> service.changeRole(target.id(), "partner", actor))
+          .satisfies(e -> assertThat(code(e)).isEqualTo("NOT_A_STAFF_ACCOUNT"));
+      assertThatThrownBy(() -> service.changeStatus(target.id(), "deactivated", actor))
+          .satisfies(e -> assertThat(code(e)).isEqualTo("NOT_A_STAFF_ACCOUNT"));
+      assertThatThrownBy(() -> service.newSetupLink(target.id(), actor))
+          .satisfies(e -> {
+            assertThat(error(e).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(code(e)).isEqualTo("NOT_A_STAFF_ACCOUNT");
+          });
+      assertThat(accounts.findById(target.id()).orElseThrow().role()).isEqualTo("city_admin");
+    }
+    assertThat(authentik.changes()).isEmpty();
+    assertThat(audit.entries()).isEmpty();
+  }
+
+  @Test
+  void aSuperuserOutsideTheStaffPathIsProtected() {
+    AuthentikUser root = authentik.seedProtected("akadmin@example.ro", true, "internal", "users");
+    StaffAccount target =
+        accounts.add(ISSUER, root.uuid(), "akadmin@example.ro", "city_admin", "active");
+
+    assertThatThrownBy(() -> service.changeStatus(target.id(), "deactivated", actor))
+        .satisfies(e -> assertThat(code(e)).isEqualTo("PROTECTED_ACCOUNT"));
+    assertThat(authentik.changes()).isEmpty();
+  }
+
+  @Test
+  void anEmailOfAUserOutsideTheStaffPathIsRefusedAndNotMerged() {
+    authentik.seedInPath("tourist@example.ro", "users");
+    authentik.seedInPath("boss@example.ro", "users/admins");
+
+    for (String email : new String[] {"tourist@example.ro", "boss@example.ro"}) {
+      assertThatThrownBy(() -> service.create(input(email, "city_admin"), actor))
+          .satisfies(e -> {
+            assertThat(error(e).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(code(e)).isEqualTo("NOT_A_STAFF_ACCOUNT");
+          });
+    }
+    assertThat(accounts.size()).isZero();
+    assertThat(authentik.changes()).isEmpty();
+    assertThat(authentik.userCount()).isEqualTo(2);
+    assertThat(audit.entries()).isEmpty();
+  }
+
+  @Test
+  void aStaffAccountWhoseUserLeftTheStaffPathIsShownWithoutAName() {
+    StaffAccount target = staffRowOfUserIn("moved@example.ro", "users");
+
+    assertThat(service.get(target.id()).name()).isNull();
+  }
+
   @Test
   void anUnknownAccountIsNotFound() {
     assertThatThrownBy(() -> service.get(UUID.randomUUID()))

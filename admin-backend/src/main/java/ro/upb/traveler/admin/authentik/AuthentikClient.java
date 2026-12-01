@@ -9,9 +9,18 @@ import java.util.Optional;
  */
 public interface AuthentikClient {
 
-  /** A user whose username or email is exactly this value. */
+  /**
+   * A user whose username or email is exactly this value. Every lookup returns Traveler staff only
+   * (see {@link AuthentikUser#requireTravelerStaff()}), so the calls below by pk only ever reach
+   * staff.
+   *
+   * @throws NotStaffAccountException when the user exists but is not a Traveler staff user
+   */
   Optional<AuthentikUser> findByEmailOrUsername(String email);
 
+  /**
+   * @throws NotStaffAccountException when the user exists but is not a Traveler staff user
+   */
   Optional<AuthentikUser> findByUuid(String uuid);
 
   /**

@@ -28,7 +28,7 @@ class HttpAuthentikClient implements AuthentikClient {
 
   private static final Logger log = LoggerFactory.getLogger(HttpAuthentikClient.class);
 
-  static final String USER_PATH = "users/traveler-staff";
+  static final String USER_PATH = AuthentikUser.STAFF_PATH;
   private static final int PAGE_SIZE = 100;
   private static final int MAX_PAGES = 20;
 
@@ -70,7 +70,11 @@ class HttpAuthentikClient implements AuthentikClient {
                 .uri("/core/users/?" + filter + "={value}&include_groups=false&page_size=5", value)
                 .retrieve()
                 .body(new ParameterizedTypeReference<Page<UserDto>>() {}));
-    return results(page).stream().findFirst().map(UserDto::toUser);
+    List<AuthentikUser> users = results(page).stream().map(UserDto::toUser).toList();
+    // Every match must be staff (an email is not unique in authentik): the user found here is the
+    // only one the staff flows ever change, so this is where everybody else is refused.
+    users.forEach(AuthentikUser::requireTravelerStaff);
+    return users.stream().findFirst();
   }
 
   @Override
@@ -272,9 +276,10 @@ class HttpAuthentikClient implements AuthentikClient {
       String email,
       @JsonProperty("is_active") boolean active,
       @JsonProperty("is_superuser") boolean superuser,
-      String type) {
+      String type,
+      String path) {
     AuthentikUser toUser() {
-      return new AuthentikUser(pk, uuid, username, name, email, active, superuser, type);
+      return new AuthentikUser(pk, uuid, username, name, email, active, superuser, type, path);
     }
   }
 
