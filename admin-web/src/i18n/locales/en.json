@@ -628,6 +628,8 @@
       "invalidText": "This code is not a Traveler voucher. Nothing was checked.",
       "noStore": "No store",
       "noStoreText": "Your account has no store yet. Contact Traveler Administration.",
+      "storeDeactivated": "Store deactivated",
+      "storeDeactivatedText": "Your store is deactivated, so vouchers cannot be scanned. Nothing was checked. Contact Traveler Administration.",
       "unavailable": "Could not check the voucher",
       "unavailableText": "The voucher service did not answer. Nothing was changed.",
       "timedOutText": "The check took too long.",

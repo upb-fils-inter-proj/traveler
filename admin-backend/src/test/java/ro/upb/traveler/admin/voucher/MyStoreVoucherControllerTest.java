@@ -247,4 +247,15 @@ class MyStoreVoucherControllerTest {
         .andExpect(jsonPath("$.code").value("NO_STORE"));
     verifyNoInteractions(tourist);
   }
+
+  @Test
+  void aPartnerWhoseStoreIsDeactivatedIs409StoreDeactivated() throws Exception {
+    store.partnerRepository.updateStatus(mine.id(), Partner.DEACTIVATED);
+
+    mvc.perform(post(PATH).with(partner()).contentType(JSON).content(body(TOKEN)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("STORE_DEACTIVATED"));
+    verifyNoInteractions(tourist);
+    assertThat(audit.entries()).isEmpty();
+  }
 }

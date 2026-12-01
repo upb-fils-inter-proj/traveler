@@ -249,6 +249,18 @@ describe('ScanVoucherPage', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 
+  it('tells a partner whose store is deactivated to contact Traveler Administration, without Try again', async () => {
+    mockFetch({ ...ME, [REDEEM]: conflict('STORE_DEACTIVATED', {}) })
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'see good' }))
+
+    const result = await screen.findByRole('alert')
+    expect(result).toHaveClass('scan-result-neutral')
+    expect(within(result).getByRole('heading', { name: 'Store deactivated' })).toBeInTheDocument()
+    expect(within(result).getByText(/vouchers cannot be scanned/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
   it('tells a partner without a store to contact Traveler Administration', async () => {
     mockFetch({ ...ME, [REDEEM]: reply.problem(403, undefined, undefined, 'NO_STORE') })
     renderPage()

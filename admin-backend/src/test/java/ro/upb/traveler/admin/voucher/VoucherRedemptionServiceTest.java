@@ -347,13 +347,26 @@ class VoucherRedemptionServiceTest {
   }
 
   @Test
-  void aDeactivatedStoreCanStillScanTheVouchersItIssuedBefore() {
-    // Issued vouchers stay valid, so the store keeps honouring them (decision of this task).
+  void aDeactivatedStoreCannotScanAndTheTouristBackendIsNotCalled() {
     store.partnerRepository.updateStatus(storeA.id(), Partner.DEACTIVATED);
+
+    assertThatThrownBy(() -> service.redeem(TOKEN, "k", ownerA))
+        .satisfies(t -> {
+          assertThat(error(t).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+          assertThat(property(t, "code")).isEqualTo("STORE_DEACTIVATED");
+        });
+
+    verifyNoInteractions(tourist);
+    assertThat(audit.entries()).isEmpty();
+  }
+
+  @Test
+  void aStoreThatIsActivatedAgainCanScanAgain() {
+    store.partnerRepository.updateStatus(storeA.id(), Partner.DEACTIVATED);
+    store.partnerRepository.updateStatus(storeA.id(), Partner.ACTIVE);
     when(tourist.redeemVoucher(any(), anyString())).thenReturn(used());
 
     assertThat(service.redeem(TOKEN, "k", ownerA).voucherId()).isEqualTo(voucher);
-    verify(tourist).redeemVoucher(any(), anyString());
   }
 
   @Test

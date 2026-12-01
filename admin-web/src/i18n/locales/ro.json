@@ -628,6 +628,8 @@
       "invalidText": "Acest cod nu este un voucher Traveler. Nu s-a verificat nimic.",
       "noStore": "Fără magazin",
       "noStoreText": "Contul tău nu are încă un magazin. Contactează Administrarea turiști.",
+      "storeDeactivated": "Magazin dezactivat",
+      "storeDeactivatedText": "Magazinul tău este dezactivat, deci voucherele nu pot fi scanate. Nu s-a verificat nimic. Contactează Administrarea turiști.",
       "unavailable": "Voucherul nu a putut fi verificat",
       "unavailableText": "Serviciul de vouchere nu a răspuns. Nu s-a schimbat nimic.",
       "timedOutText": "Verificarea a durat prea mult.",
