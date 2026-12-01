@@ -257,7 +257,9 @@ for their own calls, and they check the token of the caller on `/internal/**`.
   and sends it as `Authorization: Bearer` with every call to the other backend.
   When the other backend answers 401 it gets a new token and tries once more.
   If authentik cannot be reached, the call fails; the tourist backend then
-  serves its cached attractions and rewards as before.
+  serves its cached attractions and rewards as before. The last copy of them is
+  in Redis, which keeps it on the `redis-data` volume (append-only file, flushed
+  every second), so it survives a Redis restart during an admin outage.
 - Incoming: `/internal/**` has its own filter chain with its own decoder.
   Without a valid service token of the right client it answers 401. A user
   token is refused there, and a service token is refused on the user APIs.
@@ -572,7 +574,8 @@ docker compose --env-file /opt/traveler/.env down --volumes
 ./deploy.sh
 ```
 
-This deletes all three databases, including every authentik account.
+This deletes all three databases, including every authentik account, and the
+Redis data (the cache fills up again by itself).
 
 authentik's own migrations only go forward too, and authentik does not support
 downgrading. A rollback to a commit with an older authentik image needs its

@@ -57,10 +57,14 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # Cache only: everything in it can be rebuilt from the databases.
+  # Cache, but it also holds the last copy of the attractions and rewards that the
+  # tourist backend serves while the admin backend is down. That copy is kept on
+  # disk (append-only file, flushed every second) so a Redis restart does not lose it.
   redis:
     image: redis:7.4-alpine
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}", "--save", "", "--appendonly", "no"]
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}", "--save", "", "--appendonly", "yes", "--appendfsync", "everysec"]
+    volumes:
+      - redis-data:/data
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD}
     networks: [tourist-data]
@@ -359,6 +363,7 @@ networks:
 
 volumes:
   object-storage-data:
+  redis-data:
   tourist-db-data:
   admin-db-data:
   authentik-db-data:
