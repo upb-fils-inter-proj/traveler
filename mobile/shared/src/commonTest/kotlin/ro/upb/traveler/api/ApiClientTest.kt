@@ -9,8 +9,10 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import ro.upb.traveler.auth.AccountDeactivatedException
 import ro.upb.traveler.auth.FakeClock
@@ -104,24 +106,23 @@ class ApiClientTest {
     private fun forbidden(code: String?) = if (code == null) "{}" else """{"type":"about:blank","status":403,"code":"$code"}"""
 
     @Test
-    fun aDeactivatedAccountEndsTheSessionLikeA401() = runTest(UnconfinedTestDispatcher()) {
+    fun aDeactivatedAccountEndsTheSessionLikeA401() = runTest {
         for (code in listOf("ACCOUNT_DEACTIVATED", "ACCOUNT_UNKNOWN")) {
             store.tokens = StoredTokens("old", clock.now + 600_000, "r1", clock.now)
             val (rec, api) = setup { json(forbidden(code), HttpStatusCode.Forbidden) }
-            var deactivated = false
-            var expired = false
-            val job = launch { api.accountDeactivated.first(); deactivated = true }
-            val other = launch { api.sessionExpired.first(); expired = true }
+            val deactivated = async { api.accountDeactivated.first() }
+            val expired = async { api.sessionExpired.first() }
+            runCurrent()
             assertFailsWith<AccountDeactivatedException> { api.request("/attractions") }
             // No refresh is tried: the token is fine, the account is not.
             assertEquals(1, rec.to("/attractions").size)
             assertEquals(0, rec.to("/application/o/token/").size)
             assertNull(store.tokens)
-            job.join()
-            assertTrue(deactivated)
+            deactivated.await()
             // The session ends through the account flow only, so the screen shows one message.
-            assertTrue(!expired)
-            other.cancel()
+            runCurrent()
+            assertTrue(!expired.isCompleted)
+            expired.cancel()
         }
     }
 
