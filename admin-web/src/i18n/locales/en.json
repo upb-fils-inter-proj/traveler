@@ -68,6 +68,7 @@
       "emailTaken": "This email address is already used by another account.",
       "accountDeactivated": "This account is deactivated. Reactivate it first.",
       "selfChange": "You cannot change your own role or deactivate your own account.",
+      "notAStaffAccount": "This account is not a Traveler staff account and cannot be changed here.",
       "badGateway": "The identity provider did not answer. Nothing was changed. Try again in a moment.",
       "notAPartner": "This account is not a partner account. Choose an account with the Partner role.",
       "storeExists": "This partner account already has a store.",

@@ -386,6 +386,23 @@ describe('StaffAccountsPage', () => {
       expect(rowOf(BOB.email).getByText('City Administrator')).toBeInTheDocument()
     })
 
+    it.each(['NOT_A_STAFF_ACCOUNT', 'PROTECTED_ACCOUNT'])('shows the message for %s', async (code) => {
+      mockList({
+        'PUT /admin/staff/s1/role': reply.problem(409, 'Not a staff account', undefined, code),
+      })
+      renderPage()
+      await loaded()
+
+      await user.click(button(`Change role of ${BOB.email}`))
+      const dialog = within(screen.getByRole('dialog'))
+      await user.selectOptions(dialog.getByLabelText('New role'), 'Partner')
+      await user.click(dialog.getByRole('button', { name: 'Change role' }))
+
+      expect(await dialog.findByRole('alert')).toHaveTextContent(
+        'This account is not a Traveler staff account and cannot be changed here.',
+      )
+    })
+
     it('deactivates an account only after confirming', async () => {
       const fetchMock = mockList({
         'PUT /admin/staff/s1/status': reply.json({ ...BOB, status: 'deactivated' }),

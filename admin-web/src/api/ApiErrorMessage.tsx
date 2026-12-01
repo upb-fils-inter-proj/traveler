@@ -5,6 +5,8 @@ const CODE_KEYS = {
   EMAIL_TAKEN: 'api.errors.emailTaken',
   ACCOUNT_DEACTIVATED: 'api.errors.accountDeactivated',
   SELF_CHANGE: 'api.errors.selfChange',
+  NOT_A_STAFF_ACCOUNT: 'api.errors.notAStaffAccount',
+  PROTECTED_ACCOUNT: 'api.errors.notAStaffAccount',
   NOT_A_PARTNER: 'api.errors.notAPartner',
   STORE_EXISTS: 'api.errors.storeExists',
   PARTNER_DEACTIVATED: 'api.errors.partnerDeactivated',
