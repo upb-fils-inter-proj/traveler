@@ -35,9 +35,6 @@ import ro.upb.traveler.admin.web.ApiErrors;
  * call carries an {@code Idempotency-Key} (the one of the caller, else a new one): a caller that
  * got the 502 sends the same key again and gets the first answer if the voucher was in fact used.
  *
- * <p>A partner whose store is deactivated cannot scan: 409 {@code STORE_DEACTIVATED}, before the
- * tourist backend is called. The partner's login is not touched.
- *
  * <p>A used voucher writes the audit row {@code voucher.redeem} with the voucher, the reward and
  * the store. The token is never written to the audit log or to the log.
  */
@@ -47,7 +44,6 @@ public class VoucherRedemptionService {
   static final String ACTION = "voucher.redeem";
   static final String ENTITY_TYPE = "voucher";
   static final String NO_STORE = "NO_STORE";
-  static final String STORE_DEACTIVATED = "STORE_DEACTIVATED";
   static final String UNAVAILABLE = "TOURIST_BACKEND_UNAVAILABLE";
 
   private static final Logger log = LoggerFactory.getLogger(VoucherRedemptionService.class);
@@ -74,9 +70,8 @@ public class VoucherRedemptionService {
 
   /**
    * @param idempotencyKey of the caller; a new one is made when null
-   * @throws org.springframework.web.ErrorResponseException 403 {@code NO_STORE}, 409 {@code
-   *     STORE_DEACTIVATED} (the tourist backend is not called), 409 with the code of the refusal,
-   *     502 {@code TOURIST_BACKEND_UNAVAILABLE}
+   * @throws org.springframework.web.ErrorResponseException 403 {@code NO_STORE}, 409 with the code
+   *     of the refusal, 502 {@code TOURIST_BACKEND_UNAVAILABLE}
    */
   public RedeemResponse redeem(String qrToken, String idempotencyKey, StaffUser actor) {
     Partner store =
@@ -86,11 +81,6 @@ public class VoucherRedemptionService {
                     HttpStatus.FORBIDDEN,
                     NO_STORE,
                     "Your account has no store yet. Ask Traveler Administration."));
-    if (!store.active()) {
-      // Same code and status as the other my-store refusals of a deactivated store.
-      throw ApiErrors.conflict(
-          STORE_DEACTIVATED, "Your store is deactivated, so vouchers cannot be scanned.");
-    }
     String key = idempotencyKey != null ? idempotencyKey : UUID.randomUUID().toString();
 
     RedeemResult result;

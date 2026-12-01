@@ -25,7 +25,6 @@ type Outcome =
   | { kind: 'wrongStore' }
   | { kind: 'invalid' }
   | { kind: 'noStore' }
-  | { kind: 'storeDeactivated' }
   | { kind: 'unavailable'; timedOut: boolean }
   | { kind: 'failed'; status: number }
 
@@ -49,8 +48,6 @@ function outcomeOf(error: ApiError): Outcome {
         return { kind: 'wrongStore' }
       case 'INVALID_VOUCHER':
         return { kind: 'invalid' }
-      case 'STORE_DEACTIVATED':
-        return { kind: 'storeDeactivated' }
     }
   }
   if (error.status === 403 && error.code === 'NO_STORE') return { kind: 'noStore' }
@@ -65,7 +62,6 @@ const TONES: Record<Outcome['kind'], 'good' | 'bad' | 'neutral'> = {
   wrongStore: 'bad',
   invalid: 'neutral',
   noStore: 'neutral',
-  storeDeactivated: 'neutral',
   unavailable: 'neutral',
   failed: 'neutral',
 }
@@ -120,10 +116,6 @@ function ResultScreen({
     case 'noStore':
       headline = t('scan.result.noStore')
       details = [t('scan.result.noStoreText')]
-      break
-    case 'storeDeactivated':
-      headline = t('scan.result.storeDeactivated')
-      details = [t('scan.result.storeDeactivatedText')]
       break
     case 'unavailable':
       headline = t('scan.result.unavailable')
