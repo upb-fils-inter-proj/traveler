@@ -17,6 +17,7 @@ import kotlin.test.assertTrue
 class ScanControllerTest {
     private val clock = FakeClock()
     private var fix: UserLocation? = fixAt(clock.now - 1_000, 6f)
+    private var allowed = true
     private val sent = mutableListOf<Pair<String, UserLocation>>()
     private var outcome: suspend () -> CheckInOutcome = { CheckInOutcome.Claimed(PELES_ID, 10, 30) }
     private val attractions = mapOf(
@@ -36,7 +37,43 @@ class ScanControllerTest {
             sent += c to f
             outcome()
         },
+        checkInAllowed = { allowed },
     )
+
+    @Test
+    fun aGoodFixIsNotEnoughWhileTheTrackerForbidsCheckIn() = runTest {
+        allowed = false
+        val c = controller()
+        assertEquals(LocationGate.NotAllowed, c.gate.value)
+        c.onCode(code)
+        testScheduler.runCurrent()
+        assertEquals(ScanState.WaitingForLocation(LocationGate.NotAllowed), c.state.value)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun theSameCodeIsSentAsSoonAsTheTrackerAllowsCheckIn() = runTest {
+        allowed = false
+        val c = controller()
+        c.onCode(code)
+        testScheduler.runCurrent()
+        allowed = true
+        assertIs<LocationGate.Ready>(c.refreshGate())
+        c.onCode(code)
+        testScheduler.runCurrent()
+        assertIs<ScanState.Success>(c.state.value)
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun dismissingTheWaitLooksForACodeAgain() = runTest {
+        allowed = false
+        val c = controller()
+        c.onCode(code)
+        testScheduler.runCurrent()
+        c.dismiss()
+        assertEquals(ScanState.Idle, c.state.value)
+    }
 
     @Test
     fun aSwitchedOffCheckInIsAnErrorThatCannotBeRetried() = runTest {

@@ -15,17 +15,25 @@ enum class FeatureKey(val wire: String) {
 
         /**
          * The feature that a call to [path] belongs to, or null when the path is not gated. A good answer on such a
-         * path shows that the feature works again. The marketplace, voucher and profile calls are added with their screens.
+         * path shows that the feature works again. The paths are those of the tourist backend (no prefix: the base URL is
+         * added by the client). `POST /vouchers` (redeem) belongs to the marketplace, `GET /me/vouchers` to the vouchers.
+         * Each path is matched whole or followed by `/`, so that a path with the same start (for example `/vouchers-x`) is not mapped.
+         * The longer path comes first (`/routes/current/alerts` before `/routes`).
          */
         fun forPath(path: String): FeatureKey? {
             val clean = path.substringBefore('?')
             return when {
-                clean == "/claims" || clean.startsWith("/claims/") -> Checkin
-                clean == "/routes/current/alerts" -> Alerts
-                clean == "/routes" || clean.startsWith("/routes/") -> Routes
+                isUnder(clean, "/claims") -> Checkin
+                isUnder(clean, "/routes/current/alerts") -> Alerts
+                isUnder(clean, "/routes") -> Routes
+                isUnder(clean, "/rewards") || isUnder(clean, "/vouchers") -> Marketplace
+                isUnder(clean, "/me/vouchers") -> Vouchers
+                isUnder(clean, "/me/profile") || isUnder(clean, "/me/phone") -> Profile
                 else -> null
             }
         }
+
+        private fun isUnder(path: String, prefix: String) = path == prefix || path.startsWith("$prefix/")
     }
 }
 

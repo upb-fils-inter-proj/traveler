@@ -75,7 +75,7 @@ sealed interface ScanState {
  *
  * - While a code is being decoded or sent, other codes are ignored. After a success the screen is done.
  * - The same code is ignored for [SAME_CODE_IGNORE_MS] after it was read; a different one is accepted at once.
- * - The latest fix must pass [locationGate]; if not, nothing is sent ([ScanState.WaitingForLocation]).
+ * - The latest fix must pass [locationGate] and the tracker must allow check-in (GPS state OK); if not, nothing is sent ([ScanState.WaitingForLocation]).
  *
  * Call it from the main thread. [lookup] finds an attraction of the cache by id (for names and distances).
  */
@@ -85,9 +85,11 @@ class ScanController(
     private val location: () -> UserLocation?,
     private val lookup: (String) -> MapAttraction?,
     private val claim: suspend (code: String, fix: UserLocation) -> CheckInOutcome,
+    /** `LocationTracker.checkInAllowed`: true only while the GPS state is OK. A fix that passes the gate is not enough without it. */
+    private val checkInAllowed: () -> Boolean = { true },
 ) {
     private val mutableState = MutableStateFlow<ScanState>(ScanState.Idle)
-    private val mutableGate = MutableStateFlow(locationGate(location(), clock.nowMillis()))
+    private val mutableGate = MutableStateFlow(currentGate())
     private var lastCode: String? = null
     private var lastCodeAt = 0L
 
@@ -97,7 +99,13 @@ class ScanController(
     val gate: StateFlow<LocationGate> = mutableGate.asStateFlow()
 
     /** Looks at the location again. The screen calls it when a fix arrives and every second (a fix gets old). */
-    fun refreshGate(): LocationGate = locationGate(location(), clock.nowMillis()).also { mutableGate.value = it }
+    fun refreshGate(): LocationGate = currentGate().also { mutableGate.value = it }
+
+    /** The gate of the fix, and then the GPS state of the tracker: while it is WEAK or LOST, nothing is sent. */
+    private fun currentGate(): LocationGate {
+        val gate = locationGate(location(), clock.nowMillis())
+        return if (gate is LocationGate.Ready && !checkInAllowed()) LocationGate.NotAllowed else gate
+    }
 
     /** A code was read by the camera. */
     fun onCode(code: String) {

@@ -125,7 +125,7 @@
     <string name="scan_permission_message">Traveler are nevoie de cameră ca să citească codul QR de la atracție. Deschide setările aplicației, permite accesul la cameră și revino aici.</string>
     <string name="scan_permission_settings">Deschide setările</string>
     <string name="scan_camera_error">Camera nu a putut fi pornită. Verifică dacă o folosește altă aplicație și încearcă din nou.</string>
-    <string name="scan_wait_location">Așteptăm o locație precisă. Scanarea este oprită până când poziția ta este suficient de exactă.</string>
+    <string name="scan_wait_location">Semnalul GPS este slab sau lipsește, așa că codul nu a fost trimis. Așteaptă un semnal mai bun sau mută-te într-un loc deschis, sub cerul liber; codul se scanează apoi automat.</string>
     <string name="scan_checking">Se verifică codul…</string>
     <string name="scan_success_title">Check-in reușit!</string>
     <string name="scan_success_points">+%1$d puncte</string>

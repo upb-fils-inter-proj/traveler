@@ -20,6 +20,9 @@ sealed interface LocationGate {
     /** The last fix is not accurate enough, or the platform did not tell its accuracy. */
     data object Weak : LocationGate
 
+    /** The fix looks usable, but the tracker says check-in is not allowed (its GPS state is WEAK or LOST). */
+    data object NotAllowed : LocationGate
+
     val ready: Boolean get() = this is Ready
 }
 
