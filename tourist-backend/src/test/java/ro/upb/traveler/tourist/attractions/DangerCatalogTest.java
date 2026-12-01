@@ -123,4 +123,54 @@ class DangerCatalogTest {
           assertThat(s.flagged()).isTrue();
         });
   }
+
+  @SuppressWarnings("unchecked")
+  private Map<Language, Catalog> patched() {
+    ArgumentCaptor<Map<Language, Catalog>> put = ArgumentCaptor.forClass(Map.class);
+    verify(cache).put(put.capture());
+    return put.getValue();
+  }
+
+  @Test
+  void aPatchedCopyHasAnotherVersionTagThanTheUnpatchedOne() {
+    serve(false, null, 100);
+    Catalog unpatched = catalogs.get(Language.RO);
+
+    danger.refresh(id, true, "Drum închis", 150);
+
+    Catalog flagged = patched().get(Language.RO);
+    assertThat(flagged.version()).isEqualTo(unpatched.version());
+    assertThat(unpatched.patchTag()).isZero();
+    assertThat(flagged.patchTag()).isBetween(1L, Catalog.MAX_PATCH_TAG);
+    assertThat(AttractionService.combine(flagged.version(), flagged.patchTag(), 0))
+        .isNotEqualTo(AttractionService.combine(unpatched.version(), unpatched.patchTag(), 0));
+    // The same content gives the same tag (stable across nodes and restarts) in both languages.
+    assertThat(patched().get(Language.EN).patchTag()).isEqualTo(flagged.patchTag());
+    assertThat(DangerCatalog.patchTag(flagged.attractions())).isEqualTo(flagged.patchTag());
+  }
+
+  @Test
+  void clearingGivesAnotherTagThanTheFlaggedCopy() {
+    serve(false, null, 100);
+    danger.refresh(id, true, "Drum închis", 150);
+    long flaggedTag = patched().get(Language.RO).patchTag();
+
+    org.mockito.Mockito.reset(cache);
+    serve(true, "Drum închis", 150);
+    danger.refresh(id, false, null, null);
+
+    assertThat(patched().get(Language.RO).patchTag()).isNotEqualTo(flaggedTag);
+  }
+
+  @Test
+  void freshStatesDropsTheCachedCopyButKeepsTheBackOff() {
+    serve(true, "Pericol", 80);
+
+    assertThat(danger.freshStates()).hasSize(1);
+
+    InOrder order = inOrder(catalogs);
+    order.verify(catalogs).expire();
+    order.verify(catalogs).get(Language.RO);
+    verify(catalogs, never()).evict();
+  }
 }

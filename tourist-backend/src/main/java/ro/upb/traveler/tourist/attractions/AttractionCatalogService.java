@@ -70,6 +70,16 @@ class AttractionCatalogService {
     backingOff = false;
   }
 
+  /**
+   * Drops the fresh copy but keeps the back-off after a failure: the next {@link #get} asks the
+   * admin backend unless it failed less than the back-off ago, in which case the last copy is
+   * served. Used by the danger reconciler (US-09), which runs every few seconds and must not hammer
+   * an admin backend that is down.
+   */
+  void expire() {
+    cache.evictFresh();
+  }
+
   private Catalog fallback(Language language, RuntimeException failure) {
     Optional<Catalog> last = cache.last(language);
     if (last.isPresent()) {

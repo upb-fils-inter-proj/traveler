@@ -11,10 +11,11 @@ import ro.upb.traveler.tourist.attractions.DangerCatalog;
 
 /**
  * The safety net for a flag the admin backend could not deliver (propagation {@code pending}):
- * every 30 seconds the catalogue (read as usual, at most once a minute from the admin backend) is
- * compared with the stored alerts, and every attraction whose danger state differs is applied the
- * same way as by the internal call. So a missed call is caught within about a minute, with the
- * points and the pushes.
+ * every 10 seconds the catalogue (read fresh, bypassing the 60 s cache) is compared with the stored
+ * alerts, and every attraction whose danger state differs is applied the same way as by the
+ * internal call. So a missed call is caught within about 20 seconds, with the points and the
+ * pushes. The read is one small catalogue request; while the admin backend is down the 10 s
+ * back-off and the circuit breaker of the admin client stop it from being asked again and again.
  */
 @Component
 public class DangerReconciler {
@@ -32,12 +33,12 @@ public class DangerReconciler {
   }
 
   @Scheduled(
-      fixedDelayString = "${traveler.danger.reconcile-interval:30s}",
-      initialDelayString = "${traveler.danger.reconcile-interval:30s}")
+      fixedDelayString = "${traveler.danger.reconcile-interval:10s}",
+      initialDelayString = "${traveler.danger.reconcile-interval:10s}")
   @SchedulerLock(name = "danger-reconciler", lockAtMostFor = "PT2M", lockAtLeastFor = "PT5S")
   public void reconcile() {
     try {
-      for (DangerCatalog.State state : catalog.states()) {
+      for (DangerCatalog.State state : catalog.freshStates()) {
         Optional<DangerRecorder.Stored> stored = recorder.stored(state.attractionId());
         if (differs(state, stored)) {
           log.info(

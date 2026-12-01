@@ -29,7 +29,7 @@ class DangerReconcilerTest {
   void aFlagTheTouristBackendNeverSawIsApplied() {
     UUID id = UUID.randomUUID();
     DangerCatalog.State flagged = state(id, true, "Pericol", 100);
-    when(catalog.states()).thenReturn(List.of(flagged));
+    when(catalog.freshStates()).thenReturn(List.of(flagged));
     when(recorder.stored(id)).thenReturn(Optional.empty());
 
     reconciler.reconcile();
@@ -40,7 +40,7 @@ class DangerReconcilerTest {
   @Test
   void aFlagThatIsAlreadyStoredIsLeftAlone() {
     UUID id = UUID.randomUUID();
-    when(catalog.states()).thenReturn(List.of(state(id, true, "Pericol", 100)));
+    when(catalog.freshStates()).thenReturn(List.of(state(id, true, "Pericol", 100)));
     when(recorder.stored(id))
         .thenReturn(Optional.of(new DangerRecorder.Stored(true, "Pericol", 100)));
 
@@ -92,12 +92,22 @@ class DangerReconcilerTest {
 
   @Test
   void noCatalogueAndFailuresDoNotEscape() {
-    when(catalog.states()).thenThrow(new CatalogUnavailableException(null));
+    when(catalog.freshStates()).thenThrow(new CatalogUnavailableException(null));
     reconciler.reconcile();
 
-    org.mockito.Mockito.doThrow(new IllegalStateException("boom")).when(catalog).states();
+    org.mockito.Mockito.doThrow(new IllegalStateException("boom")).when(catalog).freshStates();
     reconciler.reconcile();
 
     verify(service, never()).apply(any(DangerCatalog.State.class));
+  }
+
+  @Test
+  void readsTheCatalogueFreshNotThroughTheCache() {
+    when(catalog.freshStates()).thenReturn(List.of());
+
+    reconciler.reconcile();
+
+    verify(catalog).freshStates();
+    verify(catalog, never()).states();
   }
 }

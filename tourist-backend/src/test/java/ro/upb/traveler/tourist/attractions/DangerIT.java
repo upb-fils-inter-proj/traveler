@@ -194,6 +194,12 @@ class DangerIT {
 
   /** The catalogue of the fake admin backend, with the danger state of attraction a. */
   private void publishCatalogue(boolean flagged, String message, int radius) throws Exception {
+    answerCatalogue(flagged, message, radius);
+    dropCachedCatalogue();
+  }
+
+  /** Changes what the admin backend answers, but leaves the cached copy alone. */
+  private void answerCatalogue(boolean flagged, String message, int radius) throws Exception {
     InternalAttraction first = Fixtures.open(a, 45.3599, 25.5427, "Peleș", "Peles Castle");
     first.setPointValue(10);
     first.setDangerFlag(flagged);
@@ -204,7 +210,18 @@ class DangerIT {
     String catalogue = JSON.writeValueAsString(Fixtures.changes(7, first, second));
     ADMIN.answer(path ->
         path.startsWith("/internal/v1/attractions") ? Answer.json(catalogue) : Answer.status(404));
-    dropCachedCatalogue();
+  }
+
+  private long catalogueVersion() throws Exception {
+    Number version =
+        JsonPath.read(
+            mvc.perform(get("/attractions").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString(),
+            "$.version");
+    return version.longValue();
   }
 
   private void dropCachedCatalogue() {
@@ -445,6 +462,74 @@ class DangerIT {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.attractions[?(@.id == '" + a + "')].dangerFlag").value(true))
         .andExpect(jsonPath("$.attractions[?(@.id == '" + a + "')].dangerRadiusM").value(150));
+  }
+
+  @Test
+  void aPhoneWithThePreFlagVersionGetsTheFlagEvenWhenTheAdminBackendIsDown() throws Exception {
+    long before = catalogueVersion();
+    mvc.perform(
+            get("/attractions")
+                .param("version", String.valueOf(before))
+                .header(HttpHeaders.AUTHORIZATION, bearer()))
+        .andExpect(status().isNotModified());
+    ADMIN.answer(path -> Answer.status(500));
+
+    flag(a, true, "Drum închis").andExpect(status().isOk());
+
+    String flagged =
+        mvc.perform(
+                get("/attractions")
+                    .param("version", String.valueOf(before))
+                    .header(HttpHeaders.AUTHORIZATION, bearer()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.attractions[?(@.id == '" + a + "')].dangerFlag").value(true))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    long flaggedVersion = ((Number) JsonPath.read(flagged, "$.version")).longValue();
+    assertThat(flaggedVersion).isNotEqualTo(before);
+    // The phone that now holds the flagged version is current.
+    mvc.perform(
+            get("/attractions")
+                .param("version", String.valueOf(flaggedVersion))
+                .header(HttpHeaders.AUTHORIZATION, bearer()))
+        .andExpect(status().isNotModified());
+
+    // Clearing the flag, again with the admin backend down, changes the version again.
+    flag(a, false, null).andExpect(status().isOk());
+    String cleared =
+        mvc.perform(
+                get("/attractions")
+                    .param("version", String.valueOf(flaggedVersion))
+                    .header(HttpHeaders.AUTHORIZATION, bearer()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.attractions[?(@.id == '" + a + "')].dangerFlag").value(false))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(((Number) JsonPath.read(cleared, "$.version")).longValue())
+        .isNotEqualTo(flaggedVersion);
+  }
+
+  @Test
+  void theReconcilerPicksUpAPendingFlagWithoutWaitingForTheCatalogueCache() throws Exception {
+    route(touristId, new Object[] {a, 40}, new Object[] {b, 20});
+    // The 60 s copy of the unflagged catalogue is fresh and the admin call never arrived.
+    catalogueVersion();
+    assertThat(redis.hasKey(CatalogCache.freshKey(Language.RO))).isTrue();
+    answerCatalogue(true, "Drum închis", 150);
+
+    reconciler.reconcile();
+
+    assertThat(balance(touristId)).isEqualTo(40);
+    // And the clear is picked up the same way.
+    answerCatalogue(false, null, 150);
+    reconciler.reconcile();
+    assertThat(
+            count(
+                "select count(*) from danger_alerts where attraction_id = ? and cleared_at is not null",
+                a))
+        .isEqualTo(1);
   }
 
   @Test
