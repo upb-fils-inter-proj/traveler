@@ -90,6 +90,9 @@
     <string name="vouchers_empty_title">You have no vouchers yet</string>
     <string name="vouchers_empty_hint">Redeem points in the rewards marketplace and the voucher appears here.</string>
     <string name="vouchers_refresh_failed">The list could not be refreshed. Showing the last known data.</string>
+    <string name="wallet_saved_note">These vouchers are saved on this phone and were last updated on %1$s. Their status may be out of date: it is checked again when you are online.</string>
+    <string name="rewards_saved_note">The rewards and the balance are the ones saved on this phone on %1$s. Redeeming needs an internet connection.</string>
+    <string name="redeem_needs_connection">Redeeming needs a connection</string>
     <string name="map_first_run_title">Preparing the map</string>
     <string name="map_first_run_message">We are downloading the Sinaia attractions and the map of the centre. It takes a few seconds.</string>
     <string name="map_first_run_error">We could not download the attractions. Check your internet connection and try again.</string>

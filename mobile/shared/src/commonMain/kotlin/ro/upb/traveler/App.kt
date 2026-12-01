@@ -37,6 +37,7 @@ import org.jetbrains.compose.resources.stringResource
 import ro.upb.traveler.alerts.PushDispatcher
 import ro.upb.traveler.auth.AuthManager
 import ro.upb.traveler.auth.AuthState
+import ro.upb.traveler.data.MarketStore
 import ro.upb.traveler.market.MarketModule
 import ro.upb.traveler.market.TouristMarketBackend
 import ro.upb.traveler.market.VOUCHER_ID_ARG
@@ -91,15 +92,22 @@ fun App(auth: AuthManager, map: MapPlatform) {
             is AuthState.SignedIn -> key(current.session.profileComplete) {
                 val scope = rememberCoroutineScope()
                 val module = remember(current.session.userId) { MapModule(auth.api, map, current.session.userId, scope) }
-                // The claims of this user must not stay on the phone for the next one: the cache is cleared when the
-                // user leaves (sign-out, expired session, deleted account), but not when the activity is recreated.
-                DisposableEffect(module) {
+                val market = remember(current.session.userId) {
+                    MarketModule.forUser(current.session.userId) {
+                        MarketModule(TouristMarketBackend(auth.api), cache = MarketStore(map.database), userId = current.session.userId)
+                    }
+                }
+                // The claims, the vouchers and the rewards of this user must not stay on the phone for the next one: they
+                // are cleared when the user leaves (sign-out, expired session, deleted account), but not when the
+                // activity is recreated.
+                DisposableEffect(module, market) {
                     onDispose {
                         val now = auth.state.value
                         if (now !is AuthState.SignedIn || now.signingOut) {
                             module.cache.clear()
                             module.routes.clear()
                             module.clearAlerts()
+                            market.clear()
                         }
                     }
                 }
@@ -108,9 +116,7 @@ fun App(auth: AuthManager, map: MapPlatform) {
                     startRoute = if (current.session.profileComplete) TopLevelDestination.start.route else COMPLETE_PROFILE_ROUTE,
                     signingOut = current.signingOut,
                     map = module,
-                    market = remember(current.session.userId) {
-                        MarketModule.forUser(current.session.userId) { MarketModule(TouristMarketBackend(auth.api)) }
-                    },
+                    market = market,
                 )
             }
         }
@@ -200,12 +206,20 @@ private fun MainScaffold(auth: AuthManager, startRoute: String, signingOut: Bool
                         )
                     }
                     composable(TopLevelDestination.Marketplace.route) {
-                        FeatureGate(FeatureKey.Marketplace) {
+                        // While the marketplace is off, the rewards that the phone has are still shown (nothing can be redeemed).
+                        FeatureGate(
+                            key = FeatureKey.Marketplace,
+                            unavailable = { reason -> MarketplaceScreen(market, onVoucherIssued = {}, backendOff = reason) },
+                        ) {
                             MarketplaceScreen(market, onVoucherIssued = { navController.navigate(voucherRoute(it)) })
                         }
                     }
                     composable(TopLevelDestination.Vouchers.route) {
-                        FeatureGate(FeatureKey.Vouchers) {
+                        // While the voucher service is off, the vouchers that the phone has are still shown with their QR code.
+                        FeatureGate(
+                            key = FeatureKey.Vouchers,
+                            unavailable = { reason -> VouchersScreen(market, onOpenVoucher = { navController.navigate(voucherRoute(it)) }, backendOff = reason) },
+                        ) {
                             VouchersScreen(market, onOpenVoucher = { navController.navigate(voucherRoute(it)) })
                         }
                     }
@@ -214,9 +228,8 @@ private fun MainScaffold(auth: AuthManager, startRoute: String, signingOut: Bool
                         arguments = listOf(navArgument(VOUCHER_ID_ARG) { type = NavType.StringType }),
                     ) { entry ->
                         val id = entry.arguments?.read { getString(VOUCHER_ID_ARG) }.orEmpty()
-                        FeatureGate(FeatureKey.Vouchers) {
-                            VoucherScreen(market, id, onBack = { navController.popBackStack() })
-                        }
+                        // No gate: the QR code is drawn from data that the phone has and calls nothing, so it also works offline.
+                        VoucherScreen(market, id, onBack = { navController.popBackStack() })
                     }
                     composable(TopLevelDestination.Profile.route) {
                         // The push token is deleted first, while the session still exists.

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,10 +43,12 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import ro.upb.traveler.api.RewardDto
+import ro.upb.traveler.features.FeatureReason
 import ro.upb.traveler.market.CatalogueState
 import ro.upb.traveler.market.MarketModule
 import ro.upb.traveler.market.RedeemError
 import ro.upb.traveler.market.RedeemState
+import ro.upb.traveler.market.formatDateTime
 import ro.upb.traveler.market.missingPoints
 import ro.upb.traveler.market.needsStoreChoice
 import ro.upb.traveler.resources.Res
@@ -78,6 +81,8 @@ import ro.upb.traveler.resources.redeem_missing_points
 import ro.upb.traveler.resources.redeem_pick_store
 import ro.upb.traveler.resources.redeem_pick_store_required
 import ro.upb.traveler.resources.reward_valid_days
+import ro.upb.traveler.resources.redeem_needs_connection
+import ro.upb.traveler.resources.rewards_saved_note
 import ro.upb.traveler.resources.try_again
 
 /**
@@ -86,8 +91,14 @@ import ro.upb.traveler.resources.try_again
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MarketplaceScreen(module: MarketModule, onVoucherIssued: (voucherId: String) -> Unit, modifier: Modifier = Modifier) {
-    LaunchedEffect(module) { module.load() }
+fun MarketplaceScreen(
+    module: MarketModule,
+    onVoucherIssued: (voucherId: String) -> Unit,
+    modifier: Modifier = Modifier,
+    backendOff: FeatureReason? = null,
+) {
+    // With the marketplace switched off, only the rewards that the phone has are shown, and nothing is requested.
+    LaunchedEffect(module, backendOff) { if (backendOff == null) module.load() else module.showSavedRewards() }
     val catalogue by module.catalogue.collectAsState()
     val redeem by module.redeem.collectAsState()
 
@@ -107,7 +118,7 @@ fun MarketplaceScreen(module: MarketModule, onVoucherIssued: (voucherId: String)
         if (current is CatalogueState.Ready) BalanceCard(current.balance)
         PullToRefreshBox(
             isRefreshing = (current as? CatalogueState.Ready)?.refreshing == true,
-            onRefresh = module::refresh,
+            onRefresh = if (backendOff == null) module::refresh else module::showSavedRewards,
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
             LazyColumn(
@@ -117,14 +128,18 @@ fun MarketplaceScreen(module: MarketModule, onVoucherIssued: (voucherId: String)
             ) {
                 when (current) {
                     CatalogueState.Loading -> item { LoadingBlock(Res.string.market_loading) }
-                    is CatalogueState.Failed -> item { ErrorBlock(current.error, onRetry = module::reload) }
+                    is CatalogueState.Failed ->
+                        if (backendOff != null) item { FeatureUnavailable(backendOff, Modifier.heightIn(min = 240.dp)) }
+                        else item { ErrorBlock(current.error, onRetry = module::reload) }
                     is CatalogueState.Ready -> {
-                        current.refreshError?.let { item { StaleBanner(Res.string.market_refresh_failed) } }
+                        val savedAt = current.savedAtMillis
+                        if (savedAt != null) item { SavedDataNote(stringResource(Res.string.rewards_saved_note, formatDateTime(savedAt))) }
+                        else current.refreshError?.let { item { StaleBanner(Res.string.market_refresh_failed) } }
                         if (current.rewards.isEmpty()) {
                             item { EmptyBlock(Res.string.market_empty_title, Res.string.market_empty_hint) }
                         }
                         items(current.rewards, key = { it.id }) { reward ->
-                            RewardCard(reward, current.balance, onRedeem = { module.startRedeem(reward) })
+                            RewardCard(reward, current.balance, fromPhone = current.fromPhone, onRedeem = { module.startRedeem(reward) })
                         }
                     }
                 }
@@ -146,7 +161,7 @@ private fun BalanceCard(balance: Int) {
 }
 
 @Composable
-private fun RewardCard(reward: RewardDto, balance: Int, onRedeem: () -> Unit) {
+private fun RewardCard(reward: RewardDto, balance: Int, fromPhone: Boolean, onRedeem: () -> Unit) {
     val missing = reward.missingPoints(balance)
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -170,7 +185,20 @@ private fun RewardCard(reward: RewardDto, balance: Int, onRedeem: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(4.dp))
-            if (missing == 0) {
+            if (fromPhone) {
+                // A saved list is old and redeeming needs the backend: the button is off, with the reason next to it.
+                val reason = stringResource(Res.string.redeem_needs_connection)
+                val unavailable = stringResource(Res.string.redeem_button_unavailable)
+                Button(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        contentDescription = unavailable
+                        stateDescription = reason
+                    },
+                ) { Text(stringResource(Res.string.redeem_button)) }
+                Text(reason, style = MaterialTheme.typography.bodyMedium)
+            } else if (missing == 0) {
                 Button(onClick = onRedeem, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.redeem_button)) }
             } else {
                 // The reason is part of the button for screen readers, and also written under it.

@@ -28,6 +28,7 @@ import org.jetbrains.compose.resources.stringResource
 import ro.upb.traveler.api.VoucherDto
 import ro.upb.traveler.market.MarketModule
 import ro.upb.traveler.market.VoucherStatus
+import ro.upb.traveler.market.VouchersState
 import ro.upb.traveler.market.formatDateTime
 import ro.upb.traveler.market.statusAt
 import ro.upb.traveler.resources.Res
@@ -39,6 +40,7 @@ import ro.upb.traveler.resources.voucher_show_staff
 import ro.upb.traveler.resources.voucher_spent
 import ro.upb.traveler.resources.voucher_store
 import ro.upb.traveler.resources.voucher_valid_until
+import ro.upb.traveler.resources.wallet_saved_note
 
 /** The QR code of a voucher, for the store staff to scan. */
 @Composable
@@ -56,13 +58,13 @@ fun VoucherScreen(module: MarketModule, voucherId: String, onBack: () -> Unit, m
                 textAlign = TextAlign.Center,
             )
         } else {
-            VoucherContent(voucher, module.nowMillis(), Modifier.padding(top = 48.dp))
+            VoucherContent(voucher, module.nowMillis(), (list as? VouchersState.Ready)?.savedAtMillis, Modifier.padding(top = 48.dp))
         }
     }
 }
 
 @Composable
-private fun VoucherContent(voucher: VoucherDto, nowMillis: Long, modifier: Modifier = Modifier) {
+private fun VoucherContent(voucher: VoucherDto, nowMillis: Long, savedAtMillis: Long?, modifier: Modifier = Modifier) {
     // Only a valid voucher shows its code.
     val token = voucher.qrToken?.takeIf { voucher.statusAt(nowMillis) == VoucherStatus.Issued }
     Column(
@@ -77,6 +79,8 @@ private fun VoucherContent(voucher: VoucherDto, nowMillis: Long, modifier: Modif
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )
+        // The voucher comes from the phone: it is shown the same, with a note that its status may be old.
+        if (savedAtMillis != null) SavedDataNote(stringResource(Res.string.wallet_saved_note, formatDateTime(savedAtMillis)))
         if (token != null) {
             // The screen stays on while the staff scans the code.
             KeepScreenOn()

@@ -582,10 +582,37 @@ closes, the balance and the voucher list are loaded again too.
 
 The key lives in memory only. If the app is killed while a request has no
 answer, the next attempt has a new key: the voucher list then shows whether
-the first one went through. The voucher list is not stored on the phone yet,
-so the QR code of a voucher needs a connection the first time it is opened in
-a session (the spec asks for an offline wallet: see the open points of the
-story).
+the first one went through.
+
+### Offline wallet and last data
+
+The vouchers and the rewards list are kept on the phone (`data/MarketStore.kt`, the tables of
+`Market.sq`, the same SQLDelight database as the attraction cache), so a voucher QR can be shown in
+a store without signal and the marketplace keeps showing the last rewards.
+
+- **What is saved.** After every good `GET /me/vouchers` the whole list is replaced (code, QR token,
+  reward name, store with address, points spent, status, issue, validity and use dates). After every
+  redemption the new voucher is added at once, next to the saved ones. After every good `GET /rewards`
+  the balance and the rewards with their stores are replaced. Nothing else is stored: no profile, no
+  claims, no idempotency keys. The `qrToken` is stored as the backend sent it, in the private
+  database of the app (not encrypted separately, like the rest of the cache).
+- **When it is shown.** When a load fails (no connection, 5xx, 503 `FEATURE_UNAVAILABLE`) and the
+  screen has no newer data, `MarketModule` shows the saved copy (`Ready.savedAtMillis` is set). With
+  nothing saved the error and "Try again" stay, as before. A copy saved by another user is never
+  shown. A list that came from the backend and fails to refresh stays on screen with the old banner.
+- **Notes.** Saved vouchers have a note with the time of the last update and a warning that the status
+  may be out of date, on the list and on the QR screen. The phone never changes a status by itself,
+  except that a voucher whose `expiresAt` has passed is shown as expired and its QR is hidden, as with
+  live data. The saved rewards show the balance with the same kind of note.
+- **Redeeming.** Redeeming needs the backend: while the rewards come from the phone, every redeem
+  button is disabled and says so, and `startRedeem` does nothing.
+- **Feature switched off.** If `GET /features` turns the vouchers or the marketplace off, the tabs
+  still show the saved data (nothing is requested) instead of the "unavailable" placeholder; with
+  nothing saved they show the placeholder. The QR screen is not behind the flag: it draws the code
+  from data the phone already has.
+- **Sign-out.** The saved vouchers and rewards (and the copy on screen) are deleted at sign-out, when
+  the session ends and after the deletion of the account, in the same place as the attraction cache
+  and the route (`MarketModule.clear()`, called from `App.kt`).
 
 ### QR code
 
@@ -624,9 +651,12 @@ position, the name and the claimed state (`RouteStore`).
 
 `alert_cursor` (one row) holds the `since` of the danger alert poll (`AlertCursorStore`).
 
-The schema has version 4. `1.sqm` migrates the skeleton database (version 1): it adds
+`saved_voucher` with `wallet_state` (user and time of the save) and `saved_reward` with `rewards_state`
+(user, balance, time) hold the offline wallet (`MarketStore`, see [Offline wallet](#offline-wallet-and-last-data)).
+
+The schema has version 5. `1.sqm` migrates the skeleton database (version 1): it adds
 `claimed`, the language and the user of the cache, and the `photo` table, and keeps
-the rows. `2.sqm` adds the two route tables, `3.sqm` the alert cursor. When the schema changes, change the `.sq` files and add the next `.sqm`
+the rows. `2.sqm` adds the two route tables, `3.sqm` the alert cursor, `4.sqm` the wallet tables. When the schema changes, change the `.sq` files and add the next `.sqm`
 file; `MigrationTest` shows how to test it.
 
 ## Dependency locking
