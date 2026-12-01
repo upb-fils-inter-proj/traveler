@@ -97,6 +97,8 @@ traveler:
   account:
     deletion-grace-period: ${TRAVELER_ACCOUNT_DELETION_GRACE_PERIOD:7d}
     export-retention: ${TRAVELER_ACCOUNT_EXPORT_RETENTION:7d}
+    identity-deletion-warn-after: ${TRAVELER_ACCOUNT_IDENTITY_DELETION_WARN_AFTER:3d}
+    identity-deletion-read-timeout: ${TRAVELER_ACCOUNT_IDENTITY_DELETION_READ_TIMEOUT:15s}
 
 # Circuit breakers (Resilience4j) on the calls to the admin backend, the object storage and the
 # SMS provider. After failures the breaker opens and calls fail at once; after 30 s two trial calls

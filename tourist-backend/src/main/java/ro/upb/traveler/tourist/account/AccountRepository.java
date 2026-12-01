@@ -140,14 +140,48 @@ class AccountRepository {
 
   /**
    * Deletes the account; every table that references it deletes its rows through the foreign keys'
-   * cascades. Only an account with a deletion request is deleted.
+   * cascades. Only an account with a deletion request is deleted. In the same statement (so, in one
+   * transaction) the OIDC subject goes into pending_identity_deletions, because the identity at
+   * authentik is deleted afterwards and its subject would otherwise be lost with the row.
    */
   boolean erase(UUID id) {
-    return jdbc.sql("delete from app_users where id = :id and deletion_requested_at is not null")
+    return jdbc.sql(
+                """
+                with gone as (
+                  delete from app_users where id = :id and deletion_requested_at is not null
+                  returning oidc_subject
+                ), queued as (
+                  insert into pending_identity_deletions (oidc_subject)
+                  select oidc_subject from gone
+                  on conflict do nothing
+                )
+                select count(*) from gone
+                """)
             .param("id", id)
-            .update()
+            .query(Long.class)
+            .single()
         > 0;
   }
+
+  /** Subjects whose identity at authentik is still to be deleted, oldest first. */
+  List<PendingIdentity> pendingIdentities() {
+    return jdbc.sql(
+            "select oidc_subject, queued_at from pending_identity_deletions order by queued_at")
+        .query((rs, n) ->
+            new PendingIdentity(
+                rs.getString("oidc_subject"),
+                rs.getObject("queued_at", OffsetDateTime.class).toInstant()))
+        .list();
+  }
+
+  /** The identity is deleted (or can never be): forget the subject. */
+  void forgetIdentity(String subject) {
+    jdbc.sql("delete from pending_identity_deletions where oidc_subject = :subject")
+        .param("subject", subject)
+        .update();
+  }
+
+  record PendingIdentity(String subject, Instant queuedAt) {}
 
   private static AccountSummary map(ResultSet rs) throws SQLException {
     OffsetDateTime lastLogin = rs.getObject("last_login_at", OffsetDateTime.class);
