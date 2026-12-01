@@ -284,6 +284,12 @@ with emails under `@test.traveller.invalid`:
 | `traveler-test-city-admin` | city_admin | Traveler admin |
 | `traveler-test-traveler-admin` | traveler_admin | Traveler admin |
 
+The three staff test users live in the authentik path `users/traveler-staff`, so staff
+management in the admin application can manage them (role, deactivation, setup
+link); the test tourist lives in `users/traveler-test` and cannot be managed there.
+After this changed, apply the blueprint again on an existing server
+(`ak apply_blueprint custom/test-users.yaml`) so the path of the users is updated.
+
 The passwords come from `TEST_TOURIST_PASSWORD`, `TEST_PARTNER_PASSWORD`,
 `TEST_CITY_ADMIN_PASSWORD` and `TEST_TRAVELER_ADMIN_PASSWORD` in `.env`. The
 blueprint sets them each time it is applied, so a changed value takes effect
