@@ -575,3 +575,27 @@ tr.status-removed td {
   flex-wrap: wrap;
   gap: 0 1.5rem;
 }
+
+.feature-banner {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  color: #7a2e0e;
+  background: #fffaeb;
+  border: 1px solid #fedf89;
+  border-radius: 0.375rem;
+}
+
+.feature-notice {
+  margin: 0.5rem 0;
+  color: #7a2e0e;
+}
+
+.feature-disabled {
+  display: inline-block;
+  padding: 0.375rem 0.875rem;
+  color: #52606d;
+  cursor: not-allowed;
+  background: #f0f4f8;
+  border: 1px dashed #9aa5b1;
+  border-radius: 999px;
+}

@@ -1,4 +1,6 @@
 import { type ChangeEvent, useEffect, useId, useState } from 'react'
+import FeatureNotice from '../features/FeatureNotice.tsx'
+import { useFeature } from '../features/useFeature.ts'
 import { useTranslation } from 'react-i18next'
 import ApiErrorMessage from '../api/ApiErrorMessage.tsx'
 import {
@@ -163,6 +165,7 @@ function PhotoActions({ attraction, onChange }: ActionProps) {
   }
 
   const removed = attraction.status === 'removed'
+  const photos = useFeature('photos')
 
   return (
     <section className="action-group">
@@ -190,9 +193,10 @@ function PhotoActions({ attraction, onChange }: ActionProps) {
             type="file"
             accept="image/*"
             aria-describedby={hintId}
-            disabled={busy}
+            disabled={busy || !photos.enabled}
             onChange={(event) => void upload(event)}
           />
+          <FeatureNotice message={photos.message} />
         </div>
       )}
       {busy && <p role="status">{t('attractions.photo.uploading')}</p>}

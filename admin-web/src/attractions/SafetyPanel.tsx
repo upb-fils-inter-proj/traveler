@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import FeatureNotice from '../features/FeatureNotice.tsx'
+import { useFeature } from '../features/useFeature.ts'
 import { useTranslation } from 'react-i18next'
 import ApiErrorMessage from '../api/ApiErrorMessage.tsx'
 import type { Attraction } from '../api/attractions.ts'
@@ -30,6 +32,7 @@ export default function SafetyPanel({ attraction, onChange }: SafetyPanelProps) 
   const [outcome, setOutcome] = useState<Outcome | null>(null)
 
   const removed = attraction.status === 'removed'
+  const danger = useFeature('danger')
 
   const send = async (input: DangerInput) => {
     const result = await setAttractionDanger(api, attraction.id, input)
@@ -80,12 +83,13 @@ export default function SafetyPanel({ attraction, onChange }: SafetyPanelProps) 
         {resultText && <p className="success">{resultText}</p>}
       </div>
       {error && <ApiErrorMessage error={error} />}
+      <FeatureNotice message={danger.message} />
       {!removed && !confirmRemove && (
         <div className="button-row">
           <button
             type="button"
             className="danger"
-            disabled={busy}
+            disabled={busy || !danger.enabled}
             onClick={() => setDialogOpen(true)}
           >
             {attraction.dangerFlag ? t('danger.edit') : t('danger.flag')}
@@ -94,7 +98,7 @@ export default function SafetyPanel({ attraction, onChange }: SafetyPanelProps) 
             <button
               type="button"
               className="secondary"
-              disabled={busy}
+              disabled={busy || !danger.enabled}
               onClick={() => {
                 setError(null)
                 setConfirmRemove(true)

@@ -1,3 +1,5 @@
+import { notifyFeatureUnavailable } from '../features/unavailable.ts'
+
 /** One problem with a field of the request, as the backend reports it. */
 export interface FieldError {
   field: string
@@ -37,6 +39,9 @@ export class ApiError extends Error {
     this.properties = problem.properties ?? {}
   }
 }
+
+/** The code of a 503 that says a feature is switched off (the flags are read again at once). */
+export const FEATURE_UNAVAILABLE = 'FEATURE_UNAVAILABLE'
 
 export function toApiError(error: unknown): ApiError {
   return error instanceof ApiError ? error : new ApiError(0)
@@ -110,7 +115,14 @@ export function createApiClient(getAccessToken: () => string | undefined): ApiCl
       if (init.signal?.aborted) throw error
       throw new ApiError(0)
     }
-    if (!response.ok) throw await readError(response)
+    if (!response.ok) {
+      const error = await readError(response)
+      if (error.status === 503 && error.code === FEATURE_UNAVAILABLE) {
+        const feature = error.properties.feature
+        notifyFeatureUnavailable(typeof feature === 'string' ? feature : null)
+      }
+      throw error
+    }
     return response
   }
 

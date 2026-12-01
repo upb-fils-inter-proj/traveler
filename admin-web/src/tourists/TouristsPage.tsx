@@ -2,13 +2,34 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApiClient, useResource } from '../api/hooks.ts'
 import { listTourists, type Tourist } from '../api/tourists.ts'
+import FeatureNotice from '../features/FeatureNotice.tsx'
+import { useFeature } from '../features/useFeature.ts'
 import '../stats/stats.css'
 import TouristError from './TouristError.tsx'
 import TouristStatusDialog from './TouristStatusDialog.tsx'
 import { touristName } from './touristName.ts'
 
-/** Finds tourist accounts and deactivates or reactivates them. Shows the minimum personal data. */
+/**
+ * Finds tourist accounts and deactivates or reactivates them. Shows the minimum personal data.
+ * The accounts come from the tourist backend, so while the users feature is off the page only
+ * says why.
+ */
 export default function TouristsPage() {
+  const { t } = useTranslation()
+  const users = useFeature('users')
+  const headingId = useId()
+  if (!users.enabled) {
+    return (
+      <section aria-labelledby={headingId}>
+        <h2 id={headingId}>{t('tourists.title')}</h2>
+        <FeatureNotice message={users.message} />
+      </section>
+    )
+  }
+  return <TouristsContent />
+}
+
+function TouristsContent() {
   const { t, i18n } = useTranslation()
   const api = useApiClient()
   const headingId = useId()
