@@ -10,14 +10,20 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Redis copies of the rewards: {@code cache:rewards} lives 60 seconds, {@code cache:rewards:last}
+ * Redis copies of the rewards: {@code cache:rewards} lives 30 seconds, {@code cache:rewards:last}
  * never expires and is the fallback while the admin backend is down. When Redis cannot be reached
  * every method logs a warning and acts as a miss.
  */
 @Component
 class RewardCache {
 
-  static final Duration TTL = Duration.ofSeconds(60);
+  /**
+   * Short, so that a reward removed at the admin side is gone from the list and refused at
+   * redemption well within 1 minute (AC-50, US-08). A refresh is one full {@code GET
+   * /internal/v1/rewards} per 30 seconds, shared by all instances through Redis.
+   */
+  static final Duration TTL = Duration.ofSeconds(30);
+
   static final String FRESH_KEY = "cache:rewards";
   static final String LAST_KEY = "cache:rewards:last";
 
@@ -31,7 +37,7 @@ class RewardCache {
     this.objectMapper = objectMapper;
   }
 
-  /** The copy younger than 60 seconds. */
+  /** The copy younger than 30 seconds. */
   Optional<RewardCatalog> fresh() {
     return read(FRESH_KEY);
   }
@@ -41,7 +47,7 @@ class RewardCache {
     return read(LAST_KEY);
   }
 
-  /** Stores a new copy, as fresh (60 s) and as last (no expiry). */
+  /** Stores a new copy, as fresh (30 s) and as last (no expiry). */
   void put(RewardCatalog catalog) {
     try {
       String json = objectMapper.writeValueAsString(catalog);

@@ -11,7 +11,7 @@ import ro.upb.traveler.tourist.adminclient.model.RewardChanges;
 
 /**
  * The rewards of the marketplace, with the same rules as the attraction catalogue: a copy younger
- * than 60 seconds is served from Redis; otherwise every reward is fetched from the admin backend
+ * than 30 seconds is served from Redis; otherwise every reward is fetched from the admin backend
  * ({@code GET /internal/v1/rewards} without {@code since}: a full copy needs no merging) and
  * cached. When the admin backend fails, the last copy ever received is served and a warning is
  * logged; only when there is none the request fails ({@link RewardsUnavailableException}). After a
