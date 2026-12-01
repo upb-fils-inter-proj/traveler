@@ -13,7 +13,7 @@ import ro.upb.traveler.tourist.resilience.Breakers;
  * admin backend     status call + adminBackend breaker    none              catalogue and rewards are served from their last copy
  * redis             ping                                  none              falls back to the database
  * object storage    bucket check + objectStorage breaker  none              only the photo endpoint answers 503 (no "photos" key)
- * sms provider      smsProvider breaker                   profile           a phone number cannot be verified
+ * sms provider      smsProvider breaker                   profile           no code can be sent, the profile cannot be saved
  * push provider     (not watched)                         none              alerts are polled, push is a bonus
  * database          flags cannot be read                  all               see FeatureFlagService; the backend is unhealthy then anyway
  * </pre>
