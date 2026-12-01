@@ -89,6 +89,21 @@ class AuthManagerTest {
         )
     }
 
+    /**
+     * For the sign-out tests that check the calls that were sent. The mock server answers on a real thread, while the
+     * time limits of the sign-out would run on virtual time, which jumps ahead while the test only waits: a limit could
+     * end a call before it was sent (flaky failures with 0 requests). These tests run the manager on a real dispatcher;
+     * the limits themselves are tested with a server that never answers.
+     */
+    private suspend fun onRealDispatcher(block: suspend (CoroutineScope) -> Unit) {
+        val real = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        try {
+            block(real)
+        } finally {
+            real.cancel()
+        }
+    }
+
     private fun stored(ageDays: Long = 1, accessValidMs: Long = 600_000) =
         StoredTokens("stored-access", clock.now + accessValidMs, "stored-refresh", clock.now - ageDays * DAY)
 
@@ -259,34 +274,29 @@ class AuthManagerTest {
 
     @Test
     fun logoutRevokesEndsTheSessionAndDeletesTheTokens() = runTest {
-        store.tokens = stored()
-        val m = manager().also { it.start() }
-        assertIs<AuthState.SignedIn>(m.settled())
-        m.logout()
-        assertEquals(AuthState.SignedOut(), m.state.first { it is AuthState.SignedOut })
-        assertEquals("stored-refresh", rec.to("/application/o/revoke/").single().formBody()["token"])
-        assertEquals("Bearer stored-access", rec.to("/auth/logout").single().headers[HttpHeaders.Authorization])
-        assertNull(store.tokens)
+        onRealDispatcher { scope ->
+            store.tokens = stored()
+            val m = manager(scope).also { it.start() }
+            assertIs<AuthState.SignedIn>(m.settled())
+            m.logout()
+            assertEquals(AuthState.SignedOut(), m.state.first { it is AuthState.SignedOut })
+            assertEquals("stored-refresh", rec.to("/application/o/revoke/").single().formBody()["token"])
+            assertEquals("Bearer stored-access", rec.to("/auth/logout").single().headers[HttpHeaders.Authorization])
+            assertNull(store.tokens)
+        }
     }
 
     @Test
     fun logoutRunsTheStepBeforeSignOutBeforeTheSessionIsEnded() = runTest {
-        // The mock server answers on a real thread, while the time limits of the sign-out would run on virtual time,
-        // which jumps ahead while the test waits: the limit could end the logout call before it was sent (a flaky
-        // failure with 0 logout requests). This test is about the order, not the limit (tested below), so the manager
-        // runs on a real dispatcher here.
-        val real = CoroutineScope(Dispatchers.Default + SupervisorJob())
-        try {
+        onRealDispatcher { scope ->
             store.tokens = stored()
-            val m = manager(real).also { it.start() }
+            val m = manager(scope).also { it.start() }
             m.settled()
             var requestsSeenByTheStep = -1
             m.logout(beforeSignOut = { requestsSeenByTheStep = rec.to("/auth/logout").size })
             m.state.first { it is AuthState.SignedOut }
             assertEquals(0, requestsSeenByTheStep)
             assertEquals(1, rec.to("/auth/logout").size)
-        } finally {
-            real.cancel()
         }
     }
 
