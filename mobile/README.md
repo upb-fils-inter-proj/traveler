@@ -408,7 +408,7 @@ if (!redeem.isEnabled) Text(stringResource(Res.string.feature_unavailable_title)
   around the sign-out button, which must always work. `FeatureBanner(listOf(FeatureKey.Profile))` is already shown on the profile tab.
 - Calls of those screens must go through `ApiClient`, so that a 503 `FEATURE_UNAVAILABLE` is reported by itself; catch
   `FeatureUnavailableException` where the call is made and show the same "temporarily unavailable" text, not an error. To let a good
-  answer end the local state, add the paths to `FeatureKey.forPath` (for example `/rewards/...` to `Marketplace`).
+  answer end the local state, `FeatureKey.forPath` maps the paths of the backend (`/claims`, `/routes`, `/routes/current/alerts`, `/rewards` and `POST /vouchers` to `Marketplace`, `/me/vouchers` to `Vouchers`, `/me/profile` and `/me/phone/...` to `Profile`); a new gated path is added there, and the longer path goes first.
 - A new gated screen or button adds its text in both languages to `composeResources` and, for a banner, a case in `FeatureKey.bannerRes()`.
 
 ### Photos
