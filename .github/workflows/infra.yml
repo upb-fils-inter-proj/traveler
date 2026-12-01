@@ -34,7 +34,7 @@ jobs:
 
       - name: Create throwaway certificates
         run: |
-          for gateway in tourist admin; do
+          for gateway in edge tourist admin; do
             mkdir -p "certs/$gateway"
             openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=localhost" \
               -keyout "certs/$gateway/privkey.pem" -out "certs/$gateway/fullchain.pem"
@@ -54,3 +54,14 @@ jobs:
               nginx:1.28-alpine \
               sh -c '/docker-entrypoint.d/20-envsubst-on-templates.sh && nginx -t'
           done
+
+      - name: Check the Nginx configuration of the edge proxy
+        run: |
+          docker run --rm \
+            -e "TOURIST_SERVER_NAME=tourist.example.test" \
+            -e "ADMIN_SERVER_NAME=admin.example.test" \
+            -e "AUTHENTIK_SERVER_NAME=auth.example.test" \
+            -v "$PWD/nginx/templates/edge.conf.template:/etc/nginx/templates/default.conf.template:ro" \
+            -v "$PWD/certs/edge:/etc/nginx/certs:ro" \
+            nginx:1.28-alpine \
+            sh -c '/docker-entrypoint.d/20-envsubst-on-templates.sh && nginx -t'

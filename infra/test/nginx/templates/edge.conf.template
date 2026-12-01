@@ -1,0 +1,99 @@
+# The one entry point of the test environment: routes each public host name to
+# the tourist gateway, the admin gateway or authentik. A tunnel or a load balancer
+# sends every host name to this proxy, so no other port is published. When the
+# container starts, the Nginx image replaces the names in braces below with the
+# values of the environment variables.
+
+# The containers behind this proxy get new addresses when they are recreated, so
+# their names are looked up again through Docker's DNS instead of once at start.
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+# Behind a tunnel on the same host, the client address is in X-Forwarded-For. Only
+# the loopback interface and Docker's networks are trusted to set it.
+set_real_ip_from 127.0.0.1;
+set_real_ip_from 10.0.0.0/8;
+set_real_ip_from 172.16.0.0/12;
+real_ip_header X-Forwarded-For;
+real_ip_recursive on;
+
+# The gateways take the client address from X-Real-IP, for their rate limits, and
+# put it in X-Forwarded-For themselves.
+proxy_set_header Host $host;
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-For "";
+proxy_set_header X-Forwarded-Proto https;
+proxy_http_version 1.1;
+proxy_connect_timeout 3s;
+
+# The gateways use self-signed certificates inside the Docker network.
+proxy_ssl_server_name on;
+proxy_ssl_name $host;
+proxy_ssl_verify off;
+
+ssl_certificate     /etc/nginx/certs/fullchain.pem;
+ssl_certificate_key /etc/nginx/certs/privkey.pem;
+ssl_protocols       TLSv1.2 TLSv1.3;
+ssl_session_cache   shared:edge_tls:10m;
+ssl_session_timeout 1d;
+
+# authentik uses WebSockets.
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      '';
+}
+
+# The tourist API. It is also the default, so a request with any other host name
+# (for example https://localhost) reaches it, as it did when the tourist gateway
+# published the port itself.
+server {
+    listen 443 ssl default_server;
+    http2 on;
+    server_name ${TOURIST_SERVER_NAME};
+
+    location / {
+        set $tourist_gateway tourist-gateway;
+        proxy_pass https://$tourist_gateway:443;
+        proxy_read_timeout 30s;
+    }
+}
+
+# The admin web app and the admin API.
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${ADMIN_SERVER_NAME};
+
+    # Attraction photos are up to 5 MB (the admin gateway allows 6 MB).
+    client_max_body_size 6m;
+
+    location / {
+        set $admin_gateway admin-gateway;
+        proxy_pass https://$admin_gateway:443;
+        proxy_read_timeout 30s;
+    }
+}
+
+# authentik. It builds its issuer and redirect URLs from Host and X-Forwarded-Proto.
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${AUTHENTIK_SERVER_NAME};
+
+    client_max_body_size 10m;
+    # authentik sets large cookies.
+    proxy_buffer_size 16k;
+    proxy_buffers 8 16k;
+
+    location / {
+        set $authentik authentik-server;
+        proxy_pass http://$authentik:9000;
+        # A location with its own proxy_set_header inherits none from above.
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 300s;
+    }
+}

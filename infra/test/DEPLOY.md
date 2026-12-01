@@ -10,20 +10,20 @@ needs neither a CI runner nor any inbound access.
 2. Create the folder that holds what must not be committed:
 
    ```bash
-   sudo mkdir -p /opt/traveler/certs/tourist /opt/traveler/certs/admin
+   sudo mkdir -p /opt/traveler/certs/edge /opt/traveler/certs/tourist /opt/traveler/certs/admin
    sudo chown -R "$USER": /opt/traveler     # the account that deploys
    ```
 
 3. Create `/opt/traveler/.env` from [`.env.example`](.env.example). Replace every
    `change-me` (the comments there say how to generate the authentik values),
-   set the two server names, and set `CERTS_DIR=/opt/traveler/certs`.
-4. Put `fullchain.pem` and `privkey.pem` for each gateway in
-   `/opt/traveler/certs/tourist` and `/opt/traveler/certs/admin`.
-5. Open only the two gateway ports to the outside (443 and 8443 by default).
-   authentik publishes plain HTTP on `AUTHENTIK_HTTP_PORT` (9000): never open it,
-   reach it through the tunnel or an HTTPS proxy. Nothing else is published.
-   Behind a tunnel, publish all three on the loopback interface only, see
-   "Behind a tunnel" below.
+   set the three server names, and set `CERTS_DIR=/opt/traveler/certs`.
+4. Put `fullchain.pem` and `privkey.pem` for the edge proxy and each gateway in
+   `/opt/traveler/certs/edge`, `/opt/traveler/certs/tourist` and
+   `/opt/traveler/certs/admin`. Behind a tunnel, self-signed ones are enough.
+5. Only the edge proxy publishes a port (`EDGE_HTTPS_PORT`, 443 by default); it
+   sends each host name to the tourist gateway, the admin gateway or authentik.
+   Open only that port to the outside. Behind a tunnel, publish it on the
+   loopback interface only, see "Behind a tunnel" below.
 6. Clone the repository to `/opt/traveler/repo`, then install the automatic
    deployment, see below.
 
@@ -81,29 +81,26 @@ sudo systemctl disable --now traveler-pull-deploy.timer   # switch it off
 ### Behind a tunnel
 
 When a tunnel on the same host (for example `cloudflared`) is the only way in,
-publish the gateways on the loopback interface. Put this in
+publish the edge proxy on the loopback interface. Put this in
 `/opt/traveler/repo/infra/test/compose.override.yaml`, which Compose reads
 automatically, and keep it out of git (`.git/info/exclude`):
 
 ```yaml
 services:
-  tourist-gateway:
+  edge:
     ports: !override
-      - "127.0.0.1:${TOURIST_HTTPS_PORT:-443}:443"
-  admin-gateway:
-    ports: !override
-      - "127.0.0.1:${ADMIN_HTTPS_PORT:-8443}:443"
-  authentik-server:
-    ports: !override
-      - "127.0.0.1:${AUTHENTIK_HTTP_PORT:-9000}:9000"
+      - "127.0.0.1:${EDGE_HTTPS_PORT:-443}:443"
 ```
 
-Point the tunnel at `https://localhost:443` and `https://localhost:8443`, with
-certificate verification off for a self-signed certificate. Route the authentik
-host name to `http://localhost:9000`, for example
-`https://traveller-auth.lucasain.dev` → `http://localhost:9000`. The tunnel must
-pass on the public host name and `X-Forwarded-Proto: https`: authentik builds
-its issuer URLs from them.
+Point every public host name of the tunnel at the same service,
+`https://localhost:443`, with certificate verification off (No TLS Verify) for
+a self-signed certificate. For example `traveller.lucasain.dev`,
+`traveller-admin.lucasain.dev` and `traveller-auth.lucasain.dev` all go to
+`https://localhost:443`; the edge proxy tells them apart by host name. The
+tunnel must pass on the public host name (the default: leave "HTTP Host Header"
+empty). The edge proxy trusts the client address in `X-Forwarded-For` only from
+the loopback interface and Docker's networks, and tells authentik and the
+gateways that the request came over HTTPS.
 
 ### An account that is not in the docker group
 
@@ -519,12 +516,12 @@ docker compose --env-file /opt/traveler/.env ps
 ```
 
 Both backends, `authentik-server` and `authentik-worker` must show `healthy`.
-Through the public gateways, the OpenAPI description must answer (use `-k` only
+Through the edge proxy, the OpenAPI description must answer (use `-k` only
 with a self-signed certificate), and authentik must answer its health check:
 
 ```bash
 curl -k https://<tourist-server-name>/v3/api-docs
-curl -k https://<admin-server-name>:8443/v3/api-docs
+curl -k https://<admin-server-name>/v3/api-docs
 curl -i https://traveller-auth.lucasain.dev/-/health/ready/
 ```
 
