@@ -446,20 +446,24 @@ The user has the RBAC role `traveler-admin-backend-api`:
 | `authentik_core.add_user` | all users | `POST /api/v3/core/users/` |
 | `authentik_core.change_user` | all users | `PATCH /api/v3/core/users/{pk}/` (name, email, `is_active`: deactivate or reactivate) |
 | `authentik_core.reset_user_password` | all users | `POST /api/v3/core/users/{pk}/recovery/` |
+| `authentik_core.delete_user` | all users | `DELETE /api/v3/core/users/{pk}/`: only the erasure of a tourist's identity (see "Data exports and account deletion") |
 | `authentik_core.view_group` | only the two staff groups | `GET /api/v3/core/groups/?name=traveler-administrators` (the group's uuid) |
 | `authentik_core.add_user_to_group` | only the two staff groups | `POST /api/v3/core/groups/{uuid}/add_user/` with `{"pk": <user pk>}` |
 | `authentik_core.remove_user_from_group` | only the two staff groups | `POST /api/v3/core/groups/{uuid}/remove_user/` with `{"pk": <user pk>}` |
 
-It cannot delete users, create or change groups, flows, providers,
-applications or tokens, or see other groups. A staff user is created with
+It cannot create or change groups, flows, providers, applications or tokens,
+or see other groups. A staff user is created with
 `{"username": <email>, "name": ..., "email": ..., "is_active": true, "path": "users/traveler-staff"}`;
-moving between groups is a `remove_user` and an `add_user`. Accounts are
-deactivated, never deleted.
+moving between groups is a `remove_user` and an `add_user`. Staff accounts are
+deactivated, never deleted. Only a tourist's identity is deleted, and only
+through `DELETE /internal/v1/identities/{subject}`, which refuses superusers,
+service accounts, users in `users/traveler-staff` and members of the two staff
+groups (tourists have no authentik path of their own).
 
 **Residual risk.** authentik cannot limit a permission on users to the staff
-users: `change_user` and `reset_user_password` apply to every user, including
+users: `change_user`, `reset_user_password` and `delete_user` apply to every user, including
 `akadmin`. Whoever holds the token can reset an authentik administrator's
-password. Keep the token only in the admin backend's environment, and never log
+password or delete any user, `akadmin` included. Keep the token only in the admin backend's environment, and never log
 it.
 
 ## Admin web app, photos and QR codes
@@ -506,6 +510,18 @@ more to set up, but:
   `7d`, must be less than 30 days) with all its rows, and deletes its export
   files first. The files of a deleted account must not stay in the bucket: if
   the storage is down, the account is kept and the job retries the next day.
+- The same job deletes the tourist's sign-in identity (name, email, login) in
+  authentik, because the tourist backend has no authentik token: it calls the
+  admin backend (`DELETE /internal/v1/identities/{subject}`, service token of
+  the tourist backend), whose service account needs `authentik_core.delete_user`.
+  **Apply `traveler-staff.yaml` before deploying this version**
+  (`ak apply_blueprint custom/traveler-staff.yaml`), or the deletion is refused
+  by authentik and retried every day. The subject of an erased account is kept
+  alone in `pending_identity_deletions` until authentik confirms; if the admin
+  backend or authentik is down the job retries at every run, and logs a warning
+  when a subject has waited more than 3 days
+  (`TRAVELER_ACCOUNT_IDENTITY_DELETION_WARN_AFTER`). Look at that table and at
+  the warnings: the data must be gone within 30 days.
 - Database backups still hold the data of a deleted account. Keep them no longer
   than 30 days, so that the data is gone within 30 days (AC-43).
 - The tourist backend's migration V7 adds the columns for this; it runs when the

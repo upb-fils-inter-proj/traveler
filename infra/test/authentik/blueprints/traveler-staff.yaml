@@ -34,14 +34,17 @@ entries:
     identifiers:
       name: traveler-admin-backend-api
     attrs:
-      # On all users: view, add, change (this is how an account is deactivated)
-      # and reset password (this is what creates a recovery link). Nothing else:
-      # no deleting users, no editing groups, flows, providers or applications.
+      # On all users: view, add, change (this is how an account is deactivated),
+      # reset password (this is what creates a recovery link) and delete (only
+      # the erasure of a tourist's identity uses it: the admin backend refuses
+      # staff, superusers and service accounts before it deletes). Nothing else:
+      # no editing groups, flows, providers or applications.
       permissions:
         - authentik_core.view_user
         - authentik_core.add_user
         - authentik_core.change_user
         - authentik_core.reset_user_password
+        - authentik_core.delete_user
   - model: authentik_core.group
     id: administrators-group
     identifiers:
