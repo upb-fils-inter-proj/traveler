@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
+import ro.upb.traveler.admin.identity.TouristIdentityService;
 import ro.upb.traveler.admin.inbox.InboxService;
 import ro.upb.traveler.admin.security.SecurityConfig;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
@@ -16,7 +17,12 @@ import ro.upb.traveler.admin.testsupport.AdminTestBeans;
 @WebMvcTest(
     controllers = InternalApiController.class,
     properties = "traveler.internal-auth.permit-all=true")
-@Import({SecurityConfig.class, InboxService.class, AdminTestBeans.class})
+@Import({
+  SecurityConfig.class,
+  InboxService.class,
+  TouristIdentityService.class,
+  AdminTestBeans.class
+})
 class InternalSecurityPermitAllTest {
 
   @Autowired private MockMvc mvc;

@@ -178,6 +178,72 @@ paths:
                         location:
                           lat: 45.64
                           lon: 25.59
+  /internal/v1/identities/{subject}:
+    delete:
+      tags:
+        - internal
+      operationId: deleteTouristIdentity
+      summary: Delete the sign-in identity of an erased tourist from authentik
+      description: >-
+        Sent by the account erasure job of the tourist backend after it deleted
+        the account of a tourist (account deletion, AC-43). `subject` is the
+        OIDC subject of the account, which is the uuid of the authentik user.
+        The admin backend deletes that authentik user (name, email, login) for
+        good. It deletes tourists only: a superuser, a service account and
+        every Traveler staff user (path `users/traveler-staff`, or member of a
+        Traveler staff group) is refused with 409. Idempotent: a user that does
+        not exist (any more) is answered with 204, so the call can be repeated
+        until it succeeds. Only the tourist backend's service token is
+        accepted.
+      parameters:
+        - name: subject
+          in: path
+          required: true
+          description: OIDC subject of the tourist, the uuid of the authentik user
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: The identity is deleted, or did not exist
+        "400":
+          description: The subject is not a uuid
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: The subject is not a uuid.
+        "409":
+          description: >-
+            The user is not a tourist and was not deleted. `code` is
+            `PROTECTED_ACCOUNT` (superuser or service account) or
+            `STAFF_ACCOUNT` (Traveler staff).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                detail: This account is a Traveler staff account and is not deleted here.
+                code: STAFF_ACCOUNT
+        "503":
+          description: authentik did not answer; nothing is known about the user, try again later
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: about:blank
+                title: Service Unavailable
+                status: 503
+                detail: The identity provider did not answer.
+                code: IDENTITY_PROVIDER_UNAVAILABLE
 components:
   schemas:
     RewardChanges:
@@ -496,6 +562,9 @@ components:
           type: string
         instance:
           type: string
+        code:
+          type: string
+          description: Machine-readable reason, when the operation defines one
     ServiceStatus:
       type: object
       additionalProperties: false

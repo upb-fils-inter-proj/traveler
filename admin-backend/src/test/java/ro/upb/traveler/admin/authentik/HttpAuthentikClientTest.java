@@ -230,6 +230,110 @@ class HttpAuthentikClientTest {
     server.verify();
   }
 
+  private static String tourist(String path, boolean superuser, String type, String groups) {
+    return """
+    {"pk": 205, "uuid": "6f1c2b1e-0000-4000-8000-000000000001", "username": "t@example.ro",
+     "name": "Tina", "email": "t@example.ro", "is_active": true, "is_superuser": %s,
+     "type": "%s", "path": "%s", "groups_obj": %s}
+    """
+        .formatted(superuser, type, path, groups);
+  }
+
+  private void expectTouristLookup(String user) {
+    server.reset();
+    server
+        .expect(requestTo(API + "/core/users/?uuid=" + UUID1 + "&include_groups=true&page_size=2"))
+        .andExpect(method(HttpMethod.GET))
+        .andExpect(header("Authorization", "Bearer " + TOKEN))
+        .andRespond(withSuccess(page(user), MediaType.APPLICATION_JSON));
+  }
+
+  @Test
+  void findsATouristByUuidWithItsGroups() {
+    expectTouristLookup(tourist("users", false, "internal", "[{\"name\": \"other\"}]"));
+
+    assertThat(client.findTouristByUuid(UUID1)).get().extracting(AuthentikUser::pk).isEqualTo(205);
+    server.verify();
+  }
+
+  @Test
+  void noUserWithThatUuidIsEmpty() {
+    server
+        .expect(requestTo(API + "/core/users/?uuid=" + UUID1 + "&include_groups=true&page_size=2"))
+        .andRespond(withSuccess(page(), MediaType.APPLICATION_JSON));
+
+    assertThat(client.findTouristByUuid(UUID1)).isEmpty();
+  }
+
+  @Test
+  void staffAndProtectedUsersAreNotTourists() {
+    expectTouristLookup(tourist("users/traveler-staff", false, "internal", "[]"));
+    assertThatThrownBy(() -> client.findTouristByUuid(UUID1))
+        .isInstanceOf(NotATouristException.class);
+
+    expectTouristLookup(tourist("users", false, "internal", "[{\"name\": \"traveler-partners\"}]"));
+    assertThatThrownBy(() -> client.findTouristByUuid(UUID1))
+        .isInstanceOf(NotATouristException.class);
+
+    expectTouristLookup(tourist("users", true, "internal", "[]"));
+    assertThatThrownBy(() -> client.findTouristByUuid(UUID1))
+        .isInstanceOf(NotATouristException.class);
+
+    expectTouristLookup(tourist("goauthentik.io/service-accounts", false, "service_account", "[]"));
+    assertThatThrownBy(() -> client.findTouristByUuid(UUID1))
+        .isInstanceOf(NotATouristException.class);
+  }
+
+  @Test
+  void theConfiguredStaffGroupNamesAreUsed() {
+    HttpAuthentikClient custom =
+        clientWith(new AuthentikProperties(API, TOKEN, "my-admins", "my-partners", null, null));
+    server
+        .expect(requestTo(API + "/core/users/?uuid=" + UUID1 + "&include_groups=true&page_size=2"))
+        .andRespond(
+            withSuccess(
+                page(tourist("users", false, "internal", "[{\"name\": \"my-admins\"}]")),
+                MediaType.APPLICATION_JSON));
+
+    assertThatThrownBy(() -> custom.findTouristByUuid(UUID1))
+        .isInstanceOf(NotATouristException.class);
+  }
+
+  @Test
+  void anAnswerWithoutGroupsIsNotTrusted() {
+    expectTouristLookup(USER.replace("users/traveler-staff", "users"));
+
+    assertThatThrownBy(() -> client.findTouristByUuid(UUID1))
+        .isInstanceOf(AuthentikException.class)
+        .isNotInstanceOf(NotATouristException.class);
+  }
+
+  @Test
+  void deletesTheUserWithADeleteByPk() {
+    server
+        .expect(requestTo(API + "/core/users/205/"))
+        .andExpect(method(HttpMethod.DELETE))
+        .andExpect(header("Authorization", "Bearer " + TOKEN))
+        .andRespond(withNoContent());
+
+    client.deleteUser(205);
+    server.verify();
+  }
+
+  @Test
+  void aUserThatIsAlreadyGoneIsNotAnErrorButOtherFailuresAre() {
+    server.expect(requestTo(API + "/core/users/205/")).andRespond(withStatus(HttpStatus.NOT_FOUND));
+    client.deleteUser(205);
+
+    server.reset();
+    server.expect(requestTo(API + "/core/users/205/")).andRespond(withServerError());
+    assertThatThrownBy(() -> client.deleteUser(205)).isInstanceOf(AuthentikException.class);
+
+    server.reset();
+    server.expect(requestTo(API + "/core/users/205/")).andRespond(withStatus(HttpStatus.FORBIDDEN));
+    assertThatThrownBy(() -> client.deleteUser(205)).isInstanceOf(AuthentikException.class);
+  }
+
   @Test
   void createsTheUserInThePathOfTheStaff() {
     server

@@ -134,6 +134,25 @@ public class FakeAuthentikClient implements AuthentikClient {
   }
 
   @Override
+  public Optional<AuthentikUser> findTouristByUuid(String uuid) {
+    check("find");
+    return user(uuid)
+        .map(u ->
+            u.requireTourist(
+                groupsOf(u.pk()),
+                java.util.List.of("traveler-administrators", "traveler-partners")));
+  }
+
+  @Override
+  public void deleteUser(int pk) {
+    check("deleteUser");
+    if (users.remove(pk) != null) {
+      groups.remove(pk);
+      changes.add("deleteUser " + pk);
+    }
+  }
+
+  @Override
   public AuthentikUser createUser(String email, String name) {
     check("createUser");
     if (users.values().stream().anyMatch(u -> email.equals(u.username()))) {

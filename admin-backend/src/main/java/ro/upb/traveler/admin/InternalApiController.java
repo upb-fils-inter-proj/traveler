@@ -7,12 +7,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestController;
 import ro.upb.traveler.admin.attraction.Attraction;
 import ro.upb.traveler.admin.attraction.AttractionRepository;
 import ro.upb.traveler.admin.attraction.ChangedAttractions;
 import ro.upb.traveler.admin.attraction.Translation;
+import ro.upb.traveler.admin.authentik.AuthentikException;
+import ro.upb.traveler.admin.identity.TouristIdentityService;
 import ro.upb.traveler.admin.inbox.BatchResult;
 import ro.upb.traveler.admin.inbox.InboxEvent;
 import ro.upb.traveler.admin.inbox.InboxService;
@@ -42,12 +47,36 @@ class InternalApiController implements InternalApi {
   private final AttractionRepository attractions;
   private final RewardRepository rewards;
   private final InboxService inbox;
+  private final TouristIdentityService identities;
 
   InternalApiController(
-      AttractionRepository attractions, RewardRepository rewards, InboxService inbox) {
+      AttractionRepository attractions,
+      RewardRepository rewards,
+      InboxService inbox,
+      TouristIdentityService identities) {
     this.attractions = attractions;
     this.rewards = rewards;
     this.inbox = inbox;
+    this.identities = identities;
+  }
+
+  /** Deletes the authentik identity of an erased tourist; 204 also when it is already gone. */
+  @Override
+  public ResponseEntity<Void> deleteTouristIdentity(UUID subject) {
+    identities.delete(subject.toString());
+    return ResponseEntity.noContent().build();
+  }
+
+  /** authentik did not answer: the tourist backend keeps the subject and tries again. */
+  @ExceptionHandler(AuthentikException.class)
+  ResponseEntity<ProblemDetail> identityProviderFailed(AuthentikException ex) {
+    ProblemDetail problem =
+        ProblemDetail.forStatusAndDetail(
+            HttpStatus.SERVICE_UNAVAILABLE, "The identity provider did not answer.");
+    problem.setProperty("code", "IDENTITY_PROVIDER_UNAVAILABLE");
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+        .body(problem);
   }
 
   @Override

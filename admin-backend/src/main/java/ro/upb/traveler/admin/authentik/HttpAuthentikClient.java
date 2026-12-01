@@ -78,6 +78,36 @@ class HttpAuthentikClient implements AuthentikClient {
   }
 
   @Override
+  public Optional<AuthentikUser> findTouristByUuid(String uuid) {
+    Page<UserDto> page =
+        call(() ->
+            rest.get()
+                .uri("/core/users/?uuid={uuid}&include_groups=true&page_size=2", uuid)
+                .retrieve()
+                .body(new ParameterizedTypeReference<Page<UserDto>>() {}));
+    List<String> staffGroups = List.of(properties.adminGroupName(), properties.partnerGroupName());
+    List<UserDto> found =
+        results(page).stream().filter(user -> uuid.equalsIgnoreCase(user.uuid())).toList();
+    if (found.stream().anyMatch(user -> user.groupsObj() == null)) {
+      // Without the groups the staff rule cannot be applied: refuse to go on.
+      throw new AuthentikException("authentik answered without the groups of the user");
+    }
+    found.forEach(user -> user.toUser().requireTourist(user.groupNames(), staffGroups));
+    return found.stream().findFirst().map(UserDto::toUser);
+  }
+
+  @Override
+  public void deleteUser(int pk) {
+    try {
+      call(() -> rest.delete().uri("/core/users/{pk}/", pk).retrieve().toBodilessEntity());
+    } catch (Rejected rejected) {
+      if (rejected.status != HttpStatus.NOT_FOUND.value()) {
+        throw rejected;
+      }
+    }
+  }
+
+  @Override
   public AuthentikUser createUser(String email, String name) {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("username", email);
@@ -277,11 +307,18 @@ class HttpAuthentikClient implements AuthentikClient {
       @JsonProperty("is_active") boolean active,
       @JsonProperty("is_superuser") boolean superuser,
       String type,
-      String path) {
+      String path,
+      @JsonProperty("groups_obj") List<GroupRef> groupsObj) {
+    List<String> groupNames() {
+      return groupsObj == null ? List.of() : groupsObj.stream().map(GroupRef::name).toList();
+    }
+
     AuthentikUser toUser() {
       return new AuthentikUser(pk, uuid, username, name, email, active, superuser, type, path);
     }
   }
+
+  record GroupRef(String name) {}
 
   record GroupDto(String pk, String name) {}
 

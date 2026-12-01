@@ -1,5 +1,7 @@
 package ro.upb.traveler.admin.authentik;
 
+import java.util.Collection;
+
 /**
  * A user of authentik. {@code pk} addresses the user in the API, {@code uuid} is the token sub.
  * {@code superuser} and {@code type} come from authentik and decide whether staff management may
@@ -38,6 +40,28 @@ public record AuthentikUser(
     }
     if (!STAFF_PATH.equals(path)) {
       throw NotStaffAccountException.notStaff();
+    }
+    return this;
+  }
+
+  /**
+   * The rule behind the deletion of a tourist's identity. Tourists have no path of their own in
+   * authentik (they are enrolled in the default folder, or created by a source), so a tourist is
+   * recognised by what it is not: not a superuser or service account, not in {@link #STAFF_PATH},
+   * and not a member of a Traveler staff group. The service account of the admin backend can delete
+   * any user, so this is the only barrier.
+   *
+   * @param groupNames the names of every group the user is a member of
+   * @param staffGroupNames the names of the Traveler staff groups
+   * @throws NotATouristException (409) for a protected account or for staff
+   */
+  public AuthentikUser requireTourist(
+      Collection<String> groupNames, Collection<String> staffGroupNames) {
+    if (isProtected()) {
+      throw NotATouristException.protectedAccount();
+    }
+    if (STAFF_PATH.equals(path) || groupNames.stream().anyMatch(staffGroupNames::contains)) {
+      throw NotATouristException.staff();
     }
     return this;
   }
