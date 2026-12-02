@@ -26,6 +26,7 @@ export default function LoginPage() {
   return (
     <main className="screen">
       <LanguageSwitcher />
+      <img className="app-logo" src="/traveler-logo.svg" alt="" />
       <h1>{t('app.name')}</h1>
       <p>{t('login.description')}</p>
       {auth.error?.source.startsWith('signin') && (
