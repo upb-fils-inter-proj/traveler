@@ -13,8 +13,8 @@ const val PUSH_TYPE_DANGER = "danger"
  * still refreshed, because the message says that something changed. Other types and messages without an
  * `attractionId` are ignored.
  *
- * Nothing calls this until a push provider is switched on (see "Push notifications" in the README): the provider's
- * service passes the data of each message to [PushDispatcher.dispatch].
+ * The push service of the provider passes the data of each message to [PushDispatcher.dispatch] (on Android when the app
+ * is built with a `google-services.json`, see "Push notifications" in the README).
  */
 class PushMessageHandler(
     private val poller: AlertPoller,
@@ -37,6 +37,7 @@ class PushMessageHandler(
  * next foreground poll and catalogue sync bring the same information.
  */
 object PushDispatcher {
+    @kotlin.concurrent.Volatile
     private var target: Pair<PushMessageHandler, CoroutineScope>? = null
 
     fun attach(handler: PushMessageHandler, scope: CoroutineScope) {

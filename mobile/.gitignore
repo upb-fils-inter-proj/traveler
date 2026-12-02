@@ -8,3 +8,5 @@ local.properties
 xcuserdata/
 *.xcuserstate
 iosApp/Configuration/Config.local.xcconfig
+# The Firebase project's client configuration (see "Push notifications" in the README).
+google-services.json
