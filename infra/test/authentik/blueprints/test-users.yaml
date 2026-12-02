@@ -5,7 +5,7 @@
 # deployment. Passwords come from the worker's environment (see ../../.env.example):
 # they are set every time the blueprint is applied, so changing a variable and
 # applying again changes the password. Roles are not stored in authentik:
-# ../../seed-staff.sh writes them to the admin database. The three staff users live
+# ../../seed-staff.sh writes them to the admin database. The four staff users live
 # in the path users/traveler-staff, because staff management only changes users
 # there; the tourist stays in users/traveler-test. See ../../DEPLOY.md.
 version: 1
@@ -37,6 +37,17 @@ entries:
       is_active: true
       path: users/traveler-staff
       password: !Env TEST_PARTNER_PASSWORD
+  - model: authentik_core.user
+    identifiers:
+      username: traveler-test-partner-admin
+    attrs:
+      groups:
+        - !Find [authentik_core.group, [name, traveler-partner-admins]]
+      name: Test Partner Admin
+      email: traveler-test-partner-admin@test.traveller.invalid
+      is_active: true
+      path: users/traveler-staff
+      password: !Env TEST_PARTNER_ADMIN_PASSWORD
   - model: authentik_core.user
     identifiers:
       username: traveler-test-city-admin

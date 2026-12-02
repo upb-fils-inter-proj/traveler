@@ -10,10 +10,16 @@ export interface Partner {
   location: LatLon
   contactEmail: string
   status: PartnerStatus
-  staffUserId: string
-  /** Login email of the partner account. */
-  staffEmail: string
+  /** The staff accounts of the store: partners and partner admins. */
+  staff: PartnerStaff[]
   createdAt: string
+}
+
+export interface PartnerStaff {
+  id: string
+  email: string
+  role: 'partner' | 'partner_admin'
+  status: 'active' | 'deactivated'
 }
 
 export interface PartnerInput {
@@ -24,14 +30,15 @@ export interface PartnerInput {
   contactEmail?: string
 }
 
-/** Exactly one of the two account choices goes with a new store. */
-export type PartnerOnboardingInput = PartnerInput &
-  ({ newAccount: { email: string; name: string } } | { staffUserId: string })
+/** A new store comes with its first partner admin. More accounts are added on the staff page. */
+export interface PartnerOnboardingInput extends PartnerInput {
+  newAccount: { email: string; name: string }
+}
 
-/** A created store, with the one-time setup link when a new account was made. */
+/** A created store, with the one-time setup link of its first partner admin. */
 export interface OnboardedPartner {
   partner: Partner
-  setupLink: string | null
+  setupLink: string
 }
 
 const PARTNERS = '/admin/partners'

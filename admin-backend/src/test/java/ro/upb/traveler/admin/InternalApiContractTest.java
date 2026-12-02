@@ -240,16 +240,16 @@ class InternalApiContractTest {
   private Partner central;
   private Partner closedStore;
 
-  /** Coffee (v1) at two stores, one of which removed it; a deactivated reward (v5). */
+  /**
+   * Coffee (v1) of an active store; "Old offer" (v5) is deactivated, with its store gone too. Every
+   * reward belongs to one store, so a reward has at most one location.
+   */
   private void storeRewards() {
     store.reset();
     central = store.addPartner(UUID.randomUUID(), "Cafe Central");
     closedStore = store.addPartner(UUID.randomUUID(), "Cafe Closed");
-    coffee = store.addReward("Free coffee");
-    closed = store.addReward("Old offer");
-    store.rewardRepository.assign(coffee.id(), central.id());
-    store.rewardRepository.assign(coffee.id(), closedStore.id());
-    store.rewardRepository.assign(closed.id(), central.id());
+    coffee = store.addReward(central, "Free coffee");
+    closed = store.addReward(closedStore, "Old offer");
     store.partnerRepository.updateStatus(closedStore.id(), Partner.DEACTIVATED);
     store.rewardRepository.update(
         closed
@@ -263,7 +263,7 @@ class InternalApiContractTest {
                 java.time.Instant.parse("2026-12-01T00:00:00Z"),
                 java.time.Instant.parse("2027-01-01T00:00:00Z")));
     store.rewardRepository.markRemoved(
-        closed.id(), central.id(), "The machine is broken", UUID.randomUUID());
+        closed.id(), closedStore.id(), "The machine is broken", UUID.randomUUID());
   }
 
   @Test

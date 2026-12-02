@@ -71,7 +71,7 @@ class MyStoreVoucherControllerTest {
     store.reset();
     audit.reset();
     reset(tourist);
-    mine = store.addPartner(InMemoryStaffRepository.PARTNER.id(), "Cafe Mine");
+    mine = store.addPartner(InMemoryStaffRepository.STORE_A, "Cafe Mine");
     other = store.addPartner(UUID.randomUUID(), "Cafe Other");
   }
 

@@ -1,4 +1,4 @@
-import type { Reward, RewardInput } from '../api/rewards.ts'
+import type { PartnerReward, RewardInput } from '../api/rewards.ts'
 
 export const TITLE_MAX = 120
 export const DESCRIPTION_MAX = 2000
@@ -14,7 +14,6 @@ export interface RewardFormValues {
   /** Local date and time as a datetime-local input holds it, or empty. */
   availableFrom: string
   availableUntil: string
-  partnerIds: string[]
 }
 
 export function emptyReward(): RewardFormValues {
@@ -25,7 +24,6 @@ export function emptyReward(): RewardFormValues {
     voucherValidDays: String(DEFAULT_VALID_DAYS),
     availableFrom: '',
     availableUntil: '',
-    partnerIds: [],
   }
 }
 
@@ -38,7 +36,7 @@ export function toLocalInput(iso: string | null): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-export function rewardValues(reward: Reward): RewardFormValues {
+export function rewardValues(reward: PartnerReward): RewardFormValues {
   return {
     title: reward.title,
     description: reward.description,
@@ -46,7 +44,6 @@ export function rewardValues(reward: Reward): RewardFormValues {
     voucherValidDays: String(reward.voucherValidDays),
     availableFrom: toLocalInput(reward.availableFrom),
     availableUntil: toLocalInput(reward.availableUntil),
-    partnerIds: [],
   }
 }
 
@@ -57,7 +54,6 @@ export type RewardField =
   | 'voucherValidDays'
   | 'availableFrom'
   | 'availableUntil'
-  | 'partnerIds'
 
 export const REWARD_FIELDS: readonly RewardField[] = [
   'title',
@@ -66,7 +62,6 @@ export const REWARD_FIELDS: readonly RewardField[] = [
   'voucherValidDays',
   'availableFrom',
   'availableUntil',
-  'partnerIds',
 ]
 
 export type RewardIssue =
@@ -131,11 +126,4 @@ export function toRewardInput(values: RewardFormValues): RewardInput {
     input.availableUntil = new Date(values.availableUntil).toISOString()
   }
   return input
-}
-
-/** Active stores of a reward: those whose assignment and store are both active. */
-export function activeStoreCount(reward: Reward): number {
-  return reward.assignments.filter(
-    (assignment) => assignment.status === 'active' && assignment.partnerStatus === 'active',
-  ).length
 }

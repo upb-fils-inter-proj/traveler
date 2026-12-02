@@ -84,26 +84,19 @@ class StatisticsIT {
 
   private UUID reward(String title) {
     return jdbc.queryForObject(
-        "insert into rewards (title, description, point_cost, voucher_valid_days, version) "
-            + "values (?, 'd', 50, 30, nextval('reward_version_seq')) returning id",
+        "insert into rewards (partner_id, title, description, point_cost, voucher_valid_days, version) "
+            + "values (?, ?, 'd', 50, 30, nextval('reward_version_seq')) returning id",
         UUID.class,
+        partner("owner of " + title),
         title);
   }
 
   private UUID partner(String store) {
-    UUID staff =
-        jdbc.queryForObject(
-            "insert into staff_users (oidc_issuer, oidc_subject, email, role) values "
-                + "('https://auth.example/admin/', ?, ?, 'partner') returning id",
-            UUID.class,
-            store,
-            store + "@example.ro");
     return jdbc.queryForObject(
-        "insert into partners (staff_user_id, store_name, address, location, contact_email) "
-            + "values (?, ?, 'Strada 1', ST_SetSRID(ST_MakePoint(25.55, 45.35), 4326)::geography, "
+        "insert into partners (store_name, address, location, contact_email) "
+            + "values (?, 'Strada 1', ST_SetSRID(ST_MakePoint(25.55, 45.35), 4326)::geography, "
             + "'p@example.ro') returning id",
         UUID.class,
-        staff,
         store);
   }
 

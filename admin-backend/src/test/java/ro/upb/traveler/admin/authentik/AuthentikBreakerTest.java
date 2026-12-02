@@ -28,7 +28,13 @@ class AuthentikBreakerTest {
     return new AuthentikConfig()
         .authentikClient(
             new AuthentikProperties(
-                "http://127.0.0.1:1/api/v3", "token", null, null, "https://auth.example.ro", null),
+                "http://127.0.0.1:1/api/v3",
+                "token",
+                null,
+                null,
+                null,
+                "https://auth.example.ro",
+                null),
             breakers);
   }
 
@@ -52,7 +58,8 @@ class AuthentikBreakerTest {
   void theHealthCheckDoesNothingWhileAuthentikIsNotConfigured() {
     AuthentikClient authentik =
         new AuthentikConfig()
-            .authentikClient(new AuthentikProperties(null, null, null, null, null, null), breakers);
+            .authentikClient(
+                new AuthentikProperties(null, null, null, null, null, null, null), breakers);
 
     authentik.ping();
 

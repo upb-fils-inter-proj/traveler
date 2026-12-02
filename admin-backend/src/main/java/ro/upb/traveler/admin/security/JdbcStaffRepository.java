@@ -18,14 +18,17 @@ class JdbcStaffRepository implements StaffRepository {
   public Optional<StaffUser> findActive(String issuer, String subject) {
     return jdbc.sql(
             """
-            select id, email, role from staff_users
+            select id, email, role, partner_id from staff_users
             where oidc_issuer = :issuer and oidc_subject = :subject and status = 'active'
             """)
         .param("issuer", issuer)
         .param("subject", subject)
         .query((rs, row) ->
             new StaffUser(
-                rs.getObject("id", UUID.class), rs.getString("email"), rs.getString("role")))
+                rs.getObject("id", UUID.class),
+                rs.getString("email"),
+                rs.getString("role"),
+                rs.getObject("partner_id", UUID.class)))
         .optional();
   }
 }

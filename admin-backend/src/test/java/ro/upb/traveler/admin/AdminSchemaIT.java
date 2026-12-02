@@ -72,12 +72,54 @@ class AdminSchemaIT {
   }
 
   @Test
-  void staffRoleIsOneOfTheThreeRoles() {
+  void staffRoleIsOneOfTheFourRoles() {
     insertStaff("partner");
+    insertStaff("partner_admin");
     insertStaff("city_admin");
     insertStaff("traveler_admin");
 
     assertThatThrownBy(() -> insertStaff("tourist"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  void aStoreHasManyStaffAccountsAndOnlyThePartnerRolesBelongToOne() {
+    UUID store = insertPartner();
+    insertStaffOfStore("partner_admin", store);
+    insertStaffOfStore("partner_admin", store);
+    insertStaffOfStore("partner", store);
+
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from staff_users where partner_id = ?", Integer.class, store))
+        .isEqualTo(3);
+    assertThatThrownBy(() -> insertStaffOfStore("city_admin", store))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThatThrownBy(() -> insertStaffOfStore("traveler_admin", store))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThatThrownBy(() -> insertStaffOfStore("partner", UUID.randomUUID()))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  void aRewardBelongsToOneStoreAndIsOfferedAtOneStoreAtMost() {
+    UUID owner = insertPartner();
+    UUID other = insertPartner();
+    UUID reward = insertReward(owner);
+
+    // The reward is offered at its own store; a second active location is refused.
+    jdbc.update(
+        "insert into reward_assignments (reward_id, partner_id) values (?, ?)", reward, owner);
+    assertThatThrownBy(() ->
+            jdbc.update(
+                "insert into reward_assignments (reward_id, partner_id) values (?, ?)",
+                reward,
+                other))
+        .isInstanceOf(DuplicateKeyException.class);
+    assertThatThrownBy(() ->
+            jdbc.update(
+                "insert into rewards (title, description, point_cost, voucher_valid_days, version) "
+                    + "values ('No store', 'x', 10, 30, 1)"))
         .isInstanceOf(DataIntegrityViolationException.class);
   }
 
@@ -155,13 +197,15 @@ class AdminSchemaIT {
   void aRewardNeedsAPositiveCostAndValidity() {
     assertThatThrownBy(() ->
             jdbc.update(
-                "insert into rewards (title, description, point_cost, voucher_valid_days, version) "
-                    + "values ('Bad', 'x', 0, 30, 1)"))
+                "insert into rewards (partner_id, title, description, point_cost, voucher_valid_days, version) "
+                    + "values (?, 'Bad', 'x', 0, 30, 1)",
+                insertPartner()))
         .isInstanceOf(DataIntegrityViolationException.class);
     assertThatThrownBy(() ->
             jdbc.update(
-                "insert into rewards (title, description, point_cost, voucher_valid_days, version) "
-                    + "values ('Bad', 'x', 10, 0, 1)"))
+                "insert into rewards (partner_id, title, description, point_cost, voucher_valid_days, version) "
+                    + "values (?, 'Bad', 'x', 10, 0, 1)",
+                insertPartner()))
         .isInstanceOf(DataIntegrityViolationException.class);
   }
 
@@ -255,21 +299,37 @@ class AdminSchemaIT {
         lang);
   }
 
+  /** A reward of a store of its own: every reward belongs to exactly one store. */
   private UUID insertReward() {
+    return insertReward(insertPartner());
+  }
+
+  private UUID insertReward(UUID partner) {
     return jdbc.queryForObject(
-        "insert into rewards (title, description, point_cost, voucher_valid_days, version) "
-            + "values ('Free coffee', 'One coffee', 50, 30, 1) returning id",
-        UUID.class);
+        "insert into rewards (partner_id, title, description, point_cost, voucher_valid_days, version) "
+            + "values (?, 'Free coffee', 'One coffee', 50, 30, 1) returning id",
+        UUID.class,
+        partner);
   }
 
   private UUID insertPartner() {
-    UUID staff = insertStaff("partner");
     return jdbc.queryForObject(
-        "insert into partners (staff_user_id, store_name, address, location, contact_email) "
-            + "values (?, 'Cafe', 'Strada Principala 1', "
+        "insert into partners (store_name, address, location, contact_email) "
+            + "values ('Cafe', 'Strada Principala 1', "
             + "ST_SetSRID(ST_MakePoint(25.55, 45.35), 4326)::geography, 'cafe@example.ro') returning id",
+        UUID.class);
+  }
+
+  private UUID insertStaffOfStore(String role, UUID partner) {
+    String subject = UUID.randomUUID().toString();
+    return jdbc.queryForObject(
+        "insert into staff_users (oidc_issuer, oidc_subject, email, role, partner_id) "
+            + "values ('https://auth.example/admin/', ?, ?, ?, ?) returning id",
         UUID.class,
-        staff);
+        subject,
+        subject + "@example.ro",
+        role,
+        partner);
   }
 
   private void removeAssignment(UUID reward, UUID partner, String reason) {

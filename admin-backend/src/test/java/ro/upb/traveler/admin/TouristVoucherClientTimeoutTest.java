@@ -121,8 +121,9 @@ class TouristVoucherClientTimeoutTest {
   void thePartnerGets502WithinTwoSecondsWhenTheTouristBackendIsSlow() {
     delayMillis = 4000;
     InMemoryRewardStore store = new InMemoryRewardStore();
-    StaffUser owner = new StaffUser(UUID.randomUUID(), "a@example.ro", "partner");
-    store.addPartner(owner.id(), "Cafe A");
+    UUID storeId = UUID.randomUUID();
+    StaffUser owner = new StaffUser(UUID.randomUUID(), "a@example.ro", "partner", storeId);
+    store.addPartner(storeId, "Cafe A");
     InMemoryAuditLog audit = new InMemoryAuditLog();
     VoucherRedemptionService service =
         new VoucherRedemptionService(store.partnerRepository, vouchers, audit, new ObjectMapper());

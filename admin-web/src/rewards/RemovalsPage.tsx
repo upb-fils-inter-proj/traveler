@@ -84,8 +84,14 @@ export default function RemovalsPage() {
                   <td className="reason-cell">{removal.reason}</td>
                   <td>{formatDate(removal.removedAt)}</td>
                   <td>
-                    {removal.removedBy.email}{' '}
-                    <span className="hint">({t(`staff.roles.${removal.removedBy.role}`)})</span>
+                    {removal.removedBy.email === null || removal.removedBy.role === null ? (
+                      <span className="hint">{t('removals.automatic')}</span>
+                    ) : (
+                      <>
+                        {removal.removedBy.email}{' '}
+                        <span className="hint">({t(`staff.roles.${removal.removedBy.role}`)})</span>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}

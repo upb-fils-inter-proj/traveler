@@ -3,9 +3,8 @@ import { useTranslation } from 'react-i18next'
 import TextField from '../admin/TextField.tsx'
 import ApiErrorMessage from '../api/ApiErrorMessage.tsx'
 import { type ApiError, toApiError } from '../api/client.ts'
-import { useApiClient, useResource } from '../api/hooks.ts'
-import { listPartners } from '../api/partners.ts'
-import { createReward, type Reward, updateReward } from '../api/rewards.ts'
+import { useApiClient } from '../api/hooks.ts'
+import { createMyReward, type PartnerReward, updateMyReward } from '../api/rewards.ts'
 import Modal from '../staff/Modal.tsx'
 import {
   DAYS_MAX,
@@ -24,12 +23,12 @@ import {
 
 interface RewardFormDialogProps {
   /** The reward to edit, or nothing to create one. */
-  reward?: Reward
-  onSaved: (reward: Reward, created: boolean) => void
+  reward?: PartnerReward
+  onSaved: (reward: PartnerReward, created: boolean) => void
   onClose: () => void
 }
 
-/** Creates a reward with its stores, or edits the reward's own fields. */
+/** Creates a reward of the signed-in partner admin's own store, or edits one. */
 export default function RewardFormDialog({ reward, onSaved, onClose }: RewardFormDialogProps) {
   const { t } = useTranslation()
   const api = useApiClient()
@@ -42,9 +41,6 @@ export default function RewardFormDialog({ reward, onSaved, onClose }: RewardFor
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
   const [serverErrors, setServerErrors] = useState<Partial<Record<RewardField, string>>>({})
-  const [stores, , reloadStores] = useResource(mode === 'create' ? 'stores' : 'none', (signal) =>
-    mode === 'create' ? listPartners(api, false, signal) : Promise.resolve([]),
-  )
 
   const issues = submitted ? validateReward(values) : {}
   const issueText = (issue: RewardIssue) =>
@@ -69,12 +65,6 @@ export default function RewardFormDialog({ reward, onSaved, onClose }: RewardFor
     })
   }
 
-  const toggleStore = (id: string, checked: boolean) =>
-    setField(
-      'partnerIds',
-      checked ? [...values.partnerIds, id] : values.partnerIds.filter((item) => item !== id),
-    )
-
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setSubmitted(true)
@@ -86,8 +76,8 @@ export default function RewardFormDialog({ reward, onSaved, onClose }: RewardFor
     try {
       const input = toRewardInput(values)
       const saved = reward
-        ? await updateReward(api, reward.id, input)
-        : await createReward(api, { ...input, partnerIds: values.partnerIds })
+        ? await updateMyReward(api, reward.rewardId, input)
+        : await createMyReward(api, input)
       onSaved(saved, reward === undefined)
       onClose()
     } catch (caught) {
@@ -103,8 +93,6 @@ export default function RewardFormDialog({ reward, onSaved, onClose }: RewardFor
       setSaving(false)
     }
   }
-
-  const storeList = stores.status === 'ok' ? stores.data : []
 
   return (
     <Modal title={t(mode === 'create' ? 'rewards.create.title' : 'rewards.edit.title')} onClose={onClose}>
@@ -173,33 +161,7 @@ export default function RewardFormDialog({ reward, onSaved, onClose }: RewardFor
           </div>
         </fieldset>
 
-        {mode === 'create' ? (
-          <fieldset>
-            <legend>{t('rewards.form.stores')}</legend>
-            <p className="hint">{t('rewards.form.storesHint')}</p>
-            {stores.status === 'loading' && <p role="status">{t('partners.loading')}</p>}
-            {stores.status === 'error' && (
-              <ApiErrorMessage error={stores.error} onRetry={reloadStores} />
-            )}
-            {stores.status === 'ok' && storeList.length === 0 && (
-              <p className="hint">{t('rewards.form.noStores')}</p>
-            )}
-            {storeList.map((store) => (
-              <label key={store.id} className="checkbox store-choice">
-                <input
-                  type="checkbox"
-                  checked={values.partnerIds.includes(store.id)}
-                  onChange={(event) => toggleStore(store.id, event.target.checked)}
-                />
-                {store.storeName}
-                <span className="hint"> {store.address}</span>
-              </label>
-            ))}
-            {errorFor('partnerIds') && <p className="field-error">{errorFor('partnerIds')}</p>}
-          </fieldset>
-        ) : (
-          <p className="hint">{t('rewards.form.storesElsewhere')}</p>
-        )}
+        <p className="hint">{t('rewards.form.ownStore')}</p>
 
         {submitted && Object.keys(issues).length > 0 && (
           <p className="field-error" role="alert">

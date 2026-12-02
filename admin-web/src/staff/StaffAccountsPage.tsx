@@ -99,6 +99,7 @@ export default function StaffAccountsPage() {
                   <th scope="col">{t('staff.columns.email')}</th>
                   <th scope="col">{t('staff.columns.name')}</th>
                   <th scope="col">{t('staff.columns.role')}</th>
+                  <th scope="col">{t('staff.columns.store')}</th>
                   <th scope="col">{t('staff.columns.status')}</th>
                   <th scope="col">{t('staff.columns.twoFactor')}</th>
                   <th scope="col">{t('staff.columns.created')}</th>
@@ -118,6 +119,7 @@ export default function StaffAccountsPage() {
                       </td>
                       <td>{account.name ?? t('staff.noName')}</td>
                       <td>{roleText(account.role)}</td>
+                      <td>{account.storeName ?? t('staff.noStore')}</td>
                       <td>
                         <span className={`status ${deactivated ? 'status-closed' : 'status-open'}`}>
                           {t(`staff.status.${account.status}`)}

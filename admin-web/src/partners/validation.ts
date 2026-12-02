@@ -6,18 +6,14 @@ export const ADDRESS_MAX = 300
 export const EMAIL_MAX = 254
 export const ACCOUNT_NAME_MAX = 120
 
-export type AccountChoice = 'new' | 'existing'
-
 export interface PartnerFormValues {
   storeName: string
   address: string
   lat: string
   lon: string
   contactEmail: string
-  account: AccountChoice
   accountEmail: string
   accountName: string
-  staffUserId: string
 }
 
 export const EMPTY_PARTNER_FORM: PartnerFormValues = {
@@ -26,10 +22,8 @@ export const EMPTY_PARTNER_FORM: PartnerFormValues = {
   lat: '',
   lon: '',
   contactEmail: '',
-  account: 'new',
   accountEmail: '',
   accountName: '',
-  staffUserId: '',
 }
 
 /** Field names as the API reports them. */
@@ -42,7 +36,6 @@ export type PartnerField =
   | 'contactEmail'
   | 'newAccount.email'
   | 'newAccount.name'
-  | 'staffUserId'
 
 export const PARTNER_FIELDS: readonly PartnerField[] = [
   'storeName',
@@ -53,7 +46,6 @@ export const PARTNER_FIELDS: readonly PartnerField[] = [
   'contactEmail',
   'newAccount.email',
   'newAccount.name',
-  'staffUserId',
 ]
 
 export type PartnerIssue =
@@ -117,12 +109,8 @@ export function validatePartner(
 
   set('contactEmail', checkEmail(values.contactEmail, mode === 'edit'))
   if (mode === 'create') {
-    if (values.account === 'new') {
-      set('newAccount.email', checkEmail(values.accountEmail, true))
-      set('newAccount.name', checkText(values.accountName, ACCOUNT_NAME_MAX))
-    } else if (values.staffUserId === '') {
-      issues.staffUserId = { code: 'required' }
-    }
+    set('newAccount.email', checkEmail(values.accountEmail, true))
+    set('newAccount.name', checkText(values.accountName, ACCOUNT_NAME_MAX))
   }
   return issues
 }

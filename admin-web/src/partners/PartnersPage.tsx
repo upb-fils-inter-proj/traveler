@@ -29,9 +29,6 @@ export default function PartnersPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const close = () => setDialog(null)
 
-  const current = partners.status === 'ok' ? partners.data : []
-  const takenStaffIds = new Set(current.map((partner) => partner.staffUserId))
-
   const saved = (partner: Partner, created: boolean) => {
     if (partners.status === 'ok') {
       setPartners(
@@ -87,7 +84,7 @@ export default function PartnersPage() {
               <tr>
                 <th scope="col">{t('partners.columns.store')}</th>
                 <th scope="col">{t('partners.columns.address')}</th>
-                <th scope="col">{t('partners.columns.account')}</th>
+                <th scope="col">{t('partners.columns.accounts')}</th>
                 <th scope="col">{t('partners.columns.contact')}</th>
                 <th scope="col">{t('partners.columns.status')}</th>
                 <th scope="col">{t('partners.columns.actions')}</th>
@@ -100,7 +97,16 @@ export default function PartnersPage() {
                   <tr key={partner.id} className={deactivated ? 'status-removed' : undefined}>
                     <th scope="row">{partner.storeName}</th>
                     <td>{partner.address}</td>
-                    <td>{partner.staffEmail}</td>
+                    <td>
+                      <ul>
+                        {partner.staff.map((account) => (
+                          <li key={account.id}>
+                            {account.email}{' '}
+                            <span className="hint">({t(`staff.roles.${account.role}`)})</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </td>
                     <td>{partner.contactEmail}</td>
                     <td>
                       <span className={`status ${deactivated ? 'status-closed' : 'status-open'}`}>
@@ -141,7 +147,7 @@ export default function PartnersPage() {
       )}
 
       {dialog?.kind === 'create' && (
-        <PartnerFormDialog takenStaffIds={takenStaffIds} onSaved={saved} onClose={close} />
+        <PartnerFormDialog onSaved={saved} onClose={close} />
       )}
       {dialog?.kind === 'edit' && (
         <PartnerFormDialog partner={dialog.partner} onSaved={saved} onClose={close} />

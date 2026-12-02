@@ -140,7 +140,8 @@ public class FakeAuthentikClient implements AuthentikClient {
         .map(u ->
             u.requireTourist(
                 groupsOf(u.pk()),
-                java.util.List.of("traveler-administrators", "traveler-partners")));
+                java.util.List.of(
+                    "traveler-administrators", "traveler-partners", "traveler-partner-admins")));
   }
 
   @Override

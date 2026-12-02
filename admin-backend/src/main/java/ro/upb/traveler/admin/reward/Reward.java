@@ -3,9 +3,13 @@ package ro.upb.traveler.admin.reward;
 import java.time.Instant;
 import java.util.UUID;
 
-/** A row of rewards. Rewards are never deleted: they are deactivated. */
+/**
+ * A row of rewards. Every reward belongs to exactly one store ({@code partnerId}). Rewards are
+ * never deleted: they are deactivated.
+ */
 public record Reward(
     UUID id,
+    UUID partnerId,
     String title,
     String description,
     int pointCost,
@@ -33,6 +37,7 @@ public record Reward(
       Instant availableUntil) {
     return new Reward(
         id,
+        partnerId,
         title,
         description,
         pointCost,
@@ -48,6 +53,7 @@ public record Reward(
   public Reward withActive(boolean newActive) {
     return new Reward(
         id,
+        partnerId,
         title,
         description,
         pointCost,
@@ -63,6 +69,7 @@ public record Reward(
   public Reward withVersion(long newVersion) {
     return new Reward(
         id,
+        partnerId,
         title,
         description,
         pointCost,

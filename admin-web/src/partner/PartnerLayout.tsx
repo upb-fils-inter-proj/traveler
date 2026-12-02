@@ -3,16 +3,25 @@ import FeatureNotice from '../features/FeatureNotice.tsx'
 import { useFeature } from '../features/useFeature.ts'
 import { Link, NavLink, Outlet } from 'react-router'
 import { useStaff } from '../auth/staff.ts'
-import { PARTNER_PATH, PARTNER_SCAN_PATH, PARTNER_STATISTICS_PATH } from '../sections.ts'
+import {
+  isPartnerRole,
+  PARTNER_PATH,
+  PARTNER_REWARDS_PATH,
+  PARTNER_SCAN_PATH,
+  PARTNER_STATISTICS_PATH,
+} from '../sections.ts'
 
-/** The pages of the Partner section. Only a partner gets the scanner and the statistics. */
+/**
+ * The pages of the Partner section. Partners and partner admins get the scanner and the statistics;
+ * only a partner admin also gets the rewards of the store.
+ */
 export default function PartnerLayout() {
   const { t } = useTranslation()
-  const isPartner = useStaff().role === 'partner'
+  const { role } = useStaff()
   const scanner = useFeature('scanner')
   return (
     <>
-      {isPartner && (
+      {isPartnerRole(role) && (
         <>
           <p>
             {scanner.enabled ? (
@@ -35,6 +44,11 @@ export default function PartnerLayout() {
                   {t('partnerStats.myStore')}
                 </NavLink>
               </li>
+              {role === 'partner_admin' && (
+                <li>
+                  <NavLink to={PARTNER_REWARDS_PATH}>{t('partnerRewards.menu')}</NavLink>
+                </li>
+              )}
               <li>
                 <NavLink to={PARTNER_STATISTICS_PATH}>{t('partnerStats.title')}</NavLink>
               </li>

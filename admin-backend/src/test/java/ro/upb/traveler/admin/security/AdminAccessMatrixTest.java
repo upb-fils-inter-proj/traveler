@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static ro.upb.traveler.admin.testsupport.AdminTestBeans.cityAdmin;
 import static ro.upb.traveler.admin.testsupport.AdminTestBeans.partner;
+import static ro.upb.traveler.admin.testsupport.AdminTestBeans.partnerAdmin;
 import static ro.upb.traveler.admin.testsupport.AdminTestBeans.token;
 import static ro.upb.traveler.admin.testsupport.AdminTestBeans.travelerAdmin;
 
@@ -68,6 +69,7 @@ class AdminAccessMatrixTest {
   @MockitoBean private AttractionsApi touristAttractions;
 
   private static final String PARTNER = "partner";
+  private static final String PARTNER_ADMIN = "partner_admin";
   private static final String CITY_ADMIN = "city_admin";
   private static final String TRAVELER_ADMIN = "traveler_admin";
 
@@ -77,20 +79,25 @@ class AdminAccessMatrixTest {
    */
   private static final Map<String, Set<String>> ALLOWED =
       Map.ofEntries(
-          Map.entry("/admin/me", Set.of(PARTNER, CITY_ADMIN, TRAVELER_ADMIN)),
+          Map.entry("/admin/me", Set.of(PARTNER, PARTNER_ADMIN, CITY_ADMIN, TRAVELER_ADMIN)),
           Map.entry("/admin/attractions", Set.of(CITY_ADMIN, TRAVELER_ADMIN)),
           Map.entry("/admin/staff", Set.of(TRAVELER_ADMIN)),
           Map.entry("/admin/partners", Set.of(TRAVELER_ADMIN)),
           Map.entry("/admin/rewards", Set.of(TRAVELER_ADMIN)),
           Map.entry("/admin/reward-removals", Set.of(TRAVELER_ADMIN)),
           Map.entry("/admin/features", Set.of(TRAVELER_ADMIN)),
-          Map.entry("/admin/my-store", Set.of(PARTNER)),
+          Map.entry("/admin/my-store", Set.of(PARTNER, PARTNER_ADMIN)),
+          Map.entry("/admin/my-store/rewards", Set.of(PARTNER_ADMIN)),
           Map.entry("/admin/statistics", Set.of(CITY_ADMIN, TRAVELER_ADMIN)),
           Map.entry("/admin/statistics/rewards", Set.of(TRAVELER_ADMIN)),
           Map.entry("/admin/tourists", Set.of(TRAVELER_ADMIN)));
 
   private static final Map<String, RequestPostProcessor> TOKENS =
-      Map.of(PARTNER, partner(), CITY_ADMIN, cityAdmin(), TRAVELER_ADMIN, travelerAdmin());
+      Map.of(
+          PARTNER, partner(),
+          PARTNER_ADMIN, partnerAdmin(),
+          CITY_ADMIN, cityAdmin(),
+          TRAVELER_ADMIN, travelerAdmin());
 
   @Autowired private MockMvc mvc;
   @Autowired private RequestMappingHandlerMapping handlerMapping;
@@ -129,7 +136,7 @@ class AdminAccessMatrixTest {
 
   /** Rules for one method of a path, where the other methods follow the prefix table. */
   private static final Map<String, Set<String>> ALLOWED_BY_METHOD =
-      Map.of("GET /admin/features", Set.of(PARTNER, CITY_ADMIN, TRAVELER_ADMIN));
+      Map.of("GET /admin/features", Set.of(PARTNER, PARTNER_ADMIN, CITY_ADMIN, TRAVELER_ADMIN));
 
   private static Set<String> allowedRoles(Endpoint endpoint) {
     if (ALLOWED_BY_METHOD.containsKey(endpoint.toString())) {
@@ -188,15 +195,12 @@ class AdminAccessMatrixTest {
             "PUT /admin/partners/{id}",
             "PUT /admin/partners/{id}/status",
             "GET /admin/rewards",
-            "POST /admin/rewards",
             "GET /admin/rewards/{id}",
-            "PUT /admin/rewards/{id}",
-            "PUT /admin/rewards/{id}/status",
-            "POST /admin/rewards/{id}/assignments",
-            "POST /admin/rewards/{id}/assignments/{partnerId}/removal",
             "GET /admin/reward-removals",
             "GET /admin/my-store",
             "GET /admin/my-store/rewards",
+            "POST /admin/my-store/rewards",
+            "PUT /admin/my-store/rewards/{rewardId}",
             "POST /admin/my-store/rewards/{rewardId}/removal",
             "POST /admin/my-store/vouchers/redeem",
             "GET /admin/my-store/statistics",
@@ -205,6 +209,17 @@ class AdminAccessMatrixTest {
             "GET /admin/tourists",
             "POST /admin/tourists/{id}/deactivate",
             "POST /admin/tourists/{id}/reactivate");
+  }
+
+  @Test
+  void travelerAdministrationHasNoWriteEndpointForRewards() {
+    Set<String> found = new TreeSet<>();
+    adminEndpoints().forEach(e -> found.add(e.toString()));
+
+    assertThat(found)
+        .filteredOn(e -> e.contains(" /admin/rewards"))
+        .as("only reads: every reward is written through /admin/my-store/rewards")
+        .allMatch(e -> e.startsWith("GET "));
   }
 
   @Test
@@ -233,6 +248,31 @@ class AdminAccessMatrixTest {
           .as("unknown staff on %s", endpoint)
           .isEqualTo(403);
       assertThat(status(endpoint, null)).as("no token on %s", endpoint).isEqualTo(401);
+    }
+  }
+
+  @Test
+  void aWriteOnAdminRewardsIsDeniedToEveryRoleEvenTravelerAdministration() throws Exception {
+    for (var token : TOKENS.entrySet()) {
+      for (HttpMethod method : List.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.DELETE)) {
+        for (String path :
+            List.of(
+                "/admin/rewards",
+                "/admin/rewards/" + UUID.randomUUID(),
+                "/admin/rewards/" + UUID.randomUUID() + "/status",
+                "/admin/rewards/" + UUID.randomUUID() + "/assignments")) {
+          int status =
+              mvc.perform(
+                      request(method, path)
+                          .with(token.getValue())
+                          .contentType(MediaType.APPLICATION_JSON)
+                          .content("{}"))
+                  .andReturn()
+                  .getResponse()
+                  .getStatus();
+          assertThat(status).as("%s %s %s", token.getKey(), method, path).isEqualTo(403);
+        }
+      }
     }
   }
 

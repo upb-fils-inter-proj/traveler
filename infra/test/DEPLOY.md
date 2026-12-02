@@ -390,22 +390,26 @@ with emails under `@test.traveller.invalid`:
 | Username | Role | Signs in to |
 | --- | --- | --- |
 | `traveler-test-tourist` | tourist | Traveler app |
-| `traveler-test-partner` | partner | Traveler admin |
+| `traveler-test-partner` | partner (Test store) | Traveler admin |
+| `traveler-test-partner-admin` | partner_admin (Test store) | Traveler admin |
 | `traveler-test-city-admin` | city_admin | Traveler admin |
 | `traveler-test-traveler-admin` | traveler_admin | Traveler admin |
 
-The three staff test users live in the authentik path `users/traveler-staff`, so staff
+The four staff test users live in the authentik path `users/traveler-staff`, so staff
 management in the admin application can manage them (role, deactivation, setup
 link); the test tourist lives in `users/traveler-test` and cannot be managed there.
 After this changed, apply the blueprint again on an existing server
 (`ak apply_blueprint custom/test-users.yaml`) so the path of the users is updated.
 
 The passwords come from `TEST_TOURIST_PASSWORD`, `TEST_PARTNER_PASSWORD`,
-`TEST_CITY_ADMIN_PASSWORD` and `TEST_TRAVELER_ADMIN_PASSWORD` in `.env`. The
+`TEST_PARTNER_ADMIN_PASSWORD`, `TEST_CITY_ADMIN_PASSWORD` and
+`TEST_TRAVELER_ADMIN_PASSWORD` in `.env` (`compose.yaml` passes them to the
+authentik worker; the new `TEST_PARTNER_ADMIN_PASSWORD` must be in `.env` before
+the stack is updated, or compose refuses to start). The
 blueprint sets them each time it is applied, so a changed value takes effect
 after `ak apply_blueprint custom/test-users.yaml`. Sign in with the username on
 the authentik login page (staff on the default flow, the test tourist on the sign-in
-page of the Traveler app, see "Google sign-in"). The test city admin and traveler admin must set up an
+page of the Traveler app, see "Google sign-in"). The test city admin, traveler admin and partner admin must set up an
 authenticator app at their first Traveler admin sign-in (see "Staff accounts
 and two-factor authentication"). The test tourist keeps its password so that
 the mobile app can be tried without a Google account; real tourists sign in with
@@ -413,14 +417,14 @@ Google only (see "Google sign-in"). **Do not deploy this file to
 production:** delete it from the blueprints folder and remove the `TEST_*_PASSWORD`
 lines from `compose.yaml` there.
 
-authentik only authenticates. The roles of the three staff users live in the
+authentik only authenticates. The roles of the four staff users live in the
 admin database, and the tourist's account is created by the tourist backend on
 first sign-in. Run on the Docker host, in `infra/test`, after the admin backend
 has started once (it creates `staff_users`):
 
 ```bash
-./seed-staff.sh                               # the three staff test users
-./seed-staff.sh <authentik-username> <role>   # a real person: partner, city_admin or traveler_admin
+./seed-staff.sh                               # the four staff test users
+./seed-staff.sh <authentik-username> <role>   # a real person: partner, partner_admin, city_admin or traveler_admin
 ```
 
 The script reads the user's UUID and email from authentik's database and
@@ -431,10 +435,25 @@ to the exact public URL authentik uses in token issuers, with no trailing
 slash. It can be run again at any time. If Docker needs sudo or another env
 file, set `COMPOSE`, for example
 `COMPOSE="sudo docker compose --env-file /opt/traveler/.env" ./seed-staff.sh`.
-Only the test partner gets a placeholder row in `partners` (a partner is tied
-to a store by `partners.staff_user_id`). Partner stores of real people are
-created by Traveler Administration in the admin web app, so
-`./seed-staff.sh <username> partner` seeds the staff role only.
+The test partner and the test partner admin are two accounts of the same
+placeholder store "Test store" (a store has many staff accounts: each partner or
+partner admin row in `staff_users` points at its store with `partner_id`). The
+script creates the store once. Partner stores of real people are created by
+Traveler Administration in the admin web app together with their first partner
+admin, so `./seed-staff.sh <username> partner` or `partner_admin` seeds the
+staff role only (the account has no store until Traveler Administration gives
+it one on the staff accounts page).
+
+**Roles of a store.** A *partner admin* creates, edits and deactivates the
+rewards of the store, scans vouchers and sees the store's statistics. A
+*partner* scans vouchers and sees the statistics. Traveler Administration does
+not create or edit rewards: it sees all rewards (read only) and the removal
+history. The admin database migration `V8` that introduced this gives each
+existing reward to one store (the oldest active store that offered it) and
+removes the other locations of the reward with an automatic reason in the
+removal history; a store that had one partner account keeps it with the role
+`partner`, so its first partner admin has to be created (or the existing account
+promoted) by Traveler Administration.
 
 ### Staff accounts and two-factor authentication
 
@@ -444,16 +463,20 @@ worker applies it by itself, like `traveler.yaml`; `traveler.yaml` and
 `test-users.yaml` ask authentik to apply it first.
 
 **Groups.** `traveler-administrators` (City Administrators and Traveler
-Administration) and `traveler-partners`. The admin backend puts each staff user
-in exactly one of them according to the role it keeps in the admin database.
+Administration), `traveler-partner-admins` (partner admins of a store) and
+`traveler-partners` (partners). The admin backend puts each staff user in
+exactly one of them according to the role it keeps in the admin database. The
+names can be changed with `TRAVELER_AUTHENTIK_ADMIN_GROUP`,
+`TRAVELER_AUTHENTIK_PARTNER_ADMIN_GROUP` and `TRAVELER_AUTHENTIK_PARTNER_GROUP`
+of the admin backend, but the blueprint and its policies use the default names.
 The groups carry no permissions in authentik. The test users are members
 (`test-users.yaml`): the city admin and the traveler admin of
-`traveler-administrators`, the partner of `traveler-partners`.
-`seed-staff.sh` does not touch groups.
+`traveler-administrators`, the partner admin of `traveler-partner-admins`, the
+partner of `traveler-partners`. `seed-staff.sh` does not touch groups.
 
-**Who is asked for a second factor.** Only members of `traveler-administrators`,
-and only when signing in to Traveler admin. Partners, tourists and the Traveler
-app are not asked.
+**Who is asked for a second factor.** Only members of `traveler-administrators`
+and `traveler-partner-admins`, and only when signing in to Traveler admin.
+Plain partners, tourists and the Traveler app are not asked.
 
 - *First sign-in without a device.* After the password, authentik shows a QR
   code for an authenticator app (TOTP, 6 digits, 30 seconds). The person scans
@@ -474,8 +497,8 @@ for a token, so a check placed in the *authentication* flow would not run. The
 second factor is therefore in the **authorization flow** of the Traveler admin
 provider (`traveler-admin-authorization`), which authentik runs on every
 authorization request, whichever flow created the session. Its validation stage
-is bound to the group `traveler-administrators` with a policy binding; for
-anyone else the stage is skipped (the flow is otherwise empty, which is the
+is bound to the groups `traveler-administrators` and `traveler-partner-admins`
+with two policy bindings (either group is enough); for anyone else the stage is skipped (the flow is otherwise empty, which is the
 implicit consent of the default flow). `last_auth_threshold` is `seconds=0`, so
 the stage always asks. An
 application policy on the authentication method was not used: it can only
@@ -496,11 +519,11 @@ flow anyway.
   `default-authentication-flow` (order 35, after the password and the default
   flow's own validation stage, before the login stage). A policy
   (`traveler-administrator-without-device`: member of `traveler-administrators`
-  and no authenticator) makes it apply only to administrators without a device,
+  or `traveler-partner-admins`, and no authenticator) makes it apply only to administrators without a device,
   who must enrol one before they get a session. Administrators who have a device
   are asked for it by the default flow's own stage (order 30). The stage is added
-  by slug; the managed default blueprint is not replaced. Partners and tourists
-  are not affected. What remains: an administrator with no device yet is enrolled
+  by slug; the managed default blueprint is not replaced. Plain partners and
+  tourists are not affected. What remains: an administrator with no device yet is enrolled
   at the first sign-in, so the person who first uses the setup link must be that
   administrator.
 
@@ -516,7 +539,7 @@ delete devices.
 The flow `traveler-staff-setup` (designation recovery) is the recovery flow of
 the default brand. A link created by the API opens it with the user already
 identified: the person chooses a password (12 characters at least, repeated)
-and the flow ends. An administrator enrols the second factor at the next Traveler
+and the flow ends. An administrator or partner admin enrols the second factor at the next Traveler
 admin sign-in. The link works once (a second use shows the form but
 the password is refused) and expires after the duration given in the request.
 
@@ -558,7 +581,7 @@ The user has the RBAC role `traveler-admin-backend-api`:
 | `authentik_core.change_user` | all users | `PATCH /api/v3/core/users/{pk}/` (name, email, `is_active`: deactivate or reactivate) |
 | `authentik_core.reset_user_password` | all users | `POST /api/v3/core/users/{pk}/recovery/` |
 | `authentik_core.delete_user` | all users | `DELETE /api/v3/core/users/{pk}/`: only the erasure of a tourist's identity (see "Data exports and account deletion") |
-| `authentik_core.view_group` | only the two staff groups | `GET /api/v3/core/groups/?name=traveler-administrators` (the group's uuid) |
+| `authentik_core.view_group` | only the three staff groups | `GET /api/v3/core/groups/?name=traveler-administrators` (the group's uuid) |
 | `authentik_core.add_user_to_group` | only the two staff groups | `POST /api/v3/core/groups/{uuid}/add_user/` with `{"pk": <user pk>}` |
 | `authentik_core.remove_user_from_group` | only the two staff groups | `POST /api/v3/core/groups/{uuid}/remove_user/` with `{"pk": <user pk>}` |
 

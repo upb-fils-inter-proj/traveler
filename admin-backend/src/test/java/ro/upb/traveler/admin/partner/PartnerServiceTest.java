@@ -41,9 +41,10 @@ class PartnerServiceTest {
     StaffAccountService staffAccounts =
         new StaffAccountService(
             accounts,
+            store.partnerRepository,
             audit,
             authentik,
-            new AuthentikProperties(null, null, null, null, null, null),
+            new AuthentikProperties(null, null, null, null, null, null, null),
             new TravelerSecurityProperties(ISSUER, null, null),
             noTx);
     service =
@@ -61,13 +62,7 @@ class PartnerServiceTest {
         "Strada Republicii 1",
         where(),
         null,
-        new PartnerOnboardingInput.NewAccount(email, "Maria Ionescu"),
-        null);
-  }
-
-  private static PartnerOnboardingInput withExisting(UUID staffUserId) {
-    return new PartnerOnboardingInput(
-        "Cafe Central", "Strada Republicii 1", where(), "store@example.ro", null, staffUserId);
+        new PartnerOnboardingInput.NewAccount(email, "Maria Ionescu"));
   }
 
   private StaffAccount staff(String email, String role, String status) {
@@ -84,33 +79,40 @@ class PartnerServiceTest {
   }
 
   @Test
-  void onboardingCreatesThePartnerAccountAndTheStoreInOneFlow() {
+  void onboardingCreatesTheStoreAndItsFirstPartnerAdminInOneFlow() {
     PartnerResponse.Onboarded result = service.onboard(withNewAccount("Maria@Example.ro"), actor);
 
     PartnerResponse partner = result.partner();
     assertThat(partner.storeName()).isEqualTo("Cafe Central");
     assertThat(partner.contactEmail()).isEqualTo("maria@example.ro");
-    assertThat(partner.staffEmail()).isEqualTo("maria@example.ro");
     assertThat(partner.status()).isEqualTo("active");
     assertThat(result.setupLink()).startsWith("https://auth.test/if/flow/recovery/");
+    assertThat(partner.staff())
+        .extracting(PartnerResponse.StaffMember::email, PartnerResponse.StaffMember::role)
+        .containsExactly(
+            org.assertj.core.api.Assertions.tuple("maria@example.ro", "partner_admin"));
 
-    StaffAccount account = accounts.findById(partner.staffUserId()).orElseThrow();
-    assertThat(account.role()).isEqualTo("partner");
+    StaffAccount account = accounts.findById(partner.staff().get(0).id()).orElseThrow();
+    assertThat(account.role()).isEqualTo("partner_admin");
+    assertThat(account.partnerId()).isEqualTo(partner.id());
     assertThat(account.active()).isTrue();
     AuthentikUser user = authentik.user(account.subject()).orElseThrow();
-    assertThat(authentik.groupsOf(user.pk())).containsExactly("traveler-partners");
-    assertThat(store.partnerRepository.findByStaffUserId(account.id())).isPresent();
+    assertThat(authentik.groupsOf(user.pk())).containsExactly("traveler-partner-admins");
 
     assertThat(audit.entries())
         .extracting(InMemoryAuditLog.Entry::action)
-        .containsExactly("staff.create", "partner.create");
-    InMemoryAuditLog.Entry entry = audit.last();
+        .containsExactlyInAnyOrder("staff.create", "partner.create");
+    InMemoryAuditLog.Entry entry =
+        audit.entries().stream()
+            .filter(e -> e.action().equals("partner.create"))
+            .findFirst()
+            .orElseThrow();
     assertThat(entry.entityType()).isEqualTo("partner");
     assertThat(entry.entityId()).isEqualTo(partner.id().toString());
     assertThat(entry.actorStaffId()).isEqualTo(actor.id());
     assertThat(entry.details())
         .containsEntry("storeName", "Cafe Central")
-        .containsEntry("accountCreated", true);
+        .containsEntry("firstPartnerAdmin", "maria@example.ro");
     assertThat(entry.details().toString()).doesNotContain("flow_token");
   }
 
@@ -122,39 +124,23 @@ class PartnerServiceTest {
             "Street 1",
             where(),
             "contact@example.ro",
-            new PartnerOnboardingInput.NewAccount("maria@example.ro", "Maria"),
-            null);
+            new PartnerOnboardingInput.NewAccount("maria@example.ro", "Maria"));
 
     assertThat(service.onboard(input, actor).partner().contactEmail())
         .isEqualTo("contact@example.ro");
   }
 
   @Test
-  void ifTheStoreCannotBeSavedTheNewAccountIsDeactivatedAgain() {
+  void ifTheStoreCannotBeSavedNoAccountRowIsLeftAndTheAuthentikUserIsDeactivated() {
     store.failPartnerInserts(true);
 
     assertThatThrownBy(() -> service.onboard(withNewAccount("maria@example.ro"), actor))
         .isInstanceOf(DataAccessResourceFailureException.class);
 
-    StaffAccount account = accounts.findAll(true).get(0);
-    assertThat(account.status()).isEqualTo("deactivated");
-    AuthentikUser user = authentik.user(account.subject()).orElseThrow();
-    assertThat(user.active()).isFalse();
+    assertThat(accounts.size()).isZero();
     assertThat(store.partnerCount()).isZero();
-    assertThat(audit.entries())
-        .extracting(InMemoryAuditLog.Entry::action)
-        .doesNotContain("partner.create");
-  }
-
-  @Test
-  void theOriginalErrorIsReturnedEvenWhenTheCompensationFails() {
-    store.failPartnerInserts(true);
-    // The first setActive call is the compensation: the account creation does not call it.
-    authentik.failOn("setActive");
-
-    assertThatThrownBy(() -> service.onboard(withNewAccount("maria@example.ro"), actor))
-        .isInstanceOf(DataAccessResourceFailureException.class);
-    assertThat(store.partnerCount()).isZero();
+    assertThat(authentik.changes()).contains("setActive 100 false");
+    assertThat(audit.entries()).isEmpty();
   }
 
   @Test
@@ -180,75 +166,9 @@ class PartnerServiceTest {
     assertThat(store.partnerCount()).isZero();
   }
 
-  @Test
-  void exactlyOneOfNewAccountAndStaffUserIdIsRequired() {
-    PartnerOnboardingInput neither =
-        new PartnerOnboardingInput("Cafe", "Street 1", where(), null, null, null);
-    PartnerOnboardingInput both =
-        new PartnerOnboardingInput(
-            "Cafe",
-            "Street 1",
-            where(),
-            null,
-            new PartnerOnboardingInput.NewAccount("a@example.ro", "A"),
-            UUID.randomUUID());
-
-    for (PartnerOnboardingInput input : new PartnerOnboardingInput[] {neither, both}) {
-      assertThatThrownBy(() -> service.onboard(input, actor))
-          .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.BAD_REQUEST));
-    }
-    assertThat(accounts.size()).isZero();
-  }
-
-  @Test
-  void aStoreCanBeAttachedToAnExistingPartnerAccount() {
-    StaffAccount partner = staff("maria@example.ro", "partner", "active");
-    int changes = authentik.changes().size();
-
-    PartnerResponse.Onboarded result = service.onboard(withExisting(partner.id()), actor);
-
-    assertThat(result.setupLink()).isNull();
-    assertThat(result.partner().staffUserId()).isEqualTo(partner.id());
-    assertThat(result.partner().contactEmail()).isEqualTo("store@example.ro");
-    assertThat(authentik.changes()).hasSize(changes);
-    assertThat(audit.last().details()).containsEntry("accountCreated", false);
-  }
-
-  @Test
-  void attachingChecksTheAccount() {
-    StaffAccount city = staff("city@example.ro", "city_admin", "active");
-    StaffAccount off = staff("off@example.ro", "partner", "deactivated");
-    StaffAccount taken = staff("taken@example.ro", "partner", "active");
-    store.addPartner(taken.id(), "Other store");
-
-    assertThatThrownBy(() -> service.onboard(withExisting(UUID.randomUUID()), actor))
-        .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.NOT_FOUND));
-    assertThatThrownBy(() -> service.onboard(withExisting(city.id()), actor))
-        .satisfies(t -> assertThat(code(t)).isEqualTo("NOT_A_PARTNER"));
-    assertThatThrownBy(() -> service.onboard(withExisting(off.id()), actor))
-        .satisfies(t -> assertThat(code(t)).isEqualTo("ACCOUNT_DEACTIVATED"));
-    assertThatThrownBy(() -> service.onboard(withExisting(taken.id()), actor))
-        .satisfies(t -> assertThat(code(t)).isEqualTo("STORE_EXISTS"));
-    assertThat(store.partnerCount()).isEqualTo(1);
-  }
-
-  @Test
-  void aFailedAttachDoesNotTouchTheExistingAccount() {
-    StaffAccount partner = staff("maria@example.ro", "partner", "active");
-    store.failPartnerInserts(true);
-
-    assertThatThrownBy(() -> service.onboard(withExisting(partner.id()), actor))
-        .isInstanceOf(DataAccessResourceFailureException.class);
-
-    assertThat(accounts.findById(partner.id()).orElseThrow().active()).isTrue();
-    assertThat(authentik.changes()).isEmpty();
-  }
-
   private Partner storeWithReward(Reward[] out) {
-    StaffAccount owner = staff("owner@example.ro", "partner", "active");
-    Partner partner = store.addPartner(owner.id(), "Cafe Central");
-    Reward reward = store.addReward("Coffee");
-    store.rewardRepository.assign(reward.id(), partner.id());
+    Partner partner = store.addPartner(UUID.randomUUID(), "Cafe Central");
+    Reward reward = store.addReward(partner, "Coffee");
     out[0] = reward;
     return partner;
   }
@@ -261,7 +181,7 @@ class PartnerServiceTest {
   void changingTheStoreGivesItsRewardsANewVersionAndWritesAnAuditRow() {
     Reward[] reward = new Reward[1];
     Partner partner = storeWithReward(reward);
-    Reward other = store.addReward("Not offered here");
+    Reward other = store.addReward(store.addPartner(UUID.randomUUID(), "Elsewhere"), "Not here");
     long before = versionOf(reward[0]);
     long otherBefore = versionOf(other);
 
@@ -334,14 +254,15 @@ class PartnerServiceTest {
   }
 
   @Test
-  void aPartnerFindsItsOwnStoreOnlyAndAnAccountWithoutStoreGetsNoStore() {
-    StaffAccount mine = staff("mine@example.ro", "partner", "active");
-    StaffAccount theirs = staff("theirs@example.ro", "partner", "active");
-    Partner myStore = store.addPartner(mine.id(), "Mine");
-    store.addPartner(theirs.id(), "Theirs");
-    StaffUser me = new StaffUser(mine.id(), mine.email(), "partner");
+  void anAccountFindsTheStoreOfItsOwnAndAnAccountWithoutStoreGetsNoStore() {
+    Partner myStore = store.addPartner(UUID.randomUUID(), "Mine");
+    store.addPartner(UUID.randomUUID(), "Theirs");
+    StaffUser partner = new StaffUser(UUID.randomUUID(), "m@example.ro", "partner", myStore.id());
+    StaffUser admin =
+        new StaffUser(UUID.randomUUID(), "a@example.ro", "partner_admin", myStore.id());
 
-    assertThat(service.myStore(me).id()).isEqualTo(myStore.id());
+    assertThat(service.myStore(partner).id()).isEqualTo(myStore.id());
+    assertThat(service.myStore(admin).id()).isEqualTo(myStore.id());
 
     StaffUser nobody = new StaffUser(UUID.randomUUID(), "x@example.ro", "partner");
     assertThatThrownBy(() -> service.myStore(nobody))
@@ -349,6 +270,19 @@ class PartnerServiceTest {
           assertThat(status(t)).isEqualTo(HttpStatus.NOT_FOUND);
           assertThat(code(t)).isEqualTo("NO_STORE");
         });
+  }
+
+  @Test
+  void theListAndTheDetailShowEveryStaffAccountOfTheStore() {
+    PartnerResponse created = service.onboard(withNewAccount("maria@example.ro"), actor).partner();
+    accounts.add(ISSUER, "s-2", "ion@example.ro", "partner", "active", created.id());
+    accounts.add(ISSUER, "s-3", "ana@example.ro", "partner_admin", "deactivated", created.id());
+    accounts.add(ISSUER, "s-4", "elsewhere@example.ro", "partner", "active", UUID.randomUUID());
+
+    assertThat(service.get(created.id()).staff())
+        .extracting(PartnerResponse.StaffMember::email)
+        .containsExactly("ana@example.ro", "ion@example.ro", "maria@example.ro");
+    assertThat(service.list(true)).singleElement().satisfies(p -> assertThat(p.staff()).hasSize(3));
   }
 
   @Test

@@ -4,14 +4,13 @@ import TextField from '../admin/TextField.tsx'
 import ApiErrorMessage from '../api/ApiErrorMessage.tsx'
 import type { LatLon } from '../api/attractions.ts'
 import { type ApiError, toApiError } from '../api/client.ts'
-import { useApiClient, useResource } from '../api/hooks.ts'
+import { useApiClient } from '../api/hooks.ts'
 import {
   createPartner,
   type Partner,
   type PartnerInput,
   updatePartner,
 } from '../api/partners.ts'
-import { listStaff } from '../api/staff.ts'
 import { formatCoordinate, parseDecimal } from '../attractions/formValues.ts'
 import Modal from '../staff/Modal.tsx'
 import SetupLinkPanel from '../staff/SetupLinkPanel.tsx'
@@ -34,8 +33,6 @@ const LocationMap = lazy(() => import('../attractions/LocationMap.tsx'))
 interface PartnerFormDialogProps {
   /** The store to edit, or nothing to onboard a new one. */
   partner?: Partner
-  /** Accounts that already have a store, left out of the existing-account choice. */
-  takenStaffIds?: ReadonlySet<string>
   /** Receives the store as soon as the server saved it. */
   onSaved: (partner: Partner, created: boolean) => void
   onClose: () => void
@@ -53,13 +50,8 @@ function valuesFrom(partner: Partner | undefined): PartnerFormValues {
   }
 }
 
-/** Onboards a partner store (with a new or an existing account), or edits one. */
-export default function PartnerFormDialog({
-  partner,
-  takenStaffIds,
-  onSaved,
-  onClose,
-}: PartnerFormDialogProps) {
+/** Onboards a partner store together with its first partner admin, or edits a store. */
+export default function PartnerFormDialog({ partner, onSaved, onClose }: PartnerFormDialogProps) {
   const { t } = useTranslation()
   const api = useApiClient()
   const idPrefix = useId()
@@ -70,25 +62,15 @@ export default function PartnerFormDialog({
   const [error, setError] = useState<ApiError | null>(null)
   const [serverErrors, setServerErrors] = useState<Partial<Record<PartnerField, string>>>({})
   const [setupLink, setSetupLink] = useState<string | null>(null)
-  const [accounts, , reloadAccounts] = useResource(
-    mode === 'create' && values.account === 'existing' ? 'partner-accounts' : 'none',
-    (signal) =>
-      mode === 'create' && values.account === 'existing'
-        ? listStaff(api, false, signal)
-        : Promise.resolve([]),
-  )
 
   const issues = submitted ? validatePartner(values, mode) : {}
-  const issueText = (issue: PartnerIssue, field: PartnerField) => {
+  const issueText = (issue: PartnerIssue) => {
     if (issue.code === 'tooLong') return t('partners.form.errors.tooLong', { max: issue.max })
-    if (issue.code === 'required' && field === 'staffUserId') {
-      return t('partners.form.errors.accountRequired')
-    }
     return t(`partners.form.errors.${issue.code}`)
   }
   const errorFor = (field: PartnerField): string | undefined => {
     const issue = issues[field]
-    return issue ? issueText(issue, field) : serverErrors[field]
+    return issue ? issueText(issue) : serverErrors[field]
   }
   const fieldId = (field: string) => `${idPrefix}-${field.replaceAll('.', '-')}`
 
@@ -144,21 +126,12 @@ export default function PartnerFormDialog({
         onSaved(await updatePartner(api, partner.id, base), false)
         onClose()
       } else {
-        const created = await createPartner(
-          api,
-          values.account === 'new'
-            ? {
-                ...base,
-                newAccount: { email: values.accountEmail.trim(), name: values.accountName.trim() },
-              }
-            : { ...base, staffUserId: values.staffUserId },
-        )
+        const created = await createPartner(api, {
+          ...base,
+          newAccount: { email: values.accountEmail.trim(), name: values.accountName.trim() },
+        })
         onSaved(created.partner, true)
-        if (created.setupLink !== null) {
-          setSetupLink(created.setupLink)
-        } else {
-          onClose()
-        }
+        setSetupLink(created.setupLink)
       }
     } catch (caught) {
       const failure = toApiError(caught)
@@ -194,9 +167,6 @@ export default function PartnerFormDialog({
 
   const shown = (failure: ApiError) =>
     failure.fieldErrors.filter((item) => !(PARTNER_FIELDS as readonly string[]).includes(item.field))
-  const partnerAccounts = (accounts.status === 'ok' ? accounts.data : []).filter(
-    (account) => account.role === 'partner' && !takenStaffIds?.has(account.id),
-  )
   const locationError = errorFor('location')
 
   return (
@@ -265,86 +235,26 @@ export default function PartnerFormDialog({
         {mode === 'create' && (
           <fieldset>
             <legend>{t('partners.form.account')}</legend>
-            <div className="radio-row">
-              <label className="checkbox">
-                <input
-                  type="radio"
-                  name={`${idPrefix}-account`}
-                  checked={values.account === 'new'}
-                  onChange={() => setField('account', 'new')}
-                />
-                {t('partners.form.accountNew')}
-              </label>
-              <label className="checkbox">
-                <input
-                  type="radio"
-                  name={`${idPrefix}-account`}
-                  checked={values.account === 'existing'}
-                  onChange={() => setField('account', 'existing')}
-                />
-                {t('partners.form.accountExisting')}
-              </label>
-            </div>
-            {values.account === 'new' ? (
-              <>
-                <TextField
-                  id={fieldId('newAccount.email')}
-                  label={t('partners.form.accountEmail')}
-                  value={values.accountEmail}
-                  onChange={(value) => setField('accountEmail', value, 'newAccount.email')}
-                  error={errorFor('newAccount.email')}
-                  type="email"
-                  required
-                />
-                <TextField
-                  id={fieldId('newAccount.name')}
-                  label={t('partners.form.accountName')}
-                  value={values.accountName}
-                  onChange={(value) => setField('accountName', value, 'newAccount.name')}
-                  error={errorFor('newAccount.name')}
-                  hint={t('partners.form.limit', { max: ACCOUNT_NAME_MAX })}
-                  required
-                />
-                <p className="hint">{t('partners.form.newAccountNote')}</p>
-              </>
-            ) : (
-              <div className="field">
-                <label htmlFor={fieldId('staffUserId')}>{t('partners.form.accountPick')}</label>
-                {accounts.status === 'error' ? (
-                  <ApiErrorMessage error={accounts.error} onRetry={reloadAccounts} />
-                ) : (
-                  <select
-                    id={fieldId('staffUserId')}
-                    value={values.staffUserId}
-                    aria-required
-                    aria-invalid={errorFor('staffUserId') ? true : undefined}
-                    aria-describedby={
-                      errorFor('staffUserId') ? `${fieldId('staffUserId')}-error` : undefined
-                    }
-                    onChange={(event) => setField('staffUserId', event.target.value, 'staffUserId')}
-                  >
-                    <option value="">
-                      {accounts.status === 'loading'
-                        ? t('partners.form.accountsLoading')
-                        : t('partners.form.accountPlaceholder')}
-                    </option>
-                    {partnerAccounts.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.name ? `${account.name} (${account.email})` : account.email}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {accounts.status === 'ok' && partnerAccounts.length === 0 && (
-                  <p className="hint">{t('partners.form.noFreeAccounts')}</p>
-                )}
-                {errorFor('staffUserId') && (
-                  <p id={`${fieldId('staffUserId')}-error`} className="field-error">
-                    {errorFor('staffUserId')}
-                  </p>
-                )}
-              </div>
-            )}
+            <p className="hint">{t('partners.form.accountHint')}</p>
+            <TextField
+              id={fieldId('newAccount.email')}
+              label={t('partners.form.accountEmail')}
+              value={values.accountEmail}
+              onChange={(value) => setField('accountEmail', value, 'newAccount.email')}
+              error={errorFor('newAccount.email')}
+              type="email"
+              required
+            />
+            <TextField
+              id={fieldId('newAccount.name')}
+              label={t('partners.form.accountName')}
+              value={values.accountName}
+              onChange={(value) => setField('accountName', value, 'newAccount.name')}
+              error={errorFor('newAccount.name')}
+              hint={t('partners.form.limit', { max: ACCOUNT_NAME_MAX })}
+              required
+            />
+            <p className="hint">{t('partners.form.newAccountNote')}</p>
           </fieldset>
         )}
 

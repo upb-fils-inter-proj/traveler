@@ -81,7 +81,8 @@ view groups, and add or remove members of the two staff groups
 | `TRAVELER_AUTHENTIK_API_URL` | Internal API address with `/api/v3`, e.g. `http://authentik-server:9000/api/v3` |
 | `TRAVELER_AUTHENTIK_API_TOKEN` | Token of the service account |
 | `TRAVELER_AUTHENTIK_ADMIN_GROUP` | Group of city administrators and Traveler Administration, default `traveler-administrators` (2FA required) |
-| `TRAVELER_AUTHENTIK_PARTNER_GROUP` | Group of partners, default `traveler-partners` |
+| `TRAVELER_AUTHENTIK_PARTNER_GROUP` | Group of partners (scan vouchers, statistics; no 2FA), default `traveler-partners` |
+| `TRAVELER_AUTHENTIK_PARTNER_ADMIN_GROUP` | Group of partner admins (also manage the rewards of their store; 2FA required), default `traveler-partner-admins` |
 | `TRAVELER_AUTHENTIK_PUBLIC_URL` | Address staff use in the browser; setup links are moved to it, because authentik builds them from the host of the API request |
 | `TRAVELER_AUTHENTIK_SETUP_LINK_DURATION` | How long a setup link works, default `days=1` (authentik format, e.g. `hours=12`) |
 
@@ -115,8 +116,8 @@ values ('<issuer URL>', '<authentik user UUID>', '<email>', 'traveler_admin');
 - `/admin/me`: the signed-in staff member (any role)
 - `/admin/attractions`: attraction management (`city_admin` and `traveler_admin`), danger flags see below
 - `/admin/staff`: staff accounts and roles (`traveler_admin`), see below
-- `/admin/partners`, `/admin/rewards`, `/admin/reward-removals`: partner stores, rewards and the removal history (`traveler_admin`), see below
-- `/admin/my-store`: the partner's own store, rewards, voucher scan and statistics (`partner`), see below
+- `/admin/partners`, `GET /admin/rewards`, `/admin/reward-removals`: partner stores, the read-only list of all rewards and the removal history (`traveler_admin`), see below
+- `/admin/my-store`: the own store, voucher scan and statistics (`partner` and `partner_admin`); the rewards of the store (`partner_admin` only), see below
 - `/admin/statistics`, `/admin/statistics/rewards`: statistics (`city_admin` and `traveler_admin`; the second one `traveler_admin` only), see Statistics
 - `/admin/tourists`: search, deactivate and reactivate tourist accounts (`traveler_admin`), see below
 - `/admin/features`: the feature flags of this backend (`traveler_admin`), see Resilience and feature flags
@@ -216,22 +217,23 @@ The rules are one table in `SecurityConfig`. A path under `/admin` that no rule
 names is denied to everybody, and `AdminAccessMatrixTest` fails for any mapped
 endpoint that has no decision in its table.
 
-| Path | partner | city_admin | traveler_admin |
-| --- | --- | --- | --- |
-| `/admin/me` | yes | yes | yes |
-| `/admin/attractions/**` | no | yes | yes |
-| `/admin/staff/**` | no | no | yes |
-| `/admin/partners/**` | no | no | yes |
-| `/admin/rewards/**` | no | no | yes |
-| `/admin/reward-removals` | no | no | yes |
-| `GET /admin/features` | yes | yes | yes |
-| `/admin/features/**` (details, switching) | no | no | yes |
-| `/admin/tourists/**` | no | no | yes |
-| `/admin/my-store/**` | own store only | no | no |
-| `/admin/my-store/vouchers/redeem` | own store only | no | no |
-| `/admin/my-store/statistics` | own store only | no | no |
-| `/admin/statistics` | no | yes | yes |
-| `/admin/statistics/rewards` | no | no | yes |
+| Path | partner | partner_admin | city_admin | traveler_admin |
+| --- | --- | --- | --- | --- |
+| `/admin/me` | yes | yes | yes | yes |
+| `/admin/attractions/**` | no | no | yes | yes |
+| `/admin/staff/**` | no | no | no | yes |
+| `/admin/partners/**` | no | no | no | yes |
+| `GET /admin/rewards/**` (read only, no write endpoint) | no | no | no | yes |
+| `/admin/reward-removals` | no | no | no | yes |
+| `GET /admin/features` | yes | yes | yes | yes |
+| `/admin/features/**` (details, switching) | no | no | no | yes |
+| `/admin/tourists/**` | no | no | no | yes |
+| `/admin/my-store` | own store only | own store only | no | no |
+| `/admin/my-store/vouchers/redeem` | own store only | own store only | no | no |
+| `/admin/my-store/statistics` | own store only | own store only | no | no |
+| `/admin/my-store/rewards/**` | no | own store only | no | no |
+| `/admin/statistics` | no | no | yes | yes |
+| `/admin/statistics/rewards` | no | no | no | yes |
 
 The role comes from `staff_users`, looked up on every request without a cache, so
 a deactivated account loses access on its next request. A token without an active
@@ -246,75 +248,89 @@ All answer errors as `application/problem+json`; 409 answers carry a `code`
 | --- | --- |
 | `GET /admin/staff?includeDeactivated=false` | `{"items": [account]}` sorted by email; `name` is null when authentik does not answer |
 | `GET /admin/staff/{id}` | account, 404 |
-| `POST /admin/staff` `{"email","name","role"}` | 201 `{"account", "setupLink"}`, 409 `EMAIL_TAKEN`, 400 |
-| `PUT /admin/staff/{id}/role` `{"role"}` | account; 409 for a deactivated account or your own role |
+| `POST /admin/staff` `{"email","name","role","partnerId"}` | 201 `{"account", "setupLink"}`, 409 `EMAIL_TAKEN`, 400. `partnerId` (the store) is required for `partner` and `partner_admin` and not allowed for the other roles; 404 for an unknown store, 409 `STORE_DEACTIVATED` |
+| `PUT /admin/staff/{id}/role` `{"role","partnerId"}` | account; 409 for a deactivated account or your own role. Between `partner` and `partner_admin` the store is kept; a move to a role without a store clears it; a move to a partner role from another role needs `partnerId` |
 | `PUT /admin/staff/{id}/status` `{"status"}` | account; 409 when you deactivate yourself |
 | `POST /admin/staff/{id}/setup-link` | `{"setupLink"}`, a new one-time link; 409 for a deactivated account |
 
-An account has `id`, `email`, `name`, `role`, `status`, `twoFactorRequired` (true
-for `city_admin` and `traveler_admin`), `createdAt` and `lastLoginAt`. The email
+The roles are `partner`, `partner_admin`, `city_admin` and `traveler_admin`. The
+admin backend puts each user in exactly one authentik group by role
+(`traveler-partners`, `traveler-partner-admins`, `traveler-administrators` for both
+administrator roles). An account has `id`, `email`, `name`, `role`, `status`,
+`twoFactorRequired` (true for every role but `partner`), `partnerId` and `storeName`
+(the store of the two partner roles, else null), `createdAt` and `lastLoginAt`. The email
 is stored in lower case. The setup link is returned once and never stored or
 logged. Each change writes one `audit_log` row (`staff.create`, `staff.role`,
 `staff.status`, `staff.setup-link`) without the link. If authentik does not
-answer, the answer is 502 and nothing is written. Creating a partner account does
-not create the partner store.
+answer, the answer is 502 and nothing is written. A store has many staff accounts
+(`staff_users.partner_id`); a store is created with its first partner admin, see below.
 
 ## Partner stores, rewards and removals
 
-Only Traveler
-Administration creates and edits rewards (FR-11); a partner never does. Errors
-are `application/problem+json`; 409 answers carry a `code`.
+Every reward belongs to exactly one store (`rewards.partner_id`), and only that store
+creates, edits and deactivates it, through its partner admins. Traveler Administration
+has no write endpoint for rewards (any write on `/admin/rewards` is 403); it sees all
+rewards and the removal history. Errors are `application/problem+json`; 409 answers
+carry a `code`.
 
 Traveler Administration:
 
 | Request | Answer |
 | --- | --- |
-| `GET /admin/partners?includeDeactivated=false` | `{"items": [partner]}` sorted by store name |
+| `GET /admin/partners?includeDeactivated=false` | `{"items": [partner]}` sorted by store name, each with its `staff` accounts (`id`, `email`, `role`, `status`) |
 | `GET /admin/partners/{id}` | partner, 404 |
-| `POST /admin/partners` | Onboards a store, see below. 201 `{"partner", "setupLink"}` |
+| `POST /admin/partners` | Onboards a store with its first partner admin, see below. 201 `{"partner", "setupLink"}` |
 | `PUT /admin/partners/{id}` | Edits name, address, location and contact email |
-| `PUT /admin/partners/{id}/status` `{"status"}` | `active` or `deactivated`; a deactivated store leaves the locations of every reward. The login account is not touched: use `/admin/staff/{id}/status` |
-| `GET /admin/rewards?includeDeactivated=false` | `{"items": [reward]}` sorted by title, each with its `assignments` |
-| `POST /admin/rewards` | Title, description, `pointCost`, `voucherValidDays`, optional `availableFrom`/`availableUntil` and `partnerIds` |
-| `PUT /admin/rewards/{id}` | Same fields without `partnerIds` |
-| `PUT /admin/rewards/{id}/status` `{"status"}` | `active` or `deactivated` (issued vouchers stay valid) |
-| `POST /admin/rewards/{id}/assignments` `{"partnerIds"}` | Adds stores; a store that removed the reward gets it again |
-| `POST /admin/rewards/{id}/assignments/{partnerId}/removal` `{"reason"}` | Takes the reward away from one store |
-| `GET /admin/reward-removals?partnerId=&rewardId=` | Every assignment that is removed now, newest first, with the reason and who removed it |
+| `PUT /admin/partners/{id}/status` `{"status"}` | `active` or `deactivated`; a deactivated store leaves the locations of its rewards. The login accounts are not touched: use `/admin/staff/{id}/status` |
+| `GET /admin/rewards?includeDeactivated=false` | `{"items": [reward]}` sorted by title, each with `partnerId`, `storeName`, `storeStatus` and, once deactivated, `removalReason` and `removedAt` |
+| `GET /admin/rewards/{id}` | reward, 404 |
+| `GET /admin/reward-removals?partnerId=&rewardId=` | Every deactivated reward (and every location removed by the V8 migration), newest first, with the reason and who removed it (`removedBy` is empty for an automatic removal) |
 
 Onboarding (`POST /admin/partners`) takes the store (`storeName`, `address`,
-`location`, optional `contactEmail`) and exactly one of `newAccount`
-(`{"email", "name"}`) or `staffUserId` (an existing, active partner account that
-has no store yet). With `newAccount` the staff service creates the partner
-account (authentik user, group `traveler-partners`, `staff_users` row) and the
-answer holds the setup link, shown once. If the store cannot be saved after the
-account was created, the account is deactivated again; its email stays taken, so
-reactivate it with `/admin/staff/{id}/status` and attach the store with
-`staffUserId`.
+`location`, optional `contactEmail`) and `newAccount` (`{"email", "name"}`), the first
+partner admin. The staff service creates that account (authentik user, group
+`traveler-partner-admins`, `staff_users` row with the role `partner_admin`) and the store in
+one database transaction; the answer holds the setup link, shown once. If anything fails
+after the authentik user was created, the user is deactivated in authentik and no store or
+account row is left (its email stays taken in authentik). More `partner` and
+`partner_admin` accounts are added with `POST /admin/staff` and a `partnerId`.
 
-Partner (the store is always the one of the signed-in account; no endpoint takes
-a store id):
+Partner and partner admin (the store is always the one of the signed-in account; no
+endpoint takes a store id):
 
-| Request | Answer |
-| --- | --- |
-| `GET /admin/my-store` | the store; 404 `NO_STORE` when the account has none |
-| `GET /admin/my-store/rewards` | `{"items": [...]}`: the store's rewards, active and removed |
-| `POST /admin/my-store/rewards/{rewardId}/removal` `{"reason"}` | Removes the reward from this store only. The reason needs at least 10 characters after trimming (400 otherwise). 404 when the reward is not offered at the store, 409 `ALREADY_REMOVED` or `STORE_DEACTIVATED` |
-| `POST /admin/my-store/vouchers/redeem` `{"qrToken"}` | The voucher scan, see below |
-| `GET /admin/my-store/statistics?from=&to=` | The statistics of the own store, see below |
+| Request | Role | Answer |
+| --- | --- | --- |
+| `GET /admin/my-store` | both | the store with its staff; 404 `NO_STORE` when the account has none |
+| `GET /admin/my-store/rewards` | partner admin | `{"items": [...]}`: the store's rewards, active and deactivated |
+| `POST /admin/my-store/rewards` | partner admin | Creates a reward of the store: `title`, `description`, `pointCost`, `voucherValidDays`, optional `availableFrom`/`availableUntil`. 201 with the reward; 409 `STORE_DEACTIVATED` |
+| `PUT /admin/my-store/rewards/{rewardId}` | partner admin | Edits it. 404 for a reward of another store (like an unknown one), 409 `REWARD_DEACTIVATED` or `STORE_DEACTIVATED` |
+| `POST /admin/my-store/rewards/{rewardId}/removal` `{"reason"}` | partner admin | Deactivates the reward (hidden from the marketplace within a minute; issued vouchers stay valid). The reason needs at least 10 characters after trimming (400 otherwise) and is in the removal history. 404, 409 `REWARD_DEACTIVATED` or `STORE_DEACTIVATED` |
+| `POST /admin/my-store/vouchers/redeem` `{"qrToken"}` | both | The voucher scan, see below |
+| `GET /admin/my-store/statistics?from=&to=` | both | The statistics of the own store, see below |
 
-Codes: `EMAIL_TAKEN`, `NOT_A_PARTNER`, `ACCOUNT_DEACTIVATED`, `STORE_EXISTS`,
-`PARTNER_DEACTIVATED`, `ALREADY_REMOVED`, `STORE_DEACTIVATED`, `NO_STORE`,
-`VOUCHER_USED`, `VOUCHER_EXPIRED`, `WRONG_STORE`, `INVALID_VOUCHER`,
-`TOURIST_BACKEND_UNAVAILABLE`.
+Codes: `EMAIL_TAKEN`, `ACCOUNT_DEACTIVATED`, `SELF_CHANGE`, `STORE_DEACTIVATED`,
+`REWARD_DEACTIVATED`, `NO_STORE`, `VOUCHER_USED`, `VOUCHER_EXPIRED`, `WRONG_STORE`,
+`INVALID_VOUCHER`, `TOURIST_BACKEND_UNAVAILABLE`.
+
+### Rewards owned by stores (V8)
+
+`reward_assignments` keeps one row per reward at its own store (`active` while the reward is
+offered, `removed` with the reason once it is deactivated); a partial unique index allows
+one active row per reward. The V8 migration moved the data of the old model: the account
+of a store (`partners.staff_user_id`) now points at it with `staff_users.partner_id`, every
+reward went to the oldest store that offered it (an active store first), any other active
+location was removed with the reason "Removed automatically: ..." (nobody as `removed_by`),
+a reward that no store offered any more was deactivated, and every reward took a new
+version so the tourist backend picks the change up. Rewards without any store stop the
+migration (they would have no owner); none exist on the test server.
 
 ### Data isolation by store (US-08)
 
-A partner only ever sees and changes its own store. The store is found from the signed-in
-account (`PartnerService.requireStore` / `findStore`, by `partners.staff_user_id`), never from
+A partner and a partner admin only ever see and change their own store. The store is found from the signed-in
+account (`PartnerService.requireStore` / `findStore`, by `staff_users.partner_id`), never from
 the request: no `/admin/my-store` endpoint has a store in its path, query or body, and a store
-id sent anyway is ignored. `StoreIsolationTest` has two partners with their own rewards and
-statistics and checks the store, the rewards, their removal, the statistics and the voucher
+id sent anyway is ignored. `StoreIsolationTest` has two stores, each with a partner and a partner admin, and
+checks the store, the rewards (create, change, deactivate), the statistics and the voucher
 scan (`WRONG_STORE`); it also reads the mapped `/admin/my-store` endpoints and fails if one
 takes a store, partner or shop from the request. A new partner endpoint must use the same
 resolver, go into the role table above and into `AdminAccessMatrixTest`.
@@ -360,13 +376,14 @@ every day of the range, 0 where there is none. 404 `NO_STORE` without a store. T
 from the `redemption` events of the tourist backend (see Event inbox): they count the vouchers
 issued for a reward at the store, not the scans.
 
-Versions: every change that the tourist backend can see (the reward, its status,
-an assignment, or the name, address, location or status of a store that offers
-it) gives the affected rewards the next value of `reward_version_seq`. Each
-change writes one `audit_log` row: `partner.create|update|status`,
-`reward.create|update|status|assign|assignment-removed`. Removals are only
-changed in `reward_assignments`; vouchers live in the tourist database and are
-not touched.
+Versions: every change that the tourist backend can see (the reward, its
+deactivation, or the name, address, location or status of the store of a reward)
+gives the affected rewards the next value of `reward_version_seq`. The tourist
+backend reads them from `/internal/v1/rewards` within a minute (its cache is 60 s);
+the answer keeps the same shape, with exactly one entry in `locations` for an offered
+reward. Each change writes one `audit_log` row: `partner.create|update|status`,
+`reward.create|update|deactivate`, `staff.create|role|status|setup-link`. Vouchers live in the
+tourist database and are not touched.
 
 ## Resilience and feature flags
 

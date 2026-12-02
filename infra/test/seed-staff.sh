@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Seeds staff_users in the admin database from authentik accounts.
 #
-#   ./seed-staff.sh                        the three staff test users
+#   ./seed-staff.sh                        the four staff test users
 #   ./seed-staff.sh <username> <role>      one real person (role: partner,
-#                                          city_admin or traveler_admin)
+#                                          partner_admin, city_admin or
+#                                          traveler_admin)
 #
 # Run it on the Docker host, in infra/test, after the admin backend has
 # migrated its database and authentik has applied its blueprints. Safe to run
@@ -43,8 +44,8 @@ fi
 seed() {
   local username="$1" role="$2" with_store="${3:-}"
   case "$role" in
-    partner | city_admin | traveler_admin) ;;
-    *) echo "Unknown role '$role' (use partner, city_admin or traveler_admin)." >&2; return 1 ;;
+    partner | partner_admin | city_admin | traveler_admin) ;;
+    *) echo "Unknown role '$role' (use partner, partner_admin, city_admin or traveler_admin)." >&2; return 1 ;;
   esac
 
   local row
@@ -69,23 +70,31 @@ on conflict (email) do update
   set oidc_issuer = excluded.oidc_issuer,
       oidc_subject = excluded.oidc_subject,
       role = excluded.role,
-      status = 'active';
+      status = 'active',
+      -- Only the partner roles have a store.
+      partner_id = case when excluded.role in ('partner', 'partner_admin')
+                        then staff_users.partner_id end;
 
--- A partner needs a store (partners.staff_user_id, not null). Only the test
--- partner gets a placeholder one; real partner stores are created by Traveler
--- Administration in the admin web app.
-insert into partners (staff_user_id, store_name, address, location, contact_email)
-select id, 'Test store', 'Bulevardul Carol I, Sinaia',
-       st_setsrid(st_makepoint(25.5513, 45.3494), 4326)::geography, email
-from staff_users
-where email = :'email' and :'store' = 'store' and role = 'partner'
-on conflict (staff_user_id) do nothing;
+-- The test partner and the test partner admin are accounts of the same store.
+-- It is created once, as a placeholder; real partner stores are created by
+-- Traveler Administration in the admin web app.
+insert into partners (store_name, address, location, contact_email)
+select 'Test store', 'Bulevardul Carol I, Sinaia',
+       st_setsrid(st_makepoint(25.5513, 45.3494), 4326)::geography, :'email'
+where :'store' = 'store'
+  and not exists (select 1 from partners where store_name = 'Test store');
+
+update staff_users
+set partner_id = (select id from partners where store_name = 'Test store'
+                  order by created_at, id limit 1)
+where email = :'email' and :'store' = 'store' and role in ('partner', 'partner_admin');
 SQL
   echo "seeded $username ($email) as $role, subject $uuid"
 }
 
 if [[ $# -eq 0 ]]; then
   seed traveler-test-partner partner store
+  seed traveler-test-partner-admin partner_admin store
   seed traveler-test-city-admin city_admin
   seed traveler-test-traveler-admin traveler_admin
 elif [[ $# -eq 2 ]]; then

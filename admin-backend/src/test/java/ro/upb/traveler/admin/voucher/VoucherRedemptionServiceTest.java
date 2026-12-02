@@ -48,8 +48,11 @@ class VoucherRedemptionServiceTest {
   private final VoucherRedemptionService service =
       new VoucherRedemptionService(store.partnerRepository, tourist, audit, new ObjectMapper());
 
-  private final StaffUser ownerA = new StaffUser(UUID.randomUUID(), "a@example.ro", "partner");
-  private final StaffUser ownerB = new StaffUser(UUID.randomUUID(), "b@example.ro", "partner");
+  private final UUID idA = UUID.randomUUID();
+  private final UUID idB = UUID.randomUUID();
+  private final StaffUser ownerA = new StaffUser(UUID.randomUUID(), "a@example.ro", "partner", idA);
+  private final StaffUser ownerB =
+      new StaffUser(UUID.randomUUID(), "b@example.ro", "partner_admin", idB);
   private Partner storeA;
   private Partner storeB;
 
@@ -58,8 +61,8 @@ class VoucherRedemptionServiceTest {
 
   @BeforeEach
   void setUp() {
-    storeA = store.addPartner(ownerA.id(), "Cafe A");
-    storeB = store.addPartner(ownerB.id(), "Cafe B");
+    storeA = store.addPartner(idA, "Cafe A");
+    storeB = store.addPartner(idB, "Cafe B");
   }
 
   private RedeemResult used() {

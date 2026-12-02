@@ -74,44 +74,57 @@ class PartnerStoreIT {
     jdbc.update("delete from reward_assignments");
     jdbc.update("delete from redemptions_log");
     jdbc.update("delete from rewards");
-    jdbc.update("delete from partners");
     jdbc.update("delete from audit_log");
     jdbc.update("delete from staff_users");
+    jdbc.update("delete from partners");
     storeA = store("sub-a", "a@example.ro", "Cafe A");
     storeB = store("sub-b", "b@example.ro", "Cafe B");
-    coffee = reward("Coffee");
-    cake = reward("Cake");
+    coffee = reward("Coffee", storeA);
+    cake = reward("Cake", storeA);
   }
 
+  /**
+   * A store with two accounts: a partner ({@code subject}) and a partner admin ({@code subject}
+   * with "-admin" added).
+   */
   private UUID store(String subject, String email, String name) {
-    UUID staff =
+    UUID store =
         jdbc.queryForObject(
-            "insert into staff_users (oidc_issuer, oidc_subject, email, role)"
-                + " values (?, ?, ?, 'partner') returning id",
+            """
+            insert into partners (store_name, address, location, contact_email)
+            values (?, 'Strada 1', ST_SetSRID(ST_MakePoint(25.59, 45.64), 4326)::geography, ?)
+            returning id
+            """,
             UUID.class,
-            ISSUER,
-            subject,
+            name,
             email);
-    return jdbc.queryForObject(
-        """
-        insert into partners (staff_user_id, store_name, address, location, contact_email)
-        values (?, ?, 'Strada 1', ST_SetSRID(ST_MakePoint(25.59, 45.64), 4326)::geography, ?)
-        returning id
-        """,
-        UUID.class,
-        staff,
-        name,
-        email);
+    jdbc.update(
+        "insert into staff_users (oidc_issuer, oidc_subject, email, role, partner_id)"
+            + " values (?, ?, ?, 'partner', ?), (?, ?, ?, 'partner_admin', ?)",
+        ISSUER,
+        subject,
+        email,
+        store,
+        ISSUER,
+        subject + "-admin",
+        "admin-" + email,
+        store);
+    return store;
   }
 
-  private UUID reward(String title) {
-    return jdbc.queryForObject(
-        """
-        insert into rewards (title, description, point_cost, voucher_valid_days, version)
-        values (?, 'A reward', 100, 30, nextval('reward_version_seq')) returning id
-        """,
-        UUID.class,
-        title);
+  private UUID reward(String title, UUID store) {
+    UUID reward =
+        jdbc.queryForObject(
+            """
+            insert into rewards (partner_id, title, description, point_cost, voucher_valid_days, version)
+            values (?, ?, 'A reward', 100, 30, nextval('reward_version_seq')) returning id
+            """,
+            UUID.class,
+            store,
+            title);
+    jdbc.update(
+        "insert into reward_assignments (reward_id, partner_id) values (?, ?)", reward, store);
+    return reward;
   }
 
   private static JwtRequestPostProcessor as(String subject) {
@@ -174,6 +187,32 @@ class PartnerStoreIT {
         .andExpect(jsonPath("$.rewards", hasSize(1)))
         .andExpect(jsonPath("$.rewards[0].redemptions").value(3))
         .andExpect(jsonPath("$.rewards[0].pointsSpent").value(450));
+  }
+
+  @Test
+  void thePartnerAdminOfAStoreSeesTheSameStatisticsAndScansForTheSameStore() throws Exception {
+    redemptions("2026-12-10T08:00:00Z", coffee, storeA, 150);
+    redemptions("2026-12-10T09:00:00Z", coffee, storeB, 150);
+    when(tourist.redeemVoucher(any(), anyString())).thenReturn(used(UUID.randomUUID(), coffee));
+
+    mvc.perform(
+            get("/admin/my-store/statistics")
+                .param("from", "2026-12-09")
+                .param("to", "2026-12-11")
+                .with(as("sub-a-admin")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.rewards", hasSize(1)))
+        .andExpect(jsonPath("$.rewards[0].redemptions").value(1));
+    mvc.perform(
+            post("/admin/my-store/vouchers/redeem")
+                .with(as("sub-a-admin"))
+                .contentType(JSON)
+                .content("{\"qrToken\": \"" + TOKEN + "\"}"))
+        .andExpect(status().isOk());
+    org.mockito.ArgumentCaptor<RedeemRequest> request =
+        org.mockito.ArgumentCaptor.forClass(RedeemRequest.class);
+    org.mockito.Mockito.verify(tourist).redeemVoucher(request.capture(), anyString());
+    assertThat(request.getValue().getPartnerId()).isEqualTo(storeA);
   }
 
   @Test

@@ -4,14 +4,24 @@ export const CITY_ADMINISTRATOR_PATH = '/city-administrator'
 /** Route of the Traveler Administration section, which holds the staff accounts. */
 export const TRAVELER_ADMINISTRATION_PATH = '/traveler-administration'
 
-/** Route of the Partner section, which holds the partner's own store. */
+/** Route of the Partner section, which holds the account's own store. */
 export const PARTNER_PATH = '/partner'
 
 /** The staff roles the admin backend reports in `GET /admin/me`. */
-export type StaffRole = 'city_admin' | 'traveler_admin' | 'partner'
+export type StaffRole = 'city_admin' | 'traveler_admin' | 'partner' | 'partner_admin'
 
 export function isStaffRole(role: string): role is StaffRole {
-  return role === 'city_admin' || role === 'traveler_admin' || role === 'partner'
+  return (
+    role === 'city_admin' ||
+    role === 'traveler_admin' ||
+    role === 'partner' ||
+    role === 'partner_admin'
+  )
+}
+
+/** The two roles that belong to one store: a partner scans, a partner admin also manages rewards. */
+export function isPartnerRole(role: StaffRole): role is 'partner' | 'partner_admin' {
+  return role === 'partner' || role === 'partner_admin'
 }
 
 /** The administration sections, in the order of the side menu, with the roles that may use each. */
@@ -21,7 +31,7 @@ export const SECTIONS = [
     titleKey: 'sections.cityAdministrator',
     roles: ['city_admin', 'traveler_admin'],
   },
-  { path: PARTNER_PATH, titleKey: 'sections.partner', roles: ['partner', 'traveler_admin'] },
+  { path: PARTNER_PATH, titleKey: 'sections.partner', roles: ['partner', 'partner_admin'] },
   {
     path: TRAVELER_ADMINISTRATION_PATH,
     titleKey: 'sections.travelerAdministration',
@@ -53,7 +63,8 @@ export const PARTNERS_PATH = `${TRAVELER_ADMINISTRATION_PATH}/partners`
 export const REWARDS_PATH = `${TRAVELER_ADMINISTRATION_PATH}/rewards`
 export const REMOVALS_PATH = `${TRAVELER_ADMINISTRATION_PATH}/removals`
 
-/** Pages of the Partner section, for the partner's own store. */
+/** Pages of the Partner section, for the account's own store. */
+export const PARTNER_REWARDS_PATH = `${PARTNER_PATH}/rewards`
 export const PARTNER_SCAN_PATH = `${PARTNER_PATH}/scan`
 export const PARTNER_STATISTICS_PATH = `${PARTNER_PATH}/statistics`
 

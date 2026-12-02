@@ -4,7 +4,16 @@ import { useAuth } from 'react-oidc-context'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AppRoutes from '../AppRoutes.tsx'
-import { CITY_ADMIN, makePartner, mockFetch, PARTNER, reply, requestsTo, TRAVELER_ADMIN } from '../test/api.ts'
+import {
+  CITY_ADMIN,
+  makePartner,
+  mockFetch,
+  PARTNER,
+  PARTNER_ADMIN,
+  reply,
+  requestsTo,
+  TRAVELER_ADMIN,
+} from '../test/api.ts'
 import { makeUser, mockAuth } from '../test/auth.ts'
 
 vi.mock('react-oidc-context', () => ({ useAuth: vi.fn() }))
@@ -79,12 +88,25 @@ describe('ScanVoucherPage', () => {
   })
 
   it('opens from a large button in the Partner section', async () => {
-    mockFetch({ ...ME, 'GET /admin/my-store': reply.json(makePartner()), 'GET /admin/my-store/rewards': reply.json({ items: [] }) })
+    mockFetch({ ...ME, 'GET /admin/my-store': reply.json(makePartner()) })
     renderPage('/partner')
     await user.click(await screen.findByRole('link', { name: 'Scan voucher' }))
 
     expect(await screen.findByRole('region', { name: 'Scan voucher' })).toBeInTheDocument()
     expect(await screen.findByLabelText(/Camera view/)).toBeInTheDocument()
+  })
+
+  it('lets a partner admin scan too', async () => {
+    mockFetch({
+      'GET /admin/me': reply.json(PARTNER_ADMIN),
+      'GET /admin/my-store': reply.json(makePartner()),
+      [REDEEM]: reply.json(VOUCHER),
+    })
+    renderPage('/partner')
+    await user.click(await screen.findByRole('link', { name: 'Scan voucher' }))
+    await user.click(await screen.findByRole('button', { name: 'see good' }))
+
+    expect(await screen.findByRole('heading', { name: 'Accepted' })).toBeInTheDocument()
   })
 
   it('shows the green accepted screen with the reward and points, and sends the code', async () => {
@@ -263,14 +285,13 @@ describe('ScanVoucherPage', () => {
     ['a traveler administrator', TRAVELER_ADMIN],
     ['a city administrator', CITY_ADMIN],
   ])('does not show the scanner to %s', async (_name, staff) => {
-    mockFetch({ 'GET /admin/me': reply.json(staff) })
+    mockFetch({
+      'GET /admin/me': reply.json(staff),
+      'GET /admin/attractions?includeRemoved=false': reply.json({ items: [] }),
+    })
     renderPage('/partner/scan')
 
-    if (staff === CITY_ADMIN) {
-      expect(await screen.findByRole('heading', { level: 1, name: 'City Administrator' })).toBeInTheDocument()
-    } else {
-      expect(await screen.findByRole('link', { name: 'Go to Partner stores' })).toBeInTheDocument()
-    }
+    expect(await screen.findByRole('heading', { level: 1, name: 'City Administrator' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Scan voucher' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Scan voucher' })).not.toBeInTheDocument()
   })

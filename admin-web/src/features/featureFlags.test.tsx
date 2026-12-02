@@ -9,9 +9,11 @@ import i18n from '../i18n/index.ts'
 import {
   CITY_ADMIN,
   makeAttraction,
+  makePartner,
   makeStaff,
   mockFetch,
   PARTNER,
+  PARTNER_ADMIN,
   reply,
   TRAVELER_ADMIN,
 } from '../test/api.ts'
@@ -74,8 +76,7 @@ function setVisibility(state: 'visible' | 'hidden') {
 
 const PARTNER_ROUTES = {
   'GET /admin/me': reply.json(PARTNER),
-  'GET /admin/my-store': reply.json({}),
-  'GET /admin/my-store/rewards': reply.json({ items: [] }),
+  'GET /admin/my-store': reply.json(makePartner()),
 }
 const ADMIN_ROUTES = {
   'GET /admin/me': reply.json(TRAVELER_ADMIN),
@@ -126,6 +127,22 @@ describe('feature flags in the app layout', () => {
     await screen.findByRole('link', { name: 'Scan voucher' })
     await act(async () => {})
     expect(screen.queryByText(/Temporarily unavailable/)).not.toBeInTheDocument()
+  })
+
+  it('names the scanner to a partner admin and not the staff accounts', async () => {
+    current = flags({ staff: 'unavailable', scanner: 'unavailable' })
+    mockFetch({
+      ...PARTNER_ROUTES,
+      'GET /admin/me': reply.json(PARTNER_ADMIN),
+      [FEATURES]: () => reply.json(current)(),
+    })
+    renderAt('/partner')
+
+    expect(
+      await screen.findByText(
+        'Temporarily unavailable: voucher scanning. Everything else keeps working.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('shows the banner in Romanian when the language is Romanian', async () => {

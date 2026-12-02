@@ -1,12 +1,13 @@
 package ro.upb.traveler.admin.reward;
 
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Rewards and their assignments to partner stores. */
+/**
+ * Rewards and the row that says whether each is offered at its store (reward_assignments: one
+ * active row at most per reward).
+ */
 public interface RewardRepository {
 
   /** The next value of the global reward version sequence. Call it inside the transaction. */
@@ -17,28 +18,24 @@ public interface RewardRepository {
   /** Locks the row until the transaction ends. */
   Optional<Reward> findByIdForUpdate(UUID id);
 
-  List<Reward> findAll(boolean includeDeactivated);
+  /** Every reward with its row at its own store, sorted by title. */
+  List<StoreReward> findAll(boolean includeDeactivated);
 
+  /** Inserts the reward and its active row at its own store ({@code reward.partnerId()}). */
   void insert(Reward reward, UUID createdBy);
 
   /** Writes the content, the status and the version; updated_at becomes now. */
   void update(Reward reward);
 
-  /** The assignments of each reward, with the store data, sorted by store name. */
-  Map<UUID, List<Assignment>> assignmentsOf(Collection<UUID> rewardIds);
-
   Optional<Assignment> findAssignment(UUID rewardId, UUID partnerId);
 
-  /** Makes the assignment active: inserts it or reactivates a removed one (clears the removal). */
-  void assign(UUID rewardId, UUID partnerId);
-
-  /** Marks the assignment removed, with removed_at = now. */
+  /** Marks the assignment removed, with removed_at = now (the reward leaves the store). */
   void markRemoved(UUID rewardId, UUID partnerId, String reason, UUID removedBy);
 
   /** Assignments that are currently removed, newest first; both filters are optional. */
   List<Removal> findRemovals(UUID partnerId, UUID rewardId);
 
-  /** The rewards of one store with the assignment, active or removed. */
+  /** The rewards of one store (the ones it owns) with the assignment, active or removed. */
   List<StoreReward> findForPartner(UUID partnerId);
 
   /** Gives every reward with an active assignment at the store this version. */
@@ -46,6 +43,6 @@ public interface RewardRepository {
 
   ChangedRewards findChangedSince(long since);
 
-  /** A reward as one store sees it. */
+  /** A reward with its row at its own store. */
   record StoreReward(Reward reward, Assignment assignment) {}
 }

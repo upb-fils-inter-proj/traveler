@@ -4,8 +4,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -21,6 +23,8 @@ import ro.upb.traveler.admin.authentik.AuthentikException;
 import ro.upb.traveler.admin.authentik.AuthentikProperties;
 import ro.upb.traveler.admin.authentik.AuthentikUser;
 import ro.upb.traveler.admin.authentik.NotStaffAccountException;
+import ro.upb.traveler.admin.partner.Partner;
+import ro.upb.traveler.admin.partner.PartnerRepository;
 import ro.upb.traveler.admin.security.StaffUser;
 import ro.upb.traveler.admin.security.TravelerSecurityProperties;
 import ro.upb.traveler.admin.web.ApiErrors;
@@ -40,10 +44,12 @@ public class StaffAccountService {
   static final String EMAIL_TAKEN = "EMAIL_TAKEN";
   static final String ACCOUNT_DEACTIVATED = "ACCOUNT_DEACTIVATED";
   static final String SELF_CHANGE = "SELF_CHANGE";
+  static final String STORE_DEACTIVATED = "STORE_DEACTIVATED";
 
   private static final Logger log = LoggerFactory.getLogger(StaffAccountService.class);
 
   private final StaffAccountRepository accounts;
+  private final PartnerRepository partners;
   private final AuditLog audit;
   private final AuthentikClient authentik;
   private final AuthentikProperties authentikProperties;
@@ -52,12 +58,14 @@ public class StaffAccountService {
 
   public StaffAccountService(
       StaffAccountRepository accounts,
+      PartnerRepository partners,
       AuditLog audit,
       AuthentikClient authentik,
       AuthentikProperties authentikProperties,
       TravelerSecurityProperties security,
       TransactionOperations tx) {
     this.accounts = accounts;
+    this.partners = partners;
     this.audit = audit;
     this.authentik = authentik;
     this.authentikProperties = authentikProperties;
@@ -77,20 +85,36 @@ public class StaffAccountService {
       }
     }
     Map<String, String> byUuid = names;
+    Map<UUID, String> stores = new java.util.HashMap<>();
+    partners.findAll(true).forEach(store -> stores.put(store.id(), store.storeName()));
     return found.stream()
-        .map(account -> StaffAccountResponse.of(account, byUuid.get(account.subject())))
+        .map(account ->
+            StaffAccountResponse.of(
+                account, byUuid.get(account.subject()), stores.get(account.partnerId())))
         .toList();
   }
 
   public StaffAccountResponse get(UUID id) {
     StaffAccount account = load(id);
-    return StaffAccountResponse.of(account, nameOf(account));
+    return response(account, nameOf(account));
   }
 
   public StaffAccountResponse.Created create(CreateStaffInput input, StaffUser actor) {
+    return create(input, actor, null);
+  }
+
+  /**
+   * Creates the account. For a partner role the store is {@code input.partnerId()}, or, when the
+   * input has none, the store that {@code newStore} inserts: it runs in the same transaction as the
+   * account row, so a failure leaves neither (this is how a store is onboarded with its first
+   * partner admin).
+   */
+  public StaffAccountResponse.Created create(
+      CreateStaffInput input, StaffUser actor, Supplier<UUID> newStore) {
     String email = input.email().trim().toLowerCase(Locale.ROOT);
     String name = input.name().trim();
     String role = input.role();
+    UUID requestedStore = newStore == null ? checkStore(role, input.partnerId(), null) : null;
     String issuer = security.issuer();
     if (!StringUtils.hasText(issuer)) {
       throw ApiErrors.of(
@@ -116,17 +140,17 @@ public class StaffAccountService {
       String setupLink = authentik.createRecoveryLink(user.pk());
       StaffAccount created =
           tx.execute(status -> {
-            StaffAccount inserted = accounts.insert(issuer, user.uuid(), email, role);
+            UUID partnerId = newStore == null ? requestedStore : newStore.get();
+            StaffAccount inserted = accounts.insert(issuer, user.uuid(), email, role, partnerId);
+            Map<String, Object> details = details("email", email, "role", role);
+            if (partnerId != null) {
+              details.put("partnerId", partnerId.toString());
+            }
             audit.record(
-                actor.id(),
-                "staff.create",
-                ENTITY_TYPE,
-                inserted.id().toString(),
-                details("email", email, "role", role));
+                actor.id(), "staff.create", ENTITY_TYPE, inserted.id().toString(), details);
             return inserted;
           });
-      return new StaffAccountResponse.Created(
-          StaffAccountResponse.of(created, user.name()), setupLink);
+      return new StaffAccountResponse.Created(response(created, user.name()), setupLink);
     } catch (RuntimeException e) {
       discard(user);
       if (e instanceof DuplicateKeyException) {
@@ -136,14 +160,19 @@ public class StaffAccountService {
     }
   }
 
-  public StaffAccountResponse changeRole(UUID id, String role, StaffUser actor) {
+  /**
+   * Changes the role. Between the two partner roles the store is kept; a move to a role without a
+   * store clears it; a move to a partner role from another role needs {@code partnerId}.
+   */
+  public StaffAccountResponse changeRole(UUID id, String role, UUID partnerId, StaffUser actor) {
     StaffAccount account = load(id);
     if (account.id().equals(actor.id())) {
       throw selfChange("You cannot change your own role.");
     }
     requireActive(account);
-    if (account.role().equals(role)) {
-      return StaffAccountResponse.of(account, nameOf(account));
+    UUID newStore = checkStore(role, partnerId, account.partnerId());
+    if (account.role().equals(role) && Objects.equals(account.partnerId(), newStore)) {
+      return response(account, nameOf(account));
     }
     AuthentikUser user = requireUser(account);
     String from = groupOf(account.role());
@@ -156,13 +185,14 @@ public class StaffAccountService {
         authentik.removeFromGroup(user.pk(), from);
       }
       tx.executeWithoutResult(status -> {
-        accounts.updateRole(id, role);
-        audit.record(
-            actor.id(),
-            "staff.role",
-            ENTITY_TYPE,
-            id.toString(),
-            details("from", account.role(), "to", role));
+        accounts.updateRole(id, role, newStore);
+        Map<String, Object> details = details("from", account.role(), "to", role);
+        if (!Objects.equals(account.partnerId(), newStore)) {
+          details.put(
+              "partnerIdFrom", account.partnerId() == null ? null : account.partnerId().toString());
+          details.put("partnerIdTo", newStore == null ? null : newStore.toString());
+        }
+        audit.record(actor.id(), "staff.role", ENTITY_TYPE, id.toString(), details);
       });
     } catch (RuntimeException e) {
       if (move) {
@@ -170,7 +200,7 @@ public class StaffAccountService {
       }
       throw e;
     }
-    return StaffAccountResponse.of(account.withRole(role), user.name());
+    return response(account.withRole(role, newStore), user.name());
   }
 
   public StaffAccountResponse changeStatus(UUID id, String status, StaffUser actor) {
@@ -180,7 +210,7 @@ public class StaffAccountService {
       throw selfChange("You cannot deactivate your own account.");
     }
     if (account.status().equals(status)) {
-      return StaffAccountResponse.of(account, nameOf(account));
+      return response(account, nameOf(account));
     }
     Optional<AuthentikUser> found = authentik.findByUuid(account.subject());
     if (found.isEmpty() && activate) {
@@ -202,8 +232,7 @@ public class StaffAccountService {
       found.ifPresent(user -> restoreActive(user, !activate));
       throw e;
     }
-    return StaffAccountResponse.of(
-        account.withStatus(status), found.map(AuthentikUser::name).orElse(null));
+    return response(account.withStatus(status), found.map(AuthentikUser::name).orElse(null));
   }
 
   /** A new one-time link, for a lost password or a lost second factor. Returned once. */
@@ -240,10 +269,47 @@ public class StaffAccountService {
             () -> new AuthentikException("The account does not exist in the identity provider"));
   }
 
+  /** The one authentik group of a role: it decides who is asked for a second factor. */
   private String groupOf(String role) {
-    return StaffUser.PARTNER.equals(role)
-        ? authentikProperties.partnerGroupName()
-        : authentikProperties.adminGroupName();
+    return switch (role) {
+      case StaffUser.PARTNER -> authentikProperties.partnerGroupName();
+      case StaffUser.PARTNER_ADMIN -> authentikProperties.partnerAdminGroupName();
+      default -> authentikProperties.adminGroupName();
+    };
+  }
+
+  /**
+   * The store an account of this role has: required for the partner roles (the requested one, else
+   * {@code current}), and none for the others. The store must exist and be active.
+   */
+  private UUID checkStore(String role, UUID requested, UUID current) {
+    if (!StaffUser.isPartnerRole(role)) {
+      if (requested != null) {
+        throw ApiErrors.invalid("partnerId", "must be empty for this role");
+      }
+      return null;
+    }
+    UUID wanted = requested != null ? requested : current;
+    if (wanted == null) {
+      throw ApiErrors.invalid("partnerId", "is required for this role");
+    }
+    Partner store =
+        partners
+            .findById(wanted)
+            .orElseThrow(() -> ApiErrors.notFound("There is no partner " + wanted + "."));
+    if (!store.active() && !wanted.equals(current)) {
+      throw ApiErrors.conflict(
+          STORE_DEACTIVATED, "The store " + store.storeName() + " is deactivated.");
+    }
+    return wanted;
+  }
+
+  private StaffAccountResponse response(StaffAccount account, String name) {
+    String store =
+        account.partnerId() == null
+            ? null
+            : partners.findById(account.partnerId()).map(Partner::storeName).orElse(null);
+    return StaffAccountResponse.of(account, name, store);
   }
 
   /** A user created in authentik whose account could not be completed must not stay usable. */

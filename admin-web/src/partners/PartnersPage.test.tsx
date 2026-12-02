@@ -7,7 +7,6 @@ import type { LatLon } from '../api/attractions.ts'
 import AppRoutes from '../AppRoutes.tsx'
 import {
   makePartner,
-  makeStaff,
   mockFetch,
   reply,
   requestsTo,
@@ -31,8 +30,7 @@ const CAFE = makePartner()
 const BAKERY = makePartner({
   id: 'p2',
   storeName: 'Bakery Peles',
-  staffUserId: 's11',
-  staffEmail: 'bakery@example.test',
+  staff: [{ id: 's11', email: 'bakery@example.test', role: 'partner_admin', status: 'active' }],
   status: 'deactivated',
 })
 const SETUP_LINK = 'https://auth.example.test/recovery/partner123'
@@ -81,7 +79,11 @@ describe('PartnersPage', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Partner stores' })).toBeInTheDocument()
     const row = within((await screen.findByText(CAFE.storeName)).closest('tr') as HTMLElement)
     expect(row.getByText(CAFE.address)).toBeInTheDocument()
-    expect(row.getByText(CAFE.staffEmail)).toBeInTheDocument()
+    // Every account of the store is listed with its role.
+    expect(row.getByText('owner@example.test')).toBeInTheDocument()
+    expect(row.getByText('cafe@example.test')).toBeInTheDocument()
+    expect(row.getByText('(Partner admin)')).toBeInTheDocument()
+    expect(row.getByText('(Partner)')).toBeInTheDocument()
     expect(row.getByText('Active')).toBeInTheDocument()
     expect(screen.queryByText(BAKERY.storeName)).not.toBeInTheDocument()
 
@@ -110,12 +112,11 @@ describe('PartnersPage', () => {
     expect(await screen.findByText('There are no partner stores to show.')).toBeInTheDocument()
   })
 
-  it('onboards a store with a new account and shows the setup link once', async () => {
+  it('onboards a store with its first partner admin and shows the setup link once', async () => {
     const created = makePartner({
       id: 'p3',
       storeName: 'Pastry House',
-      staffEmail: 'pastry@example.test',
-      staffUserId: 's12',
+      staff: [{ id: 's12', email: 'pastry@example.test', role: 'partner_admin', status: 'active' }],
     })
     const fetchMock = mockFetch({
       'GET /admin/me': reply.json(TRAVELER_ADMIN),
@@ -126,6 +127,9 @@ describe('PartnersPage', () => {
     const dialog = await openOnboarding()
 
     await fillStore(dialog)
+    expect(dialog.getByText('First partner admin')).toBeInTheDocument()
+    // There is no choice of an existing account any more: every store starts with a new one.
+    expect(dialog.queryByLabelText('Use an existing partner account')).not.toBeInTheDocument()
     await user.type(dialog.getByLabelText('Account email'), 'pastry@example.test')
     await user.type(dialog.getByLabelText('Account holder name'), 'Maria Pastry')
     expect(dialog.getByText(/within a minute/)).toBeInTheDocument()
@@ -134,6 +138,7 @@ describe('PartnersPage', () => {
     const linkDialog = within(await screen.findByRole('dialog', { name: 'Store created' }))
     expect(linkDialog.getByLabelText('Setup link')).toHaveValue(SETUP_LINK)
     expect(linkDialog.getByText('This link is shown only once')).toBeInTheDocument()
+    expect(linkDialog.getByText(/first partner admin pastry@example.test/)).toBeInTheDocument()
     expect(bodyOf(requestsTo(fetchMock, 'POST', '/admin/partners')[0])).toEqual({
       storeName: 'Pastry House',
       address: 'Bulevardul Carol I 5, Sinaia',
@@ -147,45 +152,6 @@ describe('PartnersPage', () => {
     expect(screen.queryByDisplayValue(SETUP_LINK)).not.toBeInTheDocument()
     expect(screen.getByText('The store Pastry House was created.')).toBeInTheDocument()
     expect(screen.getByText('Pastry House')).toBeInTheDocument()
-  })
-
-  it('onboards a store with an existing partner account', async () => {
-    const created = makePartner({ id: 'p3', storeName: 'Pastry House', staffUserId: 's12' })
-    const fetchMock = mockFetch({
-      'GET /admin/me': reply.json(TRAVELER_ADMIN),
-      [`GET ${LIST}`]: reply.json({ items: [CAFE] }),
-      'GET /admin/staff?includeDeactivated=false': reply.json({
-        items: [
-          makeStaff({ id: 's1', email: 'bob@example.test', role: 'city_admin' }),
-          makeStaff({ id: 's10', email: CAFE.staffEmail, name: 'Cafe Owner', role: 'partner' }),
-          makeStaff({ id: 's12', email: 'free@example.test', name: 'Free Partner', role: 'partner' }),
-        ],
-      }),
-      'POST /admin/partners': reply.json({ partner: created, setupLink: null }, 201),
-    })
-    renderPage()
-    const dialog = await openOnboarding()
-
-    await fillStore(dialog)
-    await user.type(dialog.getByLabelText('Contact email (optional)'), 'hello@pastry.test')
-    await user.click(dialog.getByLabelText('Use an existing partner account'))
-    const select = await dialog.findByLabelText('Partner account')
-    await within(select).findByRole('option', { name: 'Free Partner (free@example.test)' })
-    // Other roles and accounts that already have a store are not offered.
-    expect(within(select).queryByRole('option', { name: /bob@example.test/ })).not.toBeInTheDocument()
-    expect(within(select).queryByRole('option', { name: /Cafe Owner/ })).not.toBeInTheDocument()
-    await user.selectOptions(select, 'Free Partner (free@example.test)')
-    await user.click(dialog.getByRole('button', { name: 'Create store' }))
-
-    expect(await screen.findByText('The store Pastry House was created.')).toBeInTheDocument()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(bodyOf(requestsTo(fetchMock, 'POST', '/admin/partners')[0])).toEqual({
-      storeName: 'Pastry House',
-      address: 'Bulevardul Carol I 5, Sinaia',
-      location: { lat: 45.3512, lon: 25.5501 },
-      contactEmail: 'hello@pastry.test',
-      staffUserId: 's12',
-    })
   })
 
   it('shows validation errors on the fields before sending anything', async () => {
@@ -228,31 +194,6 @@ describe('PartnersPage', () => {
     expect(await dialog.findByLabelText('Account email')).toHaveAccessibleDescription(
       'This email address is already used by another account.',
     )
-  })
-
-  it.each([
-    ['NOT_A_PARTNER', 409, 'This account is not a partner account. Choose an account with the Partner role.'],
-    ['STORE_EXISTS', 409, 'This partner account already has a store.'],
-    ['ACCOUNT_DEACTIVATED', 409, 'This account is deactivated. Reactivate it first.'],
-  ])('explains the code %s of an existing account', async (code, status, message) => {
-    mockFetch({
-      'GET /admin/me': reply.json(TRAVELER_ADMIN),
-      [`GET ${LIST}`]: reply.json({ items: [CAFE] }),
-      'GET /admin/staff?includeDeactivated=false': reply.json({
-        items: [makeStaff({ id: 's12', email: 'free@example.test', name: 'Free Partner', role: 'partner' })],
-      }),
-      'POST /admin/partners': reply.problem(status, undefined, undefined, code),
-    })
-    renderPage()
-    const dialog = await openOnboarding()
-    await fillStore(dialog)
-    await user.click(dialog.getByLabelText('Use an existing partner account'))
-    await dialog.findByRole('option', { name: 'Free Partner (free@example.test)' })
-    await user.selectOptions(dialog.getByLabelText('Partner account'), 's12')
-    await user.click(dialog.getByRole('button', { name: 'Create store' }))
-
-    expect(await dialog.findByText(message)).toBeInTheDocument()
-    expect(dialog.getByRole('alert')).toBeInTheDocument()
   })
 
   it('tells that the identity provider did not answer', async () => {
@@ -309,7 +250,7 @@ describe('PartnersPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Deactivate Cafe Central' }))
     const dialog = within(screen.getByRole('alertdialog', { name: 'Deactivate this store?' }))
-    expect(dialog.getByText(/does not deactivate the login account cafe@example.test/)).toBeInTheDocument()
+    expect(dialog.getByText(/does not deactivate the login accounts of the store/)).toBeInTheDocument()
     expect(requestsTo(fetchMock, 'PUT', '/admin/partners/p1/status')).toHaveLength(0)
     await user.click(dialog.getByRole('button', { name: 'Deactivate store' }))
 

@@ -85,7 +85,7 @@ class HttpAuthentikClient implements AuthentikClient {
                 .uri("/core/users/?uuid={uuid}&include_groups=true&page_size=2", uuid)
                 .retrieve()
                 .body(new ParameterizedTypeReference<Page<UserDto>>() {}));
-    List<String> staffGroups = List.of(properties.adminGroupName(), properties.partnerGroupName());
+    List<String> staffGroups = properties.staffGroupNames();
     List<UserDto> found =
         results(page).stream().filter(user -> uuid.equalsIgnoreCase(user.uuid())).toList();
     if (found.stream().anyMatch(user -> user.groupsObj() == null)) {
@@ -155,11 +155,12 @@ class HttpAuthentikClient implements AuthentikClient {
               rest.get()
                   .uri(
                       "/core/users/?groups_by_name={admin}&groups_by_name={partner}"
-                          + "&include_groups=false&page_size="
+                          + "&groups_by_name={partnerAdmin}&include_groups=false&page_size="
                           + PAGE_SIZE
                           + "&page={page}",
                       properties.adminGroupName(),
                       properties.partnerGroupName(),
+                      properties.partnerAdminGroupName(),
                       current)
                   .retrieve()
                   .body(new ParameterizedTypeReference<Page<UserDto>>() {}));
