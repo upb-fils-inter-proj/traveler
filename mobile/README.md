@@ -334,29 +334,46 @@ When the administrators flag an attraction as dangerous, the user hears about it
   then syncs the catalogue and reads the route again, so the stop shows as done or awarded.
   An alert is never shown twice (`AlertCenter`). A flagged attraction is already left out
   of the check-in shortcut and refused by the server, and its card shows the message.
-- **Push (not switched on yet).** `PushRegistrar` (`expect fun createPushRegistrar()`) is
-  a no-op on Android and iOS: the backend writes pushes to a log on the test environment, and
-  there is no Firebase project or Apple push key yet. `PushTokens` is ready: it calls
-  `PUT /me/device-token` when a registrar gives a token (at start and when the token
-  changes; a failed call is repeated when the app comes to the foreground) and
-  `DELETE /me/device-token?token=` at sign-out, before the session ends.
+- **Push (Android: on when the build has a `google-services.json`; iOS: not yet).** `PushRegistrar`
+  (`expect fun createPushRegistrar()`) is a no-op by default and on iOS (there is no Apple push key yet).
+  On Android `TravelerApplication` passes an `FcmPushRegistrar` to `MapPlatform(push = ...)` when Firebase is
+  initialised, that is when the app was built with a `google-services.json` (see below). `PushTokens` calls
+  `PUT /me/device-token` when the registrar gives a token (at start, when the token changes, and when the notification
+  permission is granted; a failed call is repeated when the app comes to the foreground) and
+  `DELETE /me/device-token?token=` at sign-out, before the session ends, and when the user takes the notification
+  permission back. The backend keeps device tokens only for tourists who allow notifications, so **no token is
+  registered while the permission is missing** (Android 13 and newer).
   `PushMessageHandler` treats `{type: danger, attractionId}` like a polled alert, and
-  `PushDispatcher.dispatch(data)` is where a provider's service hands over the message.
+  `PushDispatcher.dispatch(data)` is where the messaging service hands over the message.
+- **Notification permission.** On Android 13 and newer the app asks for `POST_NOTIFICATIONS` when the tourist starts a
+  route (the route button), not at the first launch: a short explanation first (`PushPermissionPrompt`,
+  "Allow" / "Not now"), then the system dialog. "Not now" or a refusal changes nothing else: the map, the poll and
+  the red warning inside the app keep working. The permission state is read again when the app resumes.
 
-To switch Firebase Cloud Messaging on (Android):
+### Firebase Cloud Messaging (Android)
 
-1. Add a Firebase project and put its `google-services.json` in `androidApp/` (it is not
-   in the repository), add the `com.google.gms.google-services` plugin to `androidApp` and
-   `firebase-messaging` to the dependencies, then re-lock (see "Dependency locking")
-   and run the OSV check.
-2. Implement `FcmPushRegistrar(context)` in `androidMain` (`FirebaseMessaging.getInstance().token`
-   for `currentToken()`, and `onNewToken` of a `FirebaseMessagingService` for `start`) and pass it
-   as `MapPlatform(push = ...)` in `TravelerApplication`. The `actual` in
-   `PushRegistrar.android.kt` has a TODO for this.
-3. In the `FirebaseMessagingService`, call `PushDispatcher.dispatch(message.data)`. The
-   backend sends a data message with `type` and `attractionId`; show the notification
-   (title "Atenție: <name>" / "Warning: <name>", body = the message) when the app is in the
-   background, and on Android 13 and newer ask for `POST_NOTIFICATIONS`.
+Code: `androidApp/.../push/` (`FcmPushRegistrar`, `TravelerMessagingService`, `SafetyAlerts`) and
+`shared/.../push/` (`PushTokens`, `PushPermission`, `PushPermissionPrompt`, `needsOwnNotification`).
+
+- **How the build works with and without the Firebase file.** `androidApp/google-services.json` is not in the
+  repository (it is in `.gitignore`). `androidApp/build.gradle.kts` applies the `com.google.gms.google-services` plugin
+  only when the file exists. Without it (CI, other developers) the build is the same as before, Firebase is not
+  initialised, and `TravelerApplication` keeps `NoPushRegistrar`; the Firebase library and the (idle) service are in the
+  app either way, so the dependency lock files do not depend on the file. With the file, Firebase initialises at start
+  and the app registers its token.
+- **What is needed from Firebase.** A Firebase project with an Android app whose package name is `ro.upb.traveler`;
+  download its `google-services.json` into `androidApp/`; the backend needs the service account key of the same
+  project (`TRAVELER_PUSH_PROVIDER=fcm` and `TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON`, see the tourist-backend README).
+  A release build must be made with the file in place. Nothing from the file is committed.
+- **Messages.** The backend sends a message with a `notification` (title "Atenție: <name>" / "Warning: <name>", body =
+  the warning), `data` `{type: danger, attractionId}` and `android.notification.channel_id = safety_alerts`.
+  In the background the system shows the notification in the "Safety alerts" / "Alerte de siguranță" channel (high
+  importance, created when the app starts and named by the manifest as the Firebase default channel) and a tap opens the
+  app on the map. In the foreground `TravelerMessagingService.onMessageReceived` passes the data to `PushDispatcher`
+  and the app shows its red warning. A data-only danger message in the background gets a notification made by the
+  app itself (`needsOwnNotification`, `SafetyAlerts.show`).
+- **Not done here.** Delivery is not tried against Firebase from this repository (no project yet): it needs a phone with
+  Google Play services and the real `google-services.json`.
 
 iOS APNs: enable the Push Notifications capability and an APNs key in the Apple developer
 account, call `UIApplication.registerForRemoteNotifications()` from the app delegate, pass
@@ -436,6 +453,35 @@ vector tiles for zoom 10 to 15 between 25.525 E, 45.335 N and 25.570 E, 45.370 N
 (a few megabytes). The pack is created once and found again at the next start. Tiles
 outside the pack are cached by the ambient cache of MapLibre while the user pans. The
 pack and the ambient cache are managed by MapLibre, not by the SQLDelight database.
+
+## Look: theme, fonts, icons
+
+The app uses the Traveler look shared with the admin web app and the authentik
+sign-in pages (palette and logo sources in [`../branding/`](../branding)).
+
+- `shared/.../ui/theme/TravelerTheme.kt` holds the palette (`TravelerColors`), the
+  Material 3 colour scheme, the shapes (2 dp fields, 16 dp cards) and the
+  typography. `App` wraps the whole UI in `TravelerTheme`. Use
+  `MaterialTheme.colorScheme` in screens, not new hex values.
+- The app is light only: it never followed the dark mode of the phone, and the
+  Alacrity design has no dark palette. `TravelerThemeTest` checks that every
+  text/background pair of the scheme meets WCAG AA (4.5:1) and that field
+  outlines have 3:1.
+- Lexend (text) and Lexend Deca (headings, titles) are bundled as compose
+  resources in `shared/src/commonMain/composeResources/font/` (static instances,
+  Latin and Latin Extended, SIL Open Font License 1.1, see `branding/README.md`).
+- Map colours keep their meaning: unclaimed places violet rings, claimed green,
+  closed grey, danger areas and their markers the error red (`MapColors`), the
+  route line the accent violet.
+- Android launcher icon: adaptive icon with the violet `#3F3170` background, the
+  white mark as foreground (inside the safe zone) and as monochrome layer for
+  themed icons (`androidApp/src/main/res/drawable-v24/ic_launcher_foreground.xml`).
+- iOS icon: `iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/app-icon-1024.png`,
+  rendered from `branding/traveler-app-icon.svg` with
+  `rsvg-convert -w 1024 -h 1024` (no transparency), and the accent colour of the
+  iOS project is the brand violet.
+- Buttons keep the Material 3 pill shape: a near-square button needs a shape on
+  each button, which is not done yet.
 
 ## Sign-in
 
@@ -686,4 +732,7 @@ the result:
 
 - Android (Linux): `assembleDebug`, `allTests` and `lint`.
 - iOS (macOS): links the shared framework for the simulator and builds
-  `iosApp` with `xcodebuild`, without code signing.
+  `iosApp` with `xcodebuild`, without code signing. **Paused on pull requests and pushes**
+  because the macOS runner is slow and there is no iOS release yet; start it by hand from the
+  Actions tab (workflow "Mobile", "Run workflow") after changing iOS code. The Android job still
+  runs on every change.

@@ -39,6 +39,14 @@ entries:
         name: Traveler - Staff access
       required: true
 
+  # The sign-in page of the Traveler app (with the Google button) and the Google
+  # source are defined in google-source.yaml.
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Traveler - Google sign-in
+      required: true
+
   # Staff accounts, used by the admin web app (admin-web/).
   - model: authentik_providers_oauth2.oauth2provider
     id: traveler-admin-provider
@@ -90,6 +98,10 @@ entries:
     identifiers:
       name: Traveler app
     attrs:
+      # Where an unauthenticated tourist signs in: Google or, in the test
+      # environment, a password. The admin provider has no such line, so it
+      # uses the brand's default flow (password and two-factor), without Google.
+      authentication_flow: !Find [authentik_flows.flow, [slug, traveler-app-authentication]]
       authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
       invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
       client_type: public

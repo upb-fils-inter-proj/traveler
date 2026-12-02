@@ -12,7 +12,7 @@ deployed and rolled back is in [`test/DEPLOY.md`](test/DEPLOY.md). The host pull
 
 ```bash
 cd infra/test
-cp .env.example .env      # fill in the passwords
+cp .env.example .env      # fill in the passwords and the Google client (TRAVELER_GOOGLE_CLIENT_ID / _SECRET)
 docker compose up -d --build
 docker compose ps
 ```

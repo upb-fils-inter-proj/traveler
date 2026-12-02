@@ -268,4 +268,8 @@
     <string name="cancel_deletion_working">Cancelling…</string>
     <string name="cancel_deletion_done">The account deletion was cancelled. Sign in again.</string>
     <string name="cancel_deletion_no_internet">No internet connection. Try again.</string>
+    <string name="push_prompt_title">Get danger alerts?</string>
+    <string name="push_prompt_body">If an attraction on your route becomes dangerous, we can notify you even when the app is not open. You can use the app without it.</string>
+    <string name="push_prompt_allow">Allow</string>
+    <string name="push_prompt_not_now">Not now</string>
 </resources>
