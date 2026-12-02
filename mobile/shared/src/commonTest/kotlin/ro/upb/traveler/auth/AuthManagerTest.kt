@@ -12,6 +12,9 @@ import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
@@ -73,7 +76,7 @@ class AuthManagerTest {
      * 1.5 s timeout runs on virtual time, which would fire before a mock answer arrives (the timeout itself is
      * tested in ConnectivityGateTest).
      */
-    private fun TestScope.manager(): AuthManager {
+    private fun TestScope.manager(scope: CoroutineScope = CoroutineScope(backgroundScope.coroutineContext)): AuthManager {
         val oidc = OidcClient(rec.client, TEST_CONFIG)
         val providerUp = runBlocking { runCatching { oidc.discover() }.isSuccess }
         val tokens = TokenManager(store, oidc, clock)
@@ -82,8 +85,23 @@ class AuthManagerTest {
         val gate = ConnectivityGate(connectivity, ProviderProbe { providerUp })
         return AuthManager(
             TEST_CONFIG, oidc, tokens, TouristApi(api, rec.client, TEST_CONFIG.apiBaseUrl), gate, browser, connectivity,
-            api.sessionExpired, CoroutineScope(backgroundScope.coroutineContext),
+            api.sessionExpired, scope,
         )
+    }
+
+    /**
+     * For the sign-out tests that check the calls that were sent. The mock server answers on a real thread, while the
+     * time limits of the sign-out would run on virtual time, which jumps ahead while the test only waits: a limit could
+     * end a call before it was sent (flaky failures with 0 requests). These tests run the manager on a real dispatcher;
+     * the limits themselves are tested with a server that never answers.
+     */
+    private suspend fun onRealDispatcher(block: suspend (CoroutineScope) -> Unit) {
+        val real = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        try {
+            block(real)
+        } finally {
+            real.cancel()
+        }
     }
 
     private fun stored(ageDays: Long = 1, accessValidMs: Long = 600_000) =
@@ -256,26 +274,30 @@ class AuthManagerTest {
 
     @Test
     fun logoutRevokesEndsTheSessionAndDeletesTheTokens() = runTest {
-        store.tokens = stored()
-        val m = manager().also { it.start() }
-        assertIs<AuthState.SignedIn>(m.settled())
-        m.logout()
-        assertEquals(AuthState.SignedOut(), m.state.first { it is AuthState.SignedOut })
-        assertEquals("stored-refresh", rec.to("/application/o/revoke/").single().formBody()["token"])
-        assertEquals("Bearer stored-access", rec.to("/auth/logout").single().headers[HttpHeaders.Authorization])
-        assertNull(store.tokens)
+        onRealDispatcher { scope ->
+            store.tokens = stored()
+            val m = manager(scope).also { it.start() }
+            assertIs<AuthState.SignedIn>(m.settled())
+            m.logout()
+            assertEquals(AuthState.SignedOut(), m.state.first { it is AuthState.SignedOut })
+            assertEquals("stored-refresh", rec.to("/application/o/revoke/").single().formBody()["token"])
+            assertEquals("Bearer stored-access", rec.to("/auth/logout").single().headers[HttpHeaders.Authorization])
+            assertNull(store.tokens)
+        }
     }
 
     @Test
     fun logoutRunsTheStepBeforeSignOutBeforeTheSessionIsEnded() = runTest {
-        store.tokens = stored()
-        val m = manager().also { it.start() }
-        m.settled()
-        var requestsSeenByTheStep = -1
-        m.logout(beforeSignOut = { requestsSeenByTheStep = rec.to("/auth/logout").size })
-        m.state.first { it is AuthState.SignedOut }
-        assertEquals(0, requestsSeenByTheStep)
-        assertEquals(1, rec.to("/auth/logout").size)
+        onRealDispatcher { scope ->
+            store.tokens = stored()
+            val m = manager(scope).also { it.start() }
+            m.settled()
+            var requestsSeenByTheStep = -1
+            m.logout(beforeSignOut = { requestsSeenByTheStep = rec.to("/auth/logout").size })
+            m.state.first { it is AuthState.SignedOut }
+            assertEquals(0, requestsSeenByTheStep)
+            assertEquals(1, rec.to("/auth/logout").size)
+        }
     }
 
     @Test
