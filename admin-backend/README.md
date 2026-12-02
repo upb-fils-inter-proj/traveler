@@ -316,14 +316,17 @@ the store and the dates and marks the voucher as used in one transaction) and an
 `{"voucherId", "rewardTitle", "pointsSpent", "issuedAt", "usedAt"}`. The 409 `code` of the
 tourist backend is passed on: `VOUCHER_USED` (with `usedAt`), `VOUCHER_EXPIRED` (with
 `expiresAt`), `WRONG_STORE`, `INVALID_VOUCHER`. 403 `NO_STORE` when the account has no store
-(nothing is called). Everything else that goes wrong with the call (timeout, connection
+(nothing is called). A deactivated store can still scan the vouchers it issued before (they stay valid until
+they expire, AC-50). Everything else that goes wrong with the call (timeout, connection
 refused, 5xx, 401, an answer that cannot be read) is 502 `TOURIST_BACKEND_UNAVAILABLE`.
 
 - AC-33 says the scan answers within 2 seconds. The scan has its own client (bean `VouchersApi`
   in `TouristBackendClientConfig`) with a 1.5 s read timeout and a 0.4 s connect timeout
   (`TRAVELER_TOURIST_BACKEND_VOUCHER_READ_TIMEOUT`, `..._VOUCHER_CONNECT_TIMEOUT`); the other
   calls keep the longer timeouts. `TouristVoucherClientTimeoutTest` checks it against a slow
-  HTTP server. A service token that has to be fetched first adds the time of the token call.
+  HTTP server. The service token is fetched at start-up and renewed in the background when 75% of its
+  lifetime has passed (`ServiceTokenRenewer`), so a scan normally never waits for authentik; if
+  that fails, the token is still fetched on the first call and adds the time of the token call.
 - The call carries the `Idempotency-Key` of the caller, or a new one. A 502 can come after the
   voucher was in fact marked as used (the answer was lost): the web app should send the same
   key again, and the tourist backend then returns the first answer. Without a key a second scan

@@ -24,6 +24,14 @@ public class ServiceTokenProvider {
   /** A token is replaced this long before it expires, so that it never expires on the way. */
   static final Duration EARLY_REFRESH = Duration.ofSeconds(30);
 
+  /** The token is renewed in the background once this share of its lifetime has passed. */
+  private static final double WARM_SHARE = 0.75;
+
+  /** Wait before the background renewer tries again after a failure. */
+  static final Duration RETRY_DELAY = Duration.ofSeconds(10);
+
+  static final Duration MIN_DELAY = Duration.ofSeconds(5);
+
   /** Used when the endpoint does not say how long the token lives. */
   private static final long DEFAULT_LIFETIME_SECONDS = 60;
 
@@ -79,6 +87,39 @@ public class ServiceTokenProvider {
     }
   }
 
+  /**
+   * Gets a new token when there is none or the current one is past its renewal point (75% of its
+   * lifetime, or earlier for short-lived tokens). It is meant for the background renewer, so that
+   * requests normally find a fresh token and never wait for the token endpoint. Never throws: a
+   * failure is logged without detail of the request, and {@link #token()} still fetches lazily.
+   *
+   * @return how long to wait before calling this again
+   */
+  public Duration refreshAhead() {
+    try {
+      synchronized (lock) {
+        CachedToken current = cached;
+        if (current == null || !clock.instant().isBefore(current.warmAt())) {
+          fetch();
+        }
+      }
+    } catch (RuntimeException e) {
+      log.warn("Could not renew the service token ahead of time: {}", e.getMessage());
+      return RETRY_DELAY;
+    }
+    return untilRenewal();
+  }
+
+  /** Time until the cached token is due for renewal, never less than {@link #MIN_DELAY}. */
+  Duration untilRenewal() {
+    CachedToken current = cached;
+    if (current == null) {
+      return RETRY_DELAY;
+    }
+    Duration wait = Duration.between(clock.instant(), current.warmAt());
+    return wait.compareTo(MIN_DELAY) < 0 ? MIN_DELAY : wait;
+  }
+
   private String fetch() {
     if (!isConfigured()) {
       throw new ServiceTokenException(
@@ -108,12 +149,14 @@ public class ServiceTokenProvider {
     }
     long lifetime = response.expiresIn() != null ? response.expiresIn() : DEFAULT_LIFETIME_SECONDS;
     Instant refreshAt = clock.instant().plusSeconds(lifetime).minus(EARLY_REFRESH);
-    cached = new CachedToken(response.accessToken(), refreshAt);
+    long warmAfter = Math.min((long) (lifetime * WARM_SHARE), Math.max(0, lifetime - 40));
+    Instant warmAt = clock.instant().plusSeconds(warmAfter);
+    cached = new CachedToken(response.accessToken(), refreshAt, warmAt);
     log.debug("Got a new service token, valid for {} s", lifetime);
     return response.accessToken();
   }
 
-  private record CachedToken(String value, Instant refreshAt) {
+  private record CachedToken(String value, Instant refreshAt, Instant warmAt) {
     boolean isFresh(Instant now) {
       return now.isBefore(refreshAt);
     }

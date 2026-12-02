@@ -2,6 +2,7 @@ package ro.upb.traveler.admin.serviceauth;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.concurrent.Executors;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
@@ -29,6 +30,18 @@ public class ServiceClientConfig {
                             .withReadTimeout(TOKEN_TIMEOUT)))
             .build();
     return new ServiceTokenProvider(properties, http, Clock.systemUTC());
+  }
+
+  /** Gets the token at start-up and renews it before it expires (see the class). */
+  @Bean(initMethod = "start", destroyMethod = "stop")
+  ServiceTokenRenewer serviceTokenRenewer(ServiceTokenProvider tokens) {
+    return new ServiceTokenRenewer(
+        tokens,
+        Executors.newSingleThreadScheduledExecutor(runnable -> {
+          Thread thread = new Thread(runnable, "service-token-renewer");
+          thread.setDaemon(true);
+          return thread;
+        }));
   }
 
   @Bean

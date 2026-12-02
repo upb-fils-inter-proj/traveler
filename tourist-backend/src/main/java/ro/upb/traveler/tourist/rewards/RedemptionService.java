@@ -7,7 +7,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 /**
- * Redeems points for a voucher. The reward is read from the cache (60 s, last-known fallback)
+ * Redeems points for a voucher. The reward is read from the cache (30 s, last-known fallback)
  * before the transaction starts, so no database connection waits for the admin backend; the balance
  * check and all writes are in {@link RedemptionRecorder}.
  */

@@ -633,12 +633,13 @@ it; AC-50, AC-64).
 ### Reward catalogue
 
 `RewardCatalogService` mirrors the attraction catalogue: the whole list is fetched with `GET /internal/v1/rewards`
-(generated client, no `since`), mapped, and cached in Redis as `cache:rewards` (60 s) and `cache:rewards:last` (no
+(generated client, no `since`), mapped, and cached in Redis as `cache:rewards` (30 s) and `cache:rewards:last` (no
 expiry). If the admin backend fails, the last copy is served and a warning is logged; with no copy at all the
 endpoints answer 503. After a failure the admin backend is not asked again for 10 s (`traveler.rewards.retry-backoff`).
 Deactivated rewards and rewards without an active store are dropped when the copy is made; the availability window
 (`availableFrom`, `availableUntil`) is checked on every read. A change at the admin side reaches tourists within
-about 60 s (AC-50).
+about 30 s (AC-50); a removed reward is also refused at redemption once the copy is renewed. During an
+admin outage the last copy is used, so a removal only shows after the admin backend is back.
 
 ### `GET /rewards`
 

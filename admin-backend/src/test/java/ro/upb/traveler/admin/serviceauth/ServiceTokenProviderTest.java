@@ -169,4 +169,65 @@ class ServiceTokenProviderTest {
     assertThatThrownBy(unconfigured::token).isInstanceOf(ServiceTokenException.class);
     assertThat(provider.isConfigured()).isTrue();
   }
+
+  @Test
+  void refreshAheadFetchesTheFirstTokenAndRequestsThenFindItCached() {
+    expectTokenCall("t1", 300);
+
+    Duration next = provider.refreshAhead();
+
+    // Renewal is due at 75% of 300 s.
+    assertThat(next).isEqualTo(Duration.ofSeconds(225));
+    assertThat(provider.token()).isEqualTo("t1");
+    authentik.verify();
+  }
+
+  @Test
+  void refreshAheadRenewsAfterThreeQuartersOfTheLifetimeAndNotBefore() {
+    expectTokenCall("t1", 300);
+    expectTokenCall("t2", 300);
+
+    provider.refreshAhead();
+    clock.advance(Duration.ofSeconds(224));
+    provider.refreshAhead();
+    assertThat(provider.token()).isEqualTo("t1");
+    clock.advance(Duration.ofSeconds(1));
+    Duration next = provider.refreshAhead();
+
+    assertThat(next).isEqualTo(Duration.ofSeconds(225));
+    // The old token had 75 s left; a request now gets the new one without calling authentik.
+    assertThat(provider.token()).isEqualTo("t2");
+    authentik.verify();
+  }
+
+  @Test
+  void refreshAheadRenewsShortLivedTokensBeforeTheyAreStale() {
+    expectTokenCall("t1", 60);
+
+    Duration next = provider.refreshAhead();
+
+    // 75% of 60 s would be after the 30 s safety margin, so it is earlier.
+    assertThat(next).isEqualTo(Duration.ofSeconds(20));
+    authentik.verify();
+  }
+
+  @Test
+  void refreshAheadSwallowsAFailureAndAsksToRetrySoon() {
+    authentik.expect(once(), requestTo(TOKEN_URI)).andRespond(withServerError());
+    expectTokenCall("t1", 300);
+
+    assertThat(provider.refreshAhead()).isEqualTo(ServiceTokenProvider.RETRY_DELAY);
+    // The lazy fetch still works as the fallback.
+    assertThat(provider.token()).isEqualTo("t1");
+    authentik.verify();
+  }
+
+  @Test
+  void aNotConfiguredProviderDoesNotFail() {
+    ServiceTokenProvider unconfigured =
+        new ServiceTokenProvider(
+            new ServiceClientProperties(TOKEN_URI, "id", ""), RestClient.builder().build(), clock);
+
+    assertThat(unconfigured.refreshAhead()).isEqualTo(ServiceTokenProvider.RETRY_DELAY);
+  }
 }

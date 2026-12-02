@@ -20,7 +20,7 @@ docker compose ps
 | Service | What it is |
 | --- | --- |
 | `tourist-db`, `admin-db` | Two separate PostgreSQL 16 + PostGIS servers, one per backend |
-| `redis` | Cache of the tourist backend |
+| `redis` | Cache of the tourist backend, with the last copy of attractions and rewards for admin outages. Kept on a volume (append-only file) |
 | `tourist-backend`, `admin-backend` | The two backends, built from this repository |
 | `tourist-gateway`, `admin-gateway` | One public Nginx gateway per backend: HTTPS, rate limiting, load balancing. The admin gateway also serves the admin web app |
 | `authentik-server`, `authentik-worker` | authentik 2026.8.5, the identity provider (OIDC) of both applications |
