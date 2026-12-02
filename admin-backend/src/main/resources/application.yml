@@ -56,6 +56,7 @@ traveler:
     api-token: ${TRAVELER_AUTHENTIK_API_TOKEN:}
     admin-group: ${TRAVELER_AUTHENTIK_ADMIN_GROUP:traveler-administrators}
     partner-group: ${TRAVELER_AUTHENTIK_PARTNER_GROUP:traveler-partners}
+    partner-admin-group: ${TRAVELER_AUTHENTIK_PARTNER_ADMIN_GROUP:traveler-partner-admins}
     public-url: ${TRAVELER_AUTHENTIK_PUBLIC_URL:}
     # How long a setup link works (authentik format, e.g. days=1 or hours=12).
     setup-link-duration: ${TRAVELER_AUTHENTIK_SETUP_LINK_DURATION:days=1}

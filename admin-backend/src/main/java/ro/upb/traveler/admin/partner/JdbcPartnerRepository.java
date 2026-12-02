@@ -14,7 +14,7 @@ class JdbcPartnerRepository implements PartnerRepository {
 
   private static final String SELECT =
       """
-      select id, staff_user_id, store_name, address, ST_Y(location::geometry) as lat,
+      select id, store_name, address, ST_Y(location::geometry) as lat,
              ST_X(location::geometry) as lon, contact_email, status, created_at
       from partners
       """;
@@ -43,16 +43,7 @@ class JdbcPartnerRepository implements PartnerRepository {
   }
 
   @Override
-  public Optional<Partner> findByStaffUserId(UUID staffUserId) {
-    return jdbc.sql(SELECT + " where staff_user_id = :staffUserId")
-        .param("staffUserId", staffUserId)
-        .query(JdbcPartnerRepository::map)
-        .optional();
-  }
-
-  @Override
   public Partner insert(
-      UUID staffUserId,
       String storeName,
       String address,
       GeoPoint location,
@@ -61,14 +52,13 @@ class JdbcPartnerRepository implements PartnerRepository {
     UUID id = UUID.randomUUID();
     jdbc.sql(
             """
-            insert into partners (id, staff_user_id, store_name, address, location,
+            insert into partners (id, store_name, address, location,
                                   contact_email, created_by)
-            values (:id, :staffUserId, :storeName, :address,
+            values (:id, :storeName, :address,
                     ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography,
                     :contactEmail, :createdBy)
             """)
         .param("id", id)
-        .param("staffUserId", staffUserId)
         .param("storeName", storeName)
         .param("address", address)
         .param("lon", location.lon())
@@ -110,7 +100,6 @@ class JdbcPartnerRepository implements PartnerRepository {
   private static Partner map(ResultSet rs, int row) throws SQLException {
     return new Partner(
         rs.getObject("id", UUID.class),
-        rs.getObject("staff_user_id", UUID.class),
         rs.getString("store_name"),
         rs.getString("address"),
         new GeoPoint(rs.getDouble("lat"), rs.getDouble("lon")),

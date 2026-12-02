@@ -56,6 +56,7 @@ public class SecurityConfig {
   static final String DEFAULT_INTERNAL_AUDIENCE = "traveler-tourist-backend";
 
   private static final String PARTNER = "PARTNER";
+  private static final String PARTNER_ADMIN = "PARTNER_ADMIN";
   private static final String CITY_ADMIN = "CITY_ADMIN";
   private static final String TRAVELER_ADMIN = "TRAVELER_ADMIN";
 
@@ -65,20 +66,26 @@ public class SecurityConfig {
    * to be added here (and to the access matrix test) before anybody can call it.
    *
    * <pre>
-   * path                      partner  city_admin  traveler_admin
-   * /admin/me                 yes      yes         yes
-   * /admin/attractions/**     no       yes         yes  (includes PUT /{id}/danger, US-09)
-   * /admin/staff/**           no       no          yes
-   * /admin/partners/**        no       no          yes
-   * /admin/rewards/**         no       no          yes
-   * /admin/reward-removals    no       no          yes
-   * GET /admin/features       yes      yes         yes  (the flags, for the banner)
-   * /admin/features/**        no       no          yes  (details, switching a flag)
-   * /admin/my-store/**        yes      no          no  (a partner's own store only)
-   * /admin/statistics         no       yes         yes
-   * /admin/statistics/rewards no       no          yes
-   * /admin/tourists/**        no       no          yes
+   * path                       partner  partner_admin  city_admin  traveler_admin
+   * /admin/me                  yes      yes            yes         yes
+   * /admin/attractions/**      no       no             yes         yes  (includes PUT /{id}/danger)
+   * /admin/staff/**            no       no             no          yes
+   * /admin/partners/**         no       no             no          yes
+   * GET /admin/rewards/**      no       no             no          yes  (read only: no write endpoint)
+   * /admin/reward-removals     no       no             no          yes
+   * GET /admin/features        yes      yes            yes         yes  (the flags, for the banner)
+   * /admin/features/**         no       no             no          yes  (details, switching a flag)
+   * /admin/my-store            yes      yes            no          no   (own store only)
+   * /admin/my-store/statistics yes      yes            no          no
+   * /admin/my-store/vouchers/**  yes    yes            no          no
+   * /admin/my-store/rewards/** no       yes            no          no   (create, edit, deactivate)
+   * /admin/statistics          no       no             yes         yes
+   * /admin/statistics/rewards  no       no             no          yes
+   * /admin/tourists/**         no       no             no          yes
    * </pre>
+   *
+   * Traveler Administration has no write endpoint for rewards: only a store creates rewards for
+   * itself. Any other method on /admin/rewards matches no rule and is denied for everybody.
    */
   private static void authorize(
       AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry
@@ -93,23 +100,25 @@ public class SecurityConfig {
             "/error")
         .permitAll()
         .requestMatchers("/admin/me")
-        .hasAnyRole(PARTNER, CITY_ADMIN, TRAVELER_ADMIN)
+        .hasAnyRole(PARTNER, PARTNER_ADMIN, CITY_ADMIN, TRAVELER_ADMIN)
         .requestMatchers("/admin/attractions", "/admin/attractions/**")
         .hasAnyRole(CITY_ADMIN, TRAVELER_ADMIN)
         .requestMatchers("/admin/staff", "/admin/staff/**")
         .hasRole(TRAVELER_ADMIN)
         .requestMatchers("/admin/partners", "/admin/partners/**")
         .hasRole(TRAVELER_ADMIN)
-        .requestMatchers("/admin/rewards", "/admin/rewards/**")
+        .requestMatchers(HttpMethod.GET, "/admin/rewards", "/admin/rewards/**")
         .hasRole(TRAVELER_ADMIN)
         .requestMatchers("/admin/reward-removals")
         .hasRole(TRAVELER_ADMIN)
         .requestMatchers(HttpMethod.GET, "/admin/features")
-        .hasAnyRole(PARTNER, CITY_ADMIN, TRAVELER_ADMIN)
+        .hasAnyRole(PARTNER, PARTNER_ADMIN, CITY_ADMIN, TRAVELER_ADMIN)
         .requestMatchers("/admin/features", "/admin/features/**")
         .hasRole(TRAVELER_ADMIN)
+        .requestMatchers("/admin/my-store/rewards", "/admin/my-store/rewards/**")
+        .hasRole(PARTNER_ADMIN)
         .requestMatchers("/admin/my-store", "/admin/my-store/**")
-        .hasRole(PARTNER)
+        .hasAnyRole(PARTNER, PARTNER_ADMIN)
         .requestMatchers("/admin/statistics/rewards")
         .hasRole(TRAVELER_ADMIN)
         .requestMatchers("/admin/statistics")

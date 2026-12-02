@@ -109,7 +109,7 @@ public class AdminTestBeans {
 
   @Bean
   public AuthentikProperties authentikProperties() {
-    return new AuthentikProperties(null, null, null, null, null, null);
+    return new AuthentikProperties(null, null, null, null, null, null, null);
   }
 
   /** The tourist backend's account operations; tests set what the mock answers. */
@@ -153,7 +153,17 @@ public class AdminTestBeans {
     return token("partner-subject");
   }
 
-  /** The second partner account, owner of another store. */
+  /** A partner admin of the same store as {@link #partner()}. */
+  public static JwtRequestPostProcessor partnerAdmin() {
+    return token("partner-admin-subject");
+  }
+
+  /** A partner admin of the other store. */
+  public static JwtRequestPostProcessor partnerAdminB() {
+    return token("partner-admin-b-subject");
+  }
+
+  /** The second partner account, of another store. */
   public static JwtRequestPostProcessor partnerB() {
     return token("partner-b-subject");
   }

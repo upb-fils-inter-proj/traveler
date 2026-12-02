@@ -33,6 +33,11 @@ public class InMemoryStaffAccountRepository implements StaffAccountRepository {
   }
 
   public StaffAccount add(String issuer, String subject, String email, String role, String status) {
+    return add(issuer, subject, email, role, status, null);
+  }
+
+  public StaffAccount add(
+      String issuer, String subject, String email, String role, String status, UUID partnerId) {
     return add(
         new StaffAccount(
             UUID.randomUUID(),
@@ -41,6 +46,7 @@ public class InMemoryStaffAccountRepository implements StaffAccountRepository {
             email,
             role,
             status,
+            partnerId,
             Instant.parse("2026-11-29T10:00:00Z"),
             null));
   }
@@ -68,18 +74,27 @@ public class InMemoryStaffAccountRepository implements StaffAccountRepository {
   }
 
   @Override
-  public StaffAccount insert(String issuer, String subject, String email, String role) {
+  public List<StaffAccount> findByPartner(UUID partnerId) {
+    return rows.values().stream()
+        .filter(a -> partnerId.equals(a.partnerId()))
+        .sorted(Comparator.comparing(StaffAccount::email))
+        .toList();
+  }
+
+  @Override
+  public StaffAccount insert(
+      String issuer, String subject, String email, String role, UUID partnerId) {
     failIfBroken();
     if (existsByEmail(email)) {
       throw new DuplicateKeyException("staff_users_email_key");
     }
-    return add(issuer, subject, email, role, StaffAccount.ACTIVE);
+    return add(issuer, subject, email, role, StaffAccount.ACTIVE, partnerId);
   }
 
   @Override
-  public void updateRole(UUID id, String role) {
+  public void updateRole(UUID id, String role, UUID partnerId) {
     failIfBroken();
-    rows.computeIfPresent(id, (k, a) -> a.withRole(role));
+    rows.computeIfPresent(id, (k, a) -> a.withRole(role, partnerId));
   }
 
   @Override

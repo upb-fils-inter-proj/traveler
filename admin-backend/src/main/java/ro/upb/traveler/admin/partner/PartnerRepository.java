@@ -13,15 +13,8 @@ public interface PartnerRepository {
 
   Optional<Partner> findById(UUID id);
 
-  Optional<Partner> findByStaffUserId(UUID staffUserId);
-
-  /**
-   * Inserts an active store.
-   *
-   * @throws org.springframework.dao.DuplicateKeyException when the staff account has a store
-   */
+  /** Inserts an active store. */
   Partner insert(
-      UUID staffUserId,
       String storeName,
       String address,
       GeoPoint location,

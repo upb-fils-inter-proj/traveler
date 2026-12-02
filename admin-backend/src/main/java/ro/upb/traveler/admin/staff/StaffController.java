@@ -58,7 +58,7 @@ class StaffController {
   @PutMapping("/{id}/role")
   StaffAccountResponse changeRole(
       @PathVariable UUID id, @Valid @RequestBody RoleInput input, StaffAuthentication auth) {
-    return service.changeRole(id, input.role(), auth.getStaff());
+    return service.changeRole(id, input.role(), input.partnerId(), auth.getStaff());
   }
 
   @RequiresFeature(Feature.STAFF)

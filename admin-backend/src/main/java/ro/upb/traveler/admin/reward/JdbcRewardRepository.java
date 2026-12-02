@@ -22,7 +22,7 @@ class JdbcRewardRepository implements RewardRepository {
 
   private static final String REWARD_COLUMNS =
       """
-      r.id, r.title, r.description, r.point_cost, r.voucher_valid_days, r.available_from,
+      r.id, r.partner_id, r.title, r.description, r.point_cost, r.voucher_valid_days, r.available_from,
       r.available_until, r.active, r.version, r.created_at, r.updated_at
       """;
 
@@ -64,13 +64,18 @@ class JdbcRewardRepository implements RewardRepository {
   }
 
   @Override
-  public List<Reward> findAll(boolean includeDeactivated) {
+  public List<StoreReward> findAll(boolean includeDeactivated) {
     return jdbc.sql(
             "select "
                 + REWARD_COLUMNS
-                + " from rewards r where :includeDeactivated or r.active order by r.title, r.id")
+                + ", "
+                + ASSIGNMENT_COLUMNS
+                + " from rewards r"
+                + " join reward_assignments a on a.reward_id = r.id and a.partner_id = r.partner_id"
+                + " join partners p on p.id = a.partner_id"
+                + " where :includeDeactivated or r.active order by r.title, r.id")
         .param("includeDeactivated", includeDeactivated)
-        .query(JdbcRewardRepository::mapReward)
+        .query((rs, row) -> new StoreReward(mapReward(rs, row), mapAssignment(rs, row)))
         .list();
   }
 
@@ -78,12 +83,14 @@ class JdbcRewardRepository implements RewardRepository {
   public void insert(Reward reward, UUID createdBy) {
     jdbc.sql(
             """
-            insert into rewards (id, title, description, point_cost, voucher_valid_days,
-                                 available_from, available_until, active, version, created_by)
-            values (:id, :title, :description, :pointCost, :voucherValidDays,
+            insert into rewards (id, partner_id, title, description, point_cost,
+                                 voucher_valid_days, available_from, available_until, active,
+                                 version, created_by)
+            values (:id, :partnerId, :title, :description, :pointCost, :voucherValidDays,
                     :availableFrom, :availableUntil, :active, :version, :createdBy)
             """)
         .param("id", reward.id())
+        .param("partnerId", reward.partnerId())
         .param("title", reward.title())
         .param("description", reward.description())
         .param("pointCost", reward.pointCost())
@@ -93,6 +100,12 @@ class JdbcRewardRepository implements RewardRepository {
         .param("active", reward.active())
         .param("version", reward.version())
         .param("createdBy", createdBy)
+        .update();
+    jdbc.sql(
+            "insert into reward_assignments (reward_id, partner_id, status)"
+                + " values (:rewardId, :partnerId, 'active')")
+        .param("rewardId", reward.id())
+        .param("partnerId", reward.partnerId())
         .update();
   }
 
@@ -120,25 +133,6 @@ class JdbcRewardRepository implements RewardRepository {
   }
 
   @Override
-  public Map<UUID, List<Assignment>> assignmentsOf(Collection<UUID> rewardIds) {
-    Map<UUID, List<Assignment>> byReward = new LinkedHashMap<>();
-    if (rewardIds.isEmpty()) {
-      return byReward;
-    }
-    jdbc.sql(
-            "select "
-                + ASSIGNMENT_COLUMNS
-                + " from reward_assignments a join partners p on p.id = a.partner_id"
-                + " where a.reward_id in (:ids) order by p.store_name, p.id")
-        .param("ids", rewardIds)
-        .query(JdbcRewardRepository::mapAssignment)
-        .list()
-        .forEach(
-            a -> byReward.computeIfAbsent(a.rewardId(), k -> new java.util.ArrayList<>()).add(a));
-    return byReward;
-  }
-
-  @Override
   public Optional<Assignment> findAssignment(UUID rewardId, UUID partnerId) {
     return jdbc.sql(
             "select "
@@ -149,20 +143,6 @@ class JdbcRewardRepository implements RewardRepository {
         .param("partnerId", partnerId)
         .query(JdbcRewardRepository::mapAssignment)
         .optional();
-  }
-
-  @Override
-  public void assign(UUID rewardId, UUID partnerId) {
-    jdbc.sql(
-            """
-            insert into reward_assignments (reward_id, partner_id, status)
-            values (:rewardId, :partnerId, 'active')
-            on conflict (reward_id, partner_id) do update
-            set status = 'active', removal_reason = null, removed_at = null, removed_by = null
-            """)
-        .param("rewardId", rewardId)
-        .param("partnerId", partnerId)
-        .update();
   }
 
   @Override
@@ -219,7 +199,8 @@ class JdbcRewardRepository implements RewardRepository {
                 + " from reward_assignments a"
                 + " join rewards r on r.id = a.reward_id"
                 + " join partners p on p.id = a.partner_id"
-                + " where a.partner_id = :partnerId order by r.title, r.id")
+                + " where r.partner_id = :partnerId and a.partner_id = :partnerId"
+                + " order by r.title, r.id")
         .param("partnerId", partnerId)
         .query((rs, row) -> new StoreReward(mapReward(rs, row), mapAssignment(rs, row)))
         .list();
@@ -298,6 +279,7 @@ class JdbcRewardRepository implements RewardRepository {
   private static Reward mapReward(ResultSet rs, int row) throws SQLException {
     return new Reward(
         rs.getObject("id", UUID.class),
+        rs.getObject("partner_id", UUID.class),
         rs.getString("title"),
         rs.getString("description"),
         rs.getInt("point_cost"),

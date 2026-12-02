@@ -13,11 +13,13 @@ public record AuthentikProperties(
     String apiToken,
     String adminGroup,
     String partnerGroup,
+    String partnerAdminGroup,
     String publicUrl,
     String setupLinkDuration) {
 
   public static final String DEFAULT_ADMIN_GROUP = "traveler-administrators";
   public static final String DEFAULT_PARTNER_GROUP = "traveler-partners";
+  public static final String DEFAULT_PARTNER_ADMIN_GROUP = "traveler-partner-admins";
 
   public boolean configured() {
     return notBlank(apiUrl) && notBlank(apiToken);
@@ -29,6 +31,16 @@ public record AuthentikProperties(
 
   public String partnerGroupName() {
     return notBlank(partnerGroup) ? partnerGroup : DEFAULT_PARTNER_GROUP;
+  }
+
+  /** Partner admins: like administrators they must use two-factor authentication. */
+  public String partnerAdminGroupName() {
+    return notBlank(partnerAdminGroup) ? partnerAdminGroup : DEFAULT_PARTNER_ADMIN_GROUP;
+  }
+
+  /** The names of every Traveler staff group. */
+  public java.util.List<String> staffGroupNames() {
+    return java.util.List.of(adminGroupName(), partnerGroupName(), partnerAdminGroupName());
   }
 
   private static boolean notBlank(String value) {

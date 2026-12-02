@@ -5,12 +5,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import java.util.UUID;
 import ro.upb.traveler.admin.attraction.AttractionInput;
 
 /**
- * Body of POST /admin/partners: the store and exactly one of {@code newAccount} (creates the
- * partner staff account) and {@code staffUserId} (an existing partner staff account).
+ * Body of POST /admin/partners: the store and its first partner admin ({@code newAccount}). More
+ * accounts are added on the staff accounts page.
  */
 public record PartnerOnboardingInput(
     @NotBlank @Size(max = 120) String storeName,
@@ -18,8 +17,7 @@ public record PartnerOnboardingInput(
     @NotNull @Valid AttractionInput.Location location,
     @Size(max = 254) @Pattern(regexp = EMAIL, message = "must be a valid email address")
         String contactEmail,
-    @Valid NewAccount newAccount,
-    UUID staffUserId) {
+    @NotNull @Valid NewAccount newAccount) {
 
   static final String EMAIL = "[^@\\s]+@[^@\\s]+\\.[^@\\s]+";
 

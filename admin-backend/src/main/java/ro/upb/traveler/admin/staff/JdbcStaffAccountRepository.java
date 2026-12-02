@@ -13,7 +13,7 @@ import org.springframework.stereotype.Repository;
 class JdbcStaffAccountRepository implements StaffAccountRepository {
 
   private static final String COLUMNS =
-      "id, oidc_issuer, oidc_subject, email, role, status, created_at, last_login_at";
+      "id, oidc_issuer, oidc_subject, email, role, status, partner_id, created_at, last_login_at";
 
   private static final RowMapper<StaffAccount> MAPPER = JdbcStaffAccountRepository::map;
 
@@ -49,11 +49,22 @@ class JdbcStaffAccountRepository implements StaffAccountRepository {
   }
 
   @Override
-  public StaffAccount insert(String issuer, String subject, String email, String role) {
+  public List<StaffAccount> findByPartner(UUID partnerId) {
     return jdbc.sql(
-            "insert into staff_users (oidc_issuer, oidc_subject, email, role)"
-                + " values (:issuer, :subject, :email, :role) returning "
+            "select " + COLUMNS + " from staff_users where partner_id = :partnerId order by email")
+        .param("partnerId", partnerId)
+        .query(MAPPER)
+        .list();
+  }
+
+  @Override
+  public StaffAccount insert(
+      String issuer, String subject, String email, String role, UUID partnerId) {
+    return jdbc.sql(
+            "insert into staff_users (oidc_issuer, oidc_subject, email, role, partner_id)"
+                + " values (:issuer, :subject, :email, :role, :partnerId) returning "
                 + COLUMNS)
+        .param("partnerId", partnerId)
         .param("issuer", issuer)
         .param("subject", subject)
         .param("email", email)
@@ -63,9 +74,10 @@ class JdbcStaffAccountRepository implements StaffAccountRepository {
   }
 
   @Override
-  public void updateRole(UUID id, String role) {
-    jdbc.sql("update staff_users set role = :role where id = :id")
+  public void updateRole(UUID id, String role, UUID partnerId) {
+    jdbc.sql("update staff_users set role = :role, partner_id = :partnerId where id = :id")
         .param("role", role)
+        .param("partnerId", partnerId)
         .param("id", id)
         .update();
   }
@@ -87,6 +99,7 @@ class JdbcStaffAccountRepository implements StaffAccountRepository {
         rs.getString("email"),
         rs.getString("role"),
         rs.getString("status"),
+        rs.getObject("partner_id", UUID.class),
         rs.getTimestamp("created_at").toInstant(),
         lastLogin == null ? null : lastLogin.toInstant());
   }

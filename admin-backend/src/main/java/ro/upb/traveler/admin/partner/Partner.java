@@ -4,10 +4,9 @@ import java.time.Instant;
 import java.util.UUID;
 import ro.upb.traveler.admin.attraction.GeoPoint;
 
-/** A row of partners: a partner store and its location. */
+/** A row of partners: a partner store and its location. Its accounts are in staff_users. */
 public record Partner(
     UUID id,
-    UUID staffUserId,
     String storeName,
     String address,
     GeoPoint location,
