@@ -289,6 +289,49 @@ class StaffControllerTest {
   }
 
   @Test
+  void anAuthentikUserOutsideTheStaffPathAnswers409WithItsCode() throws Exception {
+    authentik.seedInPath("guest@example.ro", "users");
+    AuthentikUser tourist = authentik.seedInPath("tourist@example.ro", "users");
+    StaffAccount staff =
+        accounts.add(
+            InMemoryStaffRepository.ISSUER,
+            tourist.uuid(),
+            "tourist@example.ro",
+            "partner",
+            "active");
+    String base = "/admin/staff/" + staff.id();
+
+    mvc.perform(
+            put(base + "/status")
+                .with(travelerAdmin())
+                .contentType(JSON)
+                .content(statusBody("deactivated")))
+        .andExpect(status().isConflict())
+        .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.code").value("NOT_A_STAFF_ACCOUNT"));
+    mvc.perform(
+            put(base + "/role")
+                .with(travelerAdmin())
+                .contentType(JSON)
+                .content(roleBody("city_admin")))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("NOT_A_STAFF_ACCOUNT"));
+    mvc.perform(post(base + "/setup-link").with(travelerAdmin()))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("NOT_A_STAFF_ACCOUNT"));
+    mvc.perform(
+            post("/admin/staff")
+                .with(travelerAdmin())
+                .contentType(JSON)
+                .content(
+                    "{\"email\": \"guest@example.ro\", \"name\": \"A\", \"role\": \"partner\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("NOT_A_STAFF_ACCOUNT"));
+    assertThat(authentik.changes()).isEmpty();
+    assertThat(audit.entries()).isEmpty();
+  }
+
+  @Test
   void aSetupLinkIsAnsweredOnce() throws Exception {
     StaffAccount shop = shop();
 

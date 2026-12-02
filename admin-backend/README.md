@@ -85,10 +85,14 @@ view groups, and add or remove members of the two staff groups
 | `TRAVELER_AUTHENTIK_PUBLIC_URL` | Address staff use in the browser; setup links are moved to it, because authentik builds them from the host of the API request |
 | `TRAVELER_AUTHENTIK_SETUP_LINK_DURATION` | How long a setup link works, default `days=1` (authentik format, e.g. `hours=12`) |
 
-authentik cannot limit these permissions to staff users, so the backend refuses
-(409 `PROTECTED_ACCOUNT`, nothing written) to deactivate, move between groups or
-create a recovery link for an authentik user that is a superuser (`akadmin`) or a
-service account, and to create a staff account with their email or username.
+authentik cannot limit these permissions to staff users, so the backend does it:
+every lookup of an authentik user (`AuthentikUser.requireTravelerStaff()`) accepts
+only a user whose `path` is exactly `users/traveler-staff` and that is neither a
+superuser nor a service account. Any other user is refused with 409, nothing is
+written: `PROTECTED_ACCOUNT` for a superuser (`akadmin`) or a service account,
+`NOT_A_STAFF_ACCOUNT` for every other path (a tourist, another authentik admin).
+This covers role and status changes, setup links and creating a staff account
+with the email or username of such a user (it is refused, never merged).
 
 The default brand of authentik must have a recovery flow, because the API request
 arrives on the internal host. Without the API URL and token the staff endpoints
@@ -223,7 +227,7 @@ staff row gets 403.
 ## Staff endpoints
 
 All answer errors as `application/problem+json`; 409 answers carry a `code`
-(`EMAIL_TAKEN`, `ACCOUNT_DEACTIVATED`, `SELF_CHANGE`, `PROTECTED_ACCOUNT`).
+(`EMAIL_TAKEN`, `ACCOUNT_DEACTIVATED`, `SELF_CHANGE`, `PROTECTED_ACCOUNT`, `NOT_A_STAFF_ACCOUNT`).
 
 | Request | Answer |
 | --- | --- |

@@ -51,17 +51,42 @@ public class FakeAuthentikClient implements AuthentikClient {
 
   /** A user authentik protects: superuser or service account (type "service_account"). */
   public AuthentikUser seedProtected(String email, boolean superuser, String type) {
+    return seedProtected(email, superuser, type, AuthentikUser.STAFF_PATH);
+  }
+
+  public AuthentikUser seedProtected(String email, boolean superuser, String type, String path) {
     AuthentikUser user =
         new AuthentikUser(
-            nextPk++, UUID.randomUUID().toString(), email, email, email, true, superuser, type);
+            nextPk++,
+            UUID.randomUUID().toString(),
+            email,
+            email,
+            email,
+            true,
+            superuser,
+            type,
+            path);
     users.put(user.pk(), user);
     return user;
+  }
+
+  /** An ordinary authentik user (a tourist, another admin) in the given path. */
+  public AuthentikUser seedInPath(String email, String path) {
+    return seedProtected(email, false, "internal", path);
   }
 
   private AuthentikUser newUser(String email, String name) {
     AuthentikUser user =
         new AuthentikUser(
-            nextPk++, UUID.randomUUID().toString(), email, name, email, true, false, "internal");
+            nextPk++,
+            UUID.randomUUID().toString(),
+            email,
+            name,
+            email,
+            true,
+            false,
+            "internal",
+            AuthentikUser.STAFF_PATH);
     users.put(user.pk(), user);
     return user;
   }
@@ -98,19 +123,20 @@ public class FakeAuthentikClient implements AuthentikClient {
     check("find");
     return users.values().stream()
         .filter(u -> email.equals(u.username()) || email.equals(u.email()))
+        .map(AuthentikUser::requireTravelerStaff)
         .findFirst();
   }
 
   @Override
   public Optional<AuthentikUser> findByUuid(String uuid) {
     check("find");
-    return user(uuid);
+    return user(uuid).map(AuthentikUser::requireTravelerStaff);
   }
 
   @Override
   public AuthentikUser createUser(String email, String name) {
     check("createUser");
-    if (findByEmailOrUsername(email).isPresent()) {
+    if (users.values().stream().anyMatch(u -> email.equals(u.username()))) {
       throw new AuthentikConflictException("exists");
     }
     changes.add("createUser " + email);
@@ -124,7 +150,15 @@ public class FakeAuthentikClient implements AuthentikClient {
     users.put(
         pk,
         new AuthentikUser(
-            pk, u.uuid(), u.username(), u.name(), u.email(), active, u.superuser(), u.type()));
+            pk,
+            u.uuid(),
+            u.username(),
+            u.name(),
+            u.email(),
+            active,
+            u.superuser(),
+            u.type(),
+            u.path()));
     changes.add("setActive " + pk + " " + active);
   }
 

@@ -20,6 +20,7 @@ import ro.upb.traveler.admin.authentik.AuthentikConflictException;
 import ro.upb.traveler.admin.authentik.AuthentikException;
 import ro.upb.traveler.admin.authentik.AuthentikProperties;
 import ro.upb.traveler.admin.authentik.AuthentikUser;
+import ro.upb.traveler.admin.authentik.NotStaffAccountException;
 import ro.upb.traveler.admin.security.StaffUser;
 import ro.upb.traveler.admin.security.TravelerSecurityProperties;
 import ro.upb.traveler.admin.web.ApiErrors;
@@ -39,7 +40,6 @@ public class StaffAccountService {
   static final String EMAIL_TAKEN = "EMAIL_TAKEN";
   static final String ACCOUNT_DEACTIVATED = "ACCOUNT_DEACTIVATED";
   static final String SELF_CHANGE = "SELF_CHANGE";
-  static final String PROTECTED_ACCOUNT = "PROTECTED_ACCOUNT";
 
   private static final Logger log = LoggerFactory.getLogger(StaffAccountService.class);
 
@@ -101,7 +101,7 @@ public class StaffAccountService {
     }
     Optional<AuthentikUser> taken = authentik.findByEmailOrUsername(email);
     if (taken.isPresent()) {
-      throw taken.get().isProtected() ? protectedAccount() : emailTaken();
+      throw emailTaken();
     }
 
     AuthentikUser user;
@@ -146,7 +146,6 @@ public class StaffAccountService {
       return StaffAccountResponse.of(account, nameOf(account));
     }
     AuthentikUser user = requireUser(account);
-    guard(user);
     String from = groupOf(account.role());
     String to = groupOf(role);
     boolean move = !from.equals(to);
@@ -187,7 +186,6 @@ public class StaffAccountService {
     if (found.isEmpty() && activate) {
       throw new AuthentikException("The account does not exist in the identity provider");
     }
-    found.ifPresent(StaffAccountService::guard);
     // A staff member that authentik no longer knows cannot sign in; it can still be deactivated.
     found.ifPresent(user -> authentik.setActive(user.pk(), activate));
     try {
@@ -213,7 +211,6 @@ public class StaffAccountService {
     StaffAccount account = load(id);
     requireActive(account);
     AuthentikUser user = requireUser(account);
-    guard(user);
     String link = authentik.createRecoveryLink(user.pk());
     tx.executeWithoutResult(
         s -> audit.record(actor.id(), "staff.setup-link", ENTITY_TYPE, id.toString(), Map.of()));
@@ -230,7 +227,7 @@ public class StaffAccountService {
   private String nameOf(StaffAccount account) {
     try {
       return authentik.findByUuid(account.subject()).map(AuthentikUser::name).orElse(null);
-    } catch (AuthentikException e) {
+    } catch (AuthentikException | NotStaffAccountException e) {
       log.warn("The staff account is answered without a name: {}", e.getMessage());
       return null;
     }
@@ -281,22 +278,6 @@ public class StaffAccountService {
     if (!account.active()) {
       throw ApiErrors.conflict(ACCOUNT_DEACTIVATED, "The account is deactivated.");
     }
-  }
-
-  /**
-   * authentik cannot limit the service account to staff users, so the backend refuses to change a
-   * superuser (akadmin) or a service account, whatever staff_users says.
-   */
-  private static void guard(AuthentikUser user) {
-    if (user.isProtected()) {
-      throw protectedAccount();
-    }
-  }
-
-  private static RuntimeException protectedAccount() {
-    return ApiErrors.conflict(
-        PROTECTED_ACCOUNT,
-        "This account belongs to the identity provider and cannot be changed here.");
   }
 
   private static RuntimeException emailTaken() {

@@ -30,7 +30,7 @@ class HttpAuthentikClientTest {
   private static final String USER =
       """
       {"pk": 101, "uuid": "6f1c2b1e-0000-4000-8000-000000000001", "username": "ana@example.ro",
-       "name": "Ana Popescu", "email": "ana@example.ro", "is_active": true, "is_superuser": false, "type": "internal", "avatar": "x"}
+       "name": "Ana Popescu", "email": "ana@example.ro", "is_active": true, "is_superuser": false, "type": "internal", "path": "users/traveler-staff", "avatar": "x"}
       """;
   private static final String GROUPS =
       "{\"pagination\": {\"next\": 0}, \"results\": [{\"pk\": \"g-1\", \"name\": \"traveler-partners\"}]}";
@@ -107,38 +107,115 @@ class HttpAuthentikClientTest {
                 "ana@example.ro",
                 true,
                 false,
-                "internal"));
+                "internal",
+                "users/traveler-staff"));
+    server.verify();
+  }
+
+  private static String user(int pk, String username, boolean superuser, String type, String path) {
+    return "{\"pk\": "
+        + pk
+        + ", \"uuid\": \"u-"
+        + pk
+        + "\", \"username\": \""
+        + username
+        + "\", \"name\": \"n\", \"email\": \""
+        + username
+        + "\", \"is_active\": true,"
+        + " \"is_superuser\": "
+        + superuser
+        + ", \"type\": \""
+        + type
+        + "\", \"path\": \""
+        + path
+        + "\"}";
+  }
+
+  private void expectLookup(String filter, String value, String... users) {
+    server
+        .expect(
+            requestTo(
+                API + "/core/users/?" + filter + "=" + value + "&include_groups=false&page_size=5"))
+        .andRespond(withSuccess(page(users), MediaType.APPLICATION_JSON));
+  }
+
+  private static void assertRefused(Runnable lookup, String code) {
+    assertThatThrownBy(lookup::run)
+        .isInstanceOfSatisfying(
+            NotStaffAccountException.class,
+            e -> {
+              assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+              assertThat(e.getBody().getProperties()).containsEntry("code", code);
+            });
+  }
+
+  @Test
+  void aSuperuserOrServiceAccountIsRefusedEvenInTheStaffPath() {
+    expectLookup("uuid", "u-1", user(1, "akadmin", true, "internal", "users/traveler-staff"));
+    expectLookup("uuid", "u-2", user(2, "bot", false, "service_account", "users/traveler-staff"));
+    expectLookup("uuid", "u-3", user(3, "bot3", false, "internal_service_account", "users"));
+    expectLookup("uuid", "u-4", user(4, "akadmin", true, "internal", "users"));
+
+    assertRefused(() -> client.findByUuid("u-1"), "PROTECTED_ACCOUNT");
+    assertRefused(() -> client.findByUuid("u-2"), "PROTECTED_ACCOUNT");
+    assertRefused(() -> client.findByUuid("u-3"), "PROTECTED_ACCOUNT");
+    assertRefused(() -> client.findByUuid("u-4"), "PROTECTED_ACCOUNT");
     server.verify();
   }
 
   @Test
-  void mapsTheSuperuserFlagAndTheTypeOfTheUser() {
-    String admin =
-        "{\"pk\": 1, \"uuid\": \"u-1\", \"username\": \"akadmin\", \"name\": \"admin\","
-            + " \"email\": \"a@x.ro\", \"is_active\": true, \"is_superuser\": true,"
-            + " \"type\": \"internal\"}";
-    String robot =
-        "{\"pk\": 2, \"uuid\": \"u-2\", \"username\": \"bot\", \"name\": \"bot\","
-            + " \"email\": \"\", \"is_active\": true, \"is_superuser\": false,"
-            + " \"type\": \"service_account\"}";
-    server
-        .expect(requestTo(API + "/core/users/?uuid=u-1&include_groups=false&page_size=5"))
-        .andRespond(withSuccess(page(admin), MediaType.APPLICATION_JSON));
-    server
-        .expect(requestTo(API + "/core/users/?uuid=u-2&include_groups=false&page_size=5"))
-        .andRespond(withSuccess(page(robot), MediaType.APPLICATION_JSON));
+  void aUserOutsideTheStaffPathIsRefused() {
+    for (String path :
+        new String[] {
+          "users", "", "users/traveler-staff/sub", "users/traveler-staff2", "Users/Traveler-Staff"
+        }) {
+      server.reset();
+      expectLookup("uuid", "u-5", user(5, "tourist@example.ro", false, "internal", path));
+      assertRefused(() -> client.findByUuid("u-5"), "NOT_A_STAFF_ACCOUNT");
+      server.verify();
+    }
+  }
 
-    AuthentikUser superuser = client.findByUuid("u-1").orElseThrow();
-    AuthentikUser serviceAccount = client.findByUuid("u-2").orElseThrow();
+  @Test
+  void aUserWithoutAPathIsRefused() {
+    expectLookup(
+        "uuid",
+        "u-6",
+        "{\"pk\": 6, \"uuid\": \"u-6\", \"username\": \"x\", \"is_active\": true,"
+            + " \"is_superuser\": false, \"type\": \"internal\"}");
 
-    assertThat(superuser.superuser()).isTrue();
-    assertThat(superuser.isProtected()).isTrue();
-    assertThat(serviceAccount.type()).isEqualTo("service_account");
-    assertThat(serviceAccount.isProtected()).isTrue();
-    assertThat(new AuthentikUser(3, "u", "a", "a", "a", true, false, "internal").isProtected())
+    assertRefused(() -> client.findByUuid("u-6"), "NOT_A_STAFF_ACCOUNT");
+  }
+
+  @Test
+  void theLookupByEmailRefusesWhenAnyMatchIsNotStaff() {
+    expectLookup("username", "a%40x.ro");
+    expectLookup(
+        "email",
+        "a%40x.ro",
+        user(7, "a@x.ro", false, "internal", "users/traveler-staff"),
+        user(8, "other", false, "internal", "users"));
+
+    assertRefused(() -> client.findByEmailOrUsername("a@x.ro"), "NOT_A_STAFF_ACCOUNT");
+    server.verify();
+  }
+
+  @Test
+  void theSuperuserFlagAndTheTypeProtectTheUser() {
+    assertThat(
+            new AuthentikUser(1, "u", "a", "a", "a", true, true, "internal", "users").isProtected())
+        .isTrue();
+    assertThat(
+            new AuthentikUser(
+                    3, "u", "a", "a", "a", true, false, "internal", "users/traveler-staff")
+                .isProtected())
         .isFalse();
     assertThat(
-            new AuthentikUser(4, "u", "a", "a", "a", true, false, "internal_service_account")
+            new AuthentikUser(4, "u", "a", "a", "a", true, false, "service_account", "users")
+                .isProtected())
+        .isTrue();
+    assertThat(
+            new AuthentikUser(5, "u", "a", "a", "a", true, false, "internal_service_account", "x")
                 .isProtected())
         .isTrue();
   }

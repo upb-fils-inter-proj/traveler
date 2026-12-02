@@ -68,6 +68,7 @@
       "emailTaken": "Această adresă de e-mail este deja folosită de alt cont.",
       "accountDeactivated": "Contul este dezactivat. Reactivează-l mai întâi.",
       "selfChange": "Nu îți poți schimba propriul rol și nu îți poți dezactiva propriul cont.",
+      "notAStaffAccount": "Acest cont nu este un cont de personal Traveler și nu poate fi modificat aici.",
       "badGateway": "Furnizorul de identitate nu a răspuns. Nu s-a schimbat nimic. Încearcă din nou peste puțin timp.",
       "notAPartner": "Acest cont nu este un cont de partener. Alege un cont cu rolul Partener.",
       "storeExists": "Acest cont de partener are deja un magazin.",
