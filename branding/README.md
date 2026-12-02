@@ -12,12 +12,15 @@ original work.
 | `traveler-logo.svg` | Mark and the word "Traveler" (Lexend Deca SemiBold, converted to paths, so it needs no font). Admin web header and login page, authentik logo. |
 | `traveler-mark-white.svg` | White mark on a transparent background. Source of the Android launcher foreground and monochrome layer. |
 | `traveler-app-icon.svg` | White mark on a #3F3170 square, 1024 x 1024. Source of the iOS app icon. |
+| `traveler-flow-background.svg` | Plain `#FBFBFD` with a faint grid. Background of the authentik sign-in flow. |
 | `build-logo.py` | Rebuilds `traveler-logo.svg` from the Lexend Deca font. |
 
-The copies the apps use live next to them: `admin-web/public/`, the Android
-vector drawables and the iOS icon in `mobile/`, and
-`infra/test/authentik/branding/` for authentik. When the mark changes, change it
-here first and update those copies.
+The apps use copies of the logo files: `admin-web/public/` and the Android vector
+drawables and iOS icon in `mobile/`. authentik uses the files in this folder
+directly (`infra/test/compose.yaml` mounts them read-only, see
+`infra/test/DEPLOY.md`, "Branding"). When the mark changes, change it here first
+and update the copies. `traveler-flow-background.svg` is the calm background of
+the authentik sign-in pages.
 
 ## Palette
 

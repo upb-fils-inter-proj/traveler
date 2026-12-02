@@ -305,6 +305,10 @@ services:
     environment: *authentik-environment
     volumes:
       - authentik-data:/data
+      # The Traveler logo files, which authentik serves as /static/dist/assets/images/ (branding.yaml).
+      - ../../branding/traveler-logo.svg:/web/dist/assets/images/traveler-logo.svg:ro
+      - ../../branding/traveler-mark.svg:/web/dist/assets/images/traveler-mark.svg:ro
+      - ../../branding/traveler-flow-background.svg:/web/dist/assets/images/traveler-flow-background.svg:ro
     shm_size: 512mb
     depends_on:
       authentik-db:
