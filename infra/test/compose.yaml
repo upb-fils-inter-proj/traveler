@@ -119,9 +119,14 @@ services:
       # Danger alert pushes: log (no push is sent) or fcm, see DEPLOY.md.
       TRAVELER_PUSH_PROVIDER: ${TRAVELER_PUSH_PROVIDER:-log}
       TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON: ${TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON:-}
-      # The test stack has no real SMS: phone verification codes are written to the log.
-      # Find them with: docker compose logs tourist-backend | grep "SMS code"
-      TRAVELER_SMS_PROVIDER: log
+      # Phone verification codes: log (default, no SMS is sent, the code is written to the log:
+      # docker compose logs tourist-backend | grep "SMS code") or twilio (real SMS with Twilio
+      # Verify, needs the four TRAVELER_TWILIO_* values; see DEPLOY.md, "SMS (Twilio Verify)").
+      TRAVELER_SMS_PROVIDER: ${TRAVELER_SMS_PROVIDER:-log}
+      TRAVELER_TWILIO_ACCOUNT_SID: ${TRAVELER_TWILIO_ACCOUNT_SID:-}
+      TRAVELER_TWILIO_API_KEY_SID: ${TRAVELER_TWILIO_API_KEY_SID:-}
+      TRAVELER_TWILIO_API_KEY_SECRET: ${TRAVELER_TWILIO_API_KEY_SECRET:-}
+      TRAVELER_TWILIO_VERIFY_SERVICE_SID: ${TRAVELER_TWILIO_VERIFY_SERVICE_SID:-}
     depends_on:
       tourist-db:
         condition: service_healthy

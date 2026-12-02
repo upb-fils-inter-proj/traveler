@@ -47,7 +47,8 @@ runs the migrations when it starts.
 | `TRAVELER_ADMIN_BACKEND_CONNECT_TIMEOUT`, `_READ_TIMEOUT` | Timeouts of the calls to the admin backend, default `500ms` and `1s` |
 | `TRAVELER_HEALTH_INTERVAL` | How often the health monitor runs, default `5s` |
 | `TRAVELER_FEATURES_CACHE_TTL` | How long the feature flags are kept in memory, default `3s` |
-| `TRAVELER_SMS_PROVIDER` | How phone verification codes are sent. Required, no default. The only value is `log` (test environment) |
+| `TRAVELER_SMS_PROVIDER` | How phone verification codes are sent. Required, no default. `log` (test environment) or `twilio` |
+| `TRAVELER_TWILIO_ACCOUNT_SID`, `TRAVELER_TWILIO_API_KEY_SID`, `TRAVELER_TWILIO_API_KEY_SECRET`, `TRAVELER_TWILIO_VERIFY_SERVICE_SID` | Twilio Verify settings (`AC...`, `SK...`, secret, `VA...`), required with `twilio`; see SMS provider |
 
 Without an issuer and a JWKS URL every token is rejected (401). In the test
 environment the compose file sets them; the backend reads the keys from
@@ -224,7 +225,7 @@ VerificationResult checkCode(String phoneE164, String code); // VALID, INVALID, 
 
 `traveler.sms.provider` (`TRAVELER_SMS_PROVIDER`) selects the implementation.
 There is no default: the application does not start when it is missing or
-unknown. The only value is `log`.
+unknown. The values are `log` and `twilio`.
 
 The **log provider** is for the test environment. It sends no SMS:
 
@@ -235,11 +236,41 @@ The **log provider** is for the test environment. It sends no SMS:
 - one WARN line is logged with the masked phone and the code.
 
 **Production needs a real provider.** With the log provider anyone who can read
-the log can verify any number. To add Twilio Verify: write a class that
-implements `SmsVerificationClient` (send with the Verify API, map its check
-result to `VerificationResult`), add its name to the switch in `SmsConfig`, and
-read its credentials from `traveler.sms.*` / environment variables. Nothing
-else changes.
+the log can verify any number.
+
+The **twilio provider** (`TwilioVerifyClient`) uses the Twilio Verify v2 API
+(`https://verify.twilio.com`) with HTTP Basic auth (API key SID and secret).
+Twilio creates, stores and checks the code, so Redis is not used. Settings:
+
+| Variable | Property | Value |
+| --- | --- | --- |
+| `TRAVELER_TWILIO_ACCOUNT_SID` | `traveler.sms.twilio.account-sid` | starts with `AC` |
+| `TRAVELER_TWILIO_API_KEY_SID` | `...api-key-sid` | starts with `SK` |
+| `TRAVELER_TWILIO_API_KEY_SECRET` | `...api-key-secret` | never logged |
+| `TRAVELER_TWILIO_VERIFY_SERVICE_SID` | `...verify-service-sid` | starts with `VA` |
+
+The application does not start when one is empty or has the wrong prefix; the
+error names the variable. The `Locale` of the SMS is not sent (the client
+interface does not know the user's language), so Twilio picks it. Calls have a
+1 s connect and 2 s read timeout and the usual 3 s limit and `smsProvider`
+breaker.
+
+How Twilio answers map:
+
+| Twilio | Result |
+| --- | --- |
+| send accepted (2xx) | 202 |
+| check `approved` | `VALID` |
+| check `pending` (wrong code), or 400 error 60200 about `Code` | `INVALID` |
+| check 404 (expired, used or never sent), `expired`, `canceled` | `EXPIRED` |
+| check 429, error 60202, or `max_attempts_reached` | `TOO_MANY_ATTEMPTS` |
+| send 429 or error 60203 | 429 `RATE_LIMITED`, `Retry-After: 600` |
+| 400 error 60200 about `To`, 403 error 60205 (landline) | 400 `VALIDATION_FAILED`, `PHONE_INVALID` |
+| timeout, connection error, 5xx, 401/403 (bad key), 404 on send (bad service), unknown answer | failure: counts for the breaker, 503 `FEATURE_UNAVAILABLE` |
+
+Only the last row counts for the circuit breaker. Cost: Twilio bills each
+successful verification plus the SMS itself; every code sent costs money, so
+the per-phone and per-account limits above also limit the bill.
 
 Testers find the code in the log of the test stack:
 
