@@ -1,0 +1,272 @@
+# yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+#
+# Google sign-in for tourists in authentik 2026.8. The worker applies this file on
+# its own, and traveler.yaml applies it before it looks up the sign-in flow of the
+# Traveler app. It creates:
+#   1. the Google source (OAuth, authorization code flow with PKCE),
+#   2. the enrollment flow that creates a tourist the first time they sign in
+#      with Google, and the authentication flow for returning tourists,
+#   3. the sign-in page of the Traveler app (the only place with a Google button).
+# Credentials come from the worker's environment: TRAVELER_GOOGLE_CLIENT_ID and
+# TRAVELER_GOOGLE_CLIENT_SECRET. See ../../DEPLOY.md, "Google sign-in".
+#
+# A tourist is never matched to an existing user by email or username: the source
+# matches only on Google's own user ID (user_matching_mode: identifier). A Google
+# account with the email of a staff member therefore gets a new, separate user.
+version: 1
+metadata:
+  name: Traveler - Google sign-in
+entries:
+  # Groups, the two-factor stages and the policy reused below.
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Traveler - Staff access
+      required: true
+
+  # ------------------------------------------------------------------ source
+  # The username of a tourist created through Google. Google's profile has no
+  # username, and its email must not become one (it could equal the username of
+  # a staff account). "google-" and the Google user ID cannot clash with those.
+  - model: authentik_sources_oauth.oauthsourcepropertymapping
+    id: google-username-mapping
+    identifiers:
+      name: traveler-google-username
+    attrs:
+      expression: |
+        return {"username": "google-" + str(info["id"])}
+
+  # Returning tourists: the user is found by the Google user ID, then signed in.
+  - model: authentik_flows.flow
+    id: google-authentication-flow
+    identifiers:
+      slug: traveler-google-authentication
+    attrs:
+      name: Traveler Google sign-in
+      title: Signing in with Google
+      designation: authentication
+      authentication: require_unauthenticated
+  - model: authentik_policies_expression.expressionpolicy
+    id: google-authentication-if-sso
+    identifiers:
+      name: traveler-google-authentication-if-sso
+    attrs:
+      # The flow can only be used by a sign-in coming from an external provider.
+      expression: |
+        return ak_is_sso_flow
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf google-authentication-flow
+      policy: !KeyOf google-authentication-if-sso
+      order: 0
+  - model: authentik_stages_user_login.userloginstage
+    id: google-authentication-login
+    identifiers:
+      name: traveler-google-authentication-login
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf google-authentication-flow
+      stage: !KeyOf google-authentication-login
+      order: 0
+
+  # New tourists: a new user of type external with no password, in the tourists'
+  # path and in no group. Name and email come from Google. A username is asked
+  # only if one with the same name exists already (it cannot happen with the
+  # mapping above, but a clash must never link two people).
+  - model: authentik_flows.flow
+    id: google-enrollment-flow
+    identifiers:
+      slug: traveler-google-enrollment
+    attrs:
+      name: Traveler Google enrollment
+      title: Welcome to Traveler
+      designation: enrollment
+      authentication: none
+  - model: authentik_policies_expression.expressionpolicy
+    id: google-enrollment-if-sso
+    identifiers:
+      name: traveler-google-enrollment-if-sso
+    attrs:
+      expression: |
+        return ak_is_sso_flow
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf google-enrollment-flow
+      policy: !KeyOf google-enrollment-if-sso
+      order: 0
+  - model: authentik_stages_prompt.prompt
+    id: google-username-prompt
+    identifiers:
+      name: traveler-google-enrollment-username
+    attrs:
+      field_key: username
+      label: Username
+      type: username
+      required: true
+      placeholder: Username
+      order: 100
+  - model: authentik_stages_prompt.promptstage
+    id: google-username-stage
+    identifiers:
+      name: traveler-google-enrollment-prompt
+    attrs:
+      fields:
+        - !KeyOf google-username-prompt
+  - model: authentik_policies_expression.expressionpolicy
+    id: google-enrollment-username-taken
+    identifiers:
+      name: traveler-google-enrollment-username-taken
+    attrs:
+      expression: |
+        from authentik.core.models import User
+
+        username = context.get("prompt_data", {}).get("username")
+        return bool(username) and User.objects.filter(username=username).exists()
+  - model: authentik_flows.flowstagebinding
+    id: google-username-binding
+    identifiers:
+      target: !KeyOf google-enrollment-flow
+      stage: !KeyOf google-username-stage
+      order: 0
+    attrs:
+      evaluate_on_plan: false
+      re_evaluate_policies: true
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf google-username-binding
+      policy: !KeyOf google-enrollment-username-taken
+      order: 0
+  - model: authentik_stages_user_write.userwritestage
+    id: google-write-stage
+    identifiers:
+      name: traveler-google-enrollment-write
+    attrs:
+      user_creation_mode: always_create
+      user_type: external
+      user_path_template: users/traveler-tourists
+      create_users_as_inactive: false
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf google-enrollment-flow
+      stage: !KeyOf google-write-stage
+      order: 10
+  - model: authentik_stages_user_login.userloginstage
+    id: google-enrollment-login
+    identifiers:
+      name: traveler-google-enrollment-login
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf google-enrollment-flow
+      stage: !KeyOf google-enrollment-login
+      order: 30
+
+  - model: authentik_sources_oauth.oauthsource
+    id: google-source
+    identifiers:
+      slug: google
+    attrs:
+      name: Google
+      enabled: true
+      provider_type: google
+      consumer_key: !Env TRAVELER_GOOGLE_CLIENT_ID
+      consumer_secret: !Env TRAVELER_GOOGLE_CLIENT_SECRET
+      # The "*" replaces the scopes the Google type asks for by default.
+      additional_scopes: "*openid email profile"
+      pkce: S256
+      authorization_code_auth_method: post_body
+      # Google's own user ID only. Never email or username (account takeover).
+      user_matching_mode: identifier
+      group_matching_mode: identifier
+      user_path_template: users/traveler-tourists
+      user_property_mappings:
+        - !KeyOf google-username-mapping
+      authentication_flow: !KeyOf google-authentication-flow
+      enrollment_flow: !KeyOf google-enrollment-flow
+      policy_engine_mode: any
+
+  # ------------------------------------------------ sign-in page of the Traveler app
+  # Used by the Traveler app provider (traveler.yaml, authentication_flow). The
+  # Traveler admin provider keeps the brand's default flow, which has no Google
+  # button. The test tourist (test-users.yaml) still signs in with a password;
+  # a production deployment drops the password stage and its identification
+  # fields (DEPLOY.md). The two-factor checks follow the default flow, so a
+  # staff member who signs in here is asked for a second factor like anywhere else.
+  - model: authentik_stages_identification.identificationstage
+    id: app-identification-stage
+    identifiers:
+      name: traveler-app-identification
+    attrs:
+      user_fields: [username, email]
+      sources:
+        - !KeyOf google-source
+      show_source_labels: false
+  - model: authentik_stages_password.passwordstage
+    id: app-password-stage
+    identifiers:
+      name: traveler-app-password
+    attrs:
+      backends:
+        - authentik.core.auth.InbuiltBackend
+  - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
+    id: app-mfa-validate-stage
+    identifiers:
+      name: traveler-app-mfa-validation
+    attrs:
+      device_classes: [static, totp, webauthn, duo, sms]
+      not_configured_action: skip
+  - model: authentik_stages_user_login.userloginstage
+    id: app-login-stage
+    identifiers:
+      name: traveler-app-login
+  - model: authentik_flows.flow
+    id: app-authentication-flow
+    identifiers:
+      slug: traveler-app-authentication
+    attrs:
+      name: Traveler app sign-in
+      title: Sign in to Traveler
+      designation: authentication
+      authentication: none
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf app-authentication-flow
+      stage: !KeyOf app-identification-stage
+      order: 10
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf app-authentication-flow
+      stage: !KeyOf app-password-stage
+      order: 20
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf app-authentication-flow
+      stage: !KeyOf app-mfa-validate-stage
+      order: 30
+  # Same protection as in the default flow (traveler-staff.yaml): an
+  # administrator without a second-factor device has to enrol one first.
+  - model: authentik_flows.flowstagebinding
+    id: app-mfa-login-binding
+    identifiers:
+      target: !KeyOf app-authentication-flow
+      stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, traveler-admin-login-mfa]]
+      order: 35
+    attrs:
+      evaluate_on_plan: false
+      re_evaluate_policies: true
+      policy_engine_mode: any
+      invalid_response_action: retry
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf app-mfa-login-binding
+      policy: !Find [authentik_policies_expression.expressionpolicy, [name, traveler-administrator-without-device]]
+      order: 0
+    attrs:
+      negate: false
+      enabled: true
+      timeout: 30
+      failure_result: false
+  - model: authentik_flows.flowstagebinding
+    identifiers:
+      target: !KeyOf app-authentication-flow
+      stage: !KeyOf app-login-stage
+      order: 100

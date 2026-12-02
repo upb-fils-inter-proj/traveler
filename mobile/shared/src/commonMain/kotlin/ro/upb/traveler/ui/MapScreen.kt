@@ -167,11 +167,22 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
             }
         }
 
+        PushPermissionDialog(module.pushPrompt)
+
         Column(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
             horizontalAlignment = Alignment.End,
         ) {
-            RouteControls(controller = module.routes, state = routeState, available = routesOn)
+            RouteControls(
+                controller = module.routes,
+                state = routeState,
+                available = routesOn,
+                onStart = {
+                    // Only a tourist on a route gets danger notifications: this is where the permission is explained.
+                    module.pushPrompt.onRouteStarted()
+                    module.routes.start()
+                },
+            )
             Spacer(Modifier.height(12.dp))
             if (checkInOn) {
                 FloatingActionButton(onClick = onScanClick) {

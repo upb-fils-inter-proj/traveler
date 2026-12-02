@@ -23,6 +23,10 @@ x-authentik-environment: &authentik-environment
   AUTHENTIK_POSTGRESQL__USER: authentik
   AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS:?Set PG_PASS in .env}
   AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?Set AUTHENTIK_SECRET_KEY in .env}
+  # The Google sign-in of the tourists (google-source.yaml). The worker applies the
+  # blueprint; the server gets them too so both read the same settings.
+  TRAVELER_GOOGLE_CLIENT_ID: ${TRAVELER_GOOGLE_CLIENT_ID:?Set TRAVELER_GOOGLE_CLIENT_ID in .env}
+  TRAVELER_GOOGLE_CLIENT_SECRET: ${TRAVELER_GOOGLE_CLIENT_SECRET:?Set TRAVELER_GOOGLE_CLIENT_SECRET in .env}
 
 services:
   tourist-db:
