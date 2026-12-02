@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet } from 'react-router'
+import { useFeature } from '../features/useFeature.ts'
 import {
   PARTNERS_PATH,
   REMOVALS_PATH,
@@ -11,6 +12,7 @@ import {
 /** The pages of Traveler Administration, as a second-level menu above the page. */
 export default function TravelerAdminLayout() {
   const { t } = useTranslation()
+  const users = useFeature('users')
   const pages = [
     { to: STAFF_PATH, label: t('travelerAdmin.staff'), end: true },
     { to: PARTNERS_PATH, label: t('travelerAdmin.partners'), end: false },
@@ -24,9 +26,15 @@ export default function TravelerAdminLayout() {
         <ul>
           {pages.map((page) => (
             <li key={page.to}>
-              <NavLink to={page.to} end={page.end}>
-                {page.label}
-              </NavLink>
+              {page.to === TOURISTS_PATH && !users.enabled ? (
+                <span className="feature-disabled" aria-disabled="true" title={users.message ?? undefined}>
+                  {page.label}
+                </span>
+              ) : (
+                <NavLink to={page.to} end={page.end}>
+                  {page.label}
+                </NavLink>
+              )}
             </li>
           ))}
         </ul>

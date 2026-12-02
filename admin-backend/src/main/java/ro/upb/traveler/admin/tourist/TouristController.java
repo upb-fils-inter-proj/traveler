@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import ro.upb.traveler.admin.features.Feature;
+import ro.upb.traveler.admin.features.RequiresFeature;
 import ro.upb.traveler.admin.security.StaffAuthentication;
 
 /**
@@ -19,6 +21,7 @@ import ro.upb.traveler.admin.security.StaffAuthentication;
  */
 @RestController
 @RequestMapping("/admin/tourists")
+@RequiresFeature(Feature.USERS)
 class TouristController {
 
   private final TouristService service;

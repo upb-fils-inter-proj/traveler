@@ -7,11 +7,14 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import ro.upb.traveler.admin.features.Feature;
+import ro.upb.traveler.admin.features.RequiresFeature;
 import ro.upb.traveler.admin.security.StaffAuthentication;
 
 /** Danger flags for City Administrators and Traveler Administration. */
 @RestController
 @RequestMapping("/admin/attractions")
+@RequiresFeature(Feature.DANGER)
 class DangerController {
 
   private final DangerService service;

@@ -11,6 +11,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -71,7 +72,8 @@ public class SecurityConfig {
    * /admin/partners/**        no       no          yes
    * /admin/rewards/**         no       no          yes
    * /admin/reward-removals    no       no          yes
-   * /admin/features/**        no       no          yes
+   * GET /admin/features       yes      yes         yes  (the flags, for the banner)
+   * /admin/features/**        no       no          yes  (details, switching a flag)
    * /admin/my-store/**        yes      no          no  (a partner's own store only)
    * /admin/statistics         no       yes         yes
    * /admin/statistics/rewards no       no          yes
@@ -102,6 +104,8 @@ public class SecurityConfig {
         .hasRole(TRAVELER_ADMIN)
         .requestMatchers("/admin/reward-removals")
         .hasRole(TRAVELER_ADMIN)
+        .requestMatchers(HttpMethod.GET, "/admin/features")
+        .hasAnyRole(PARTNER, CITY_ADMIN, TRAVELER_ADMIN)
         .requestMatchers("/admin/features", "/admin/features/**")
         .hasRole(TRAVELER_ADMIN)
         .requestMatchers("/admin/my-store", "/admin/my-store/**")

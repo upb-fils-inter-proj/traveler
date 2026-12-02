@@ -13,6 +13,7 @@ const CODE_KEYS = {
   ALREADY_REMOVED: 'api.errors.alreadyRemoved',
   STORE_DEACTIVATED: 'api.errors.storeDeactivated',
   NO_STORE: 'api.errors.noStore',
+  FEATURE_UNAVAILABLE: 'api.errors.featureUnavailable',
 } as const
 
 function summaryKey(status: number, code: string | null) {

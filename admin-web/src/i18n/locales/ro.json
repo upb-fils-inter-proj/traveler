@@ -75,7 +75,8 @@
       "partnerDeactivated": "Unul dintre magazinele alese este dezactivat. Reactivează-l sau alege alt magazin.",
       "alreadyRemoved": "Această recompensă a fost deja retrasă din magazin.",
       "storeDeactivated": "Magazinul este dezactivat, deci recompensele lui nu pot fi modificate. Contactează Administrarea turiști.",
-      "noStore": "Contul tău nu are încă un magazin. Contactează Administrarea turiști."
+      "noStore": "Contul tău nu are încă un magazin. Contactează Administrarea turiști.",
+      "featureUnavailable": "Această parte a aplicației este temporar indisponibilă. Nu s-a modificat nimic. Încearcă din nou peste puțin timp."
     },
     "detail": "Mesajul serverului: {{detail}}",
     "retry": "Încearcă din nou"
@@ -701,5 +702,26 @@
       "removedPending": "Marcajul a fost eliminat. Schimbarea va ajunge în aplicație în cel mult un minut."
     },
     "noneFlagged": "Nicio atracție nu este marcată ca periculoasă."
+  },
+  "features": {
+    "banner": "Temporar indisponibil: {{names}}. Restul funcționează normal.",
+    "names": {
+      "scanner": "scanarea voucherelor",
+      "danger": "semnalizările de pericol",
+      "users": "conturile de turiști",
+      "staff": "conturile de personal",
+      "photos": "încărcarea fotografiilor"
+    },
+    "reason": {
+      "unavailable": "{{name}} este temporar indisponibilă. Încearcă din nou peste puțin timp.",
+      "maintenance": "{{name}} este oprită pentru mentenanță."
+    },
+    "reasonNames": {
+      "scanner": "Scanarea voucherelor",
+      "danger": "Semnalizările de pericol",
+      "users": "Conturile de turiști",
+      "staff": "Modificările conturilor de personal",
+      "photos": "Încărcarea fotografiilor"
+    }
   }
 }

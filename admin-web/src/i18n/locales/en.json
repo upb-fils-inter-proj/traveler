@@ -75,7 +75,8 @@
       "partnerDeactivated": "One of the chosen stores is deactivated. Reactivate it or choose another store.",
       "alreadyRemoved": "This reward was already removed from the store.",
       "storeDeactivated": "The store is deactivated, so its rewards cannot be changed. Contact Traveler Administration.",
-      "noStore": "Your account has no store yet. Contact Traveler Administration."
+      "noStore": "Your account has no store yet. Contact Traveler Administration.",
+      "featureUnavailable": "This part of the app is temporarily unavailable. Nothing was changed. Try again in a moment."
     },
     "detail": "Server message: {{detail}}",
     "retry": "Try again"
@@ -701,5 +702,26 @@
       "removedPending": "The flag was removed. The change will reach the app within a minute."
     },
     "noneFlagged": "No attraction is flagged as dangerous."
+  },
+  "features": {
+    "banner": "Temporarily unavailable: {{names}}. Everything else keeps working.",
+    "names": {
+      "scanner": "voucher scanning",
+      "danger": "danger flags",
+      "users": "tourist accounts",
+      "staff": "staff accounts",
+      "photos": "photo upload"
+    },
+    "reason": {
+      "unavailable": "{{name}} is temporarily unavailable. Try again in a moment.",
+      "maintenance": "{{name}} is switched off for maintenance."
+    },
+    "reasonNames": {
+      "scanner": "Voucher scanning",
+      "danger": "Danger flags",
+      "users": "Tourist accounts",
+      "staff": "Staff account changes",
+      "photos": "Photo upload"
+    }
   }
 }

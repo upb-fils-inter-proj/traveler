@@ -22,6 +22,8 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import ro.upb.traveler.admin.features.Feature;
+import ro.upb.traveler.admin.features.RequiresFeature;
 import ro.upb.traveler.admin.qr.QrCodeService;
 import ro.upb.traveler.admin.security.StaffAuthentication;
 import ro.upb.traveler.admin.web.ApiErrors;
@@ -75,6 +77,7 @@ class AdminAttractionController {
   }
 
   /** The raw body is the photo: Content-Type image/webp, WebP bytes, at most 5 MB. */
+  @RequiresFeature(Feature.PHOTOS)
   @PutMapping("/{id}/photo")
   AttractionResponse replacePhoto(
       @PathVariable UUID id,
@@ -96,6 +99,7 @@ class AdminAttractionController {
     return AttractionResponse.of(service.replacePhoto(id, photo, auth.getStaff()));
   }
 
+  @RequiresFeature(Feature.PHOTOS)
   @GetMapping("/{id}/photo")
   ResponseEntity<byte[]> photo(@PathVariable UUID id) {
     return ResponseEntity.ok().contentType(WEBP).body(service.photo(id));

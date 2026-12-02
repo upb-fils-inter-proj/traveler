@@ -1,4 +1,5 @@
 import { type FormEvent, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useFeature } from '../features/useFeature.ts'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { ApiError, toApiError } from '../api/client.ts'
@@ -163,6 +164,7 @@ function ResultScreen({
 export default function ScanVoucherPage() {
   const { t } = useTranslation()
   const api = useApiClient()
+  const scanner = useFeature('scanner')
   const [phase, setPhase] = useState<Phase>({ name: 'scanning' })
   const [camera, setCamera] = useState<'starting' | 'running' | CameraProblem>('starting')
   const [slow, setSlow] = useState(false)
@@ -244,7 +246,7 @@ export default function ScanVoucherPage() {
 
   function onManualSubmit(event: FormEvent) {
     event.preventDefault()
-    if (manual.trim() !== '') submit(manual)
+    if (manual.trim() !== '' && scanner.enabled) submit(manual)
   }
 
   const cameraProblem = camera !== 'starting' && camera !== 'running' ? camera : null
@@ -258,6 +260,12 @@ export default function ScanVoucherPage() {
         </Link>
       </div>
 
+      {!scanner.enabled && (
+        <div className="scan-problem" role="alert">
+          <p>{scanner.message}</p>
+        </div>
+      )}
+
       {!cameraProblem && (
         <div className="scan-camera">
           <Suspense fallback={null}>
@@ -265,7 +273,7 @@ export default function ScanVoucherPage() {
               onDecode={onDecode}
               onProblem={onProblem}
               onReady={onReady}
-              paused={phase.name !== 'scanning'}
+              paused={phase.name !== 'scanning' || !scanner.enabled}
               label={t('scan.cameraLabel')}
             />
           </Suspense>
@@ -297,7 +305,7 @@ export default function ScanVoucherPage() {
             aria-describedby="scan-code-hint"
             onChange={(event) => setManual(event.target.value)}
           />
-          <button type="submit" className="scan-big-button" disabled={manual.trim() === '' || phase.name !== 'scanning'}>
+          <button type="submit" className="scan-big-button" disabled={manual.trim() === '' || phase.name !== 'scanning' || !scanner.enabled}>
             {t('scan.manualSubmit')}
           </button>
         </div>

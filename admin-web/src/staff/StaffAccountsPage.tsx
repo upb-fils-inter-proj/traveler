@@ -1,4 +1,6 @@
 import { useId, useState } from 'react'
+import FeatureNotice from '../features/FeatureNotice.tsx'
+import { useFeature } from '../features/useFeature.ts'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import ApiErrorMessage from '../api/ApiErrorMessage.tsx'
@@ -25,6 +27,7 @@ export default function StaffAccountsPage() {
   const { t, i18n } = useTranslation()
   const api = useApiClient()
   const staff = useStaff()
+  const staffFeature = useFeature('staff')
   const roleText = useRoleText()
   const headingId = useId()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -58,10 +61,15 @@ export default function StaffAccountsPage() {
     <section aria-labelledby={headingId}>
       <div className="toolbar">
         <h2 id={headingId}>{t('staff.title')}</h2>
-        <button type="button" onClick={() => setDialog({ kind: 'create' })}>
+        <button
+          type="button"
+          disabled={!staffFeature.enabled}
+          onClick={() => setDialog({ kind: 'create' })}
+        >
           {t('staff.add')}
         </button>
       </div>
+      <FeatureNotice message={staffFeature.message} />
       <label className="checkbox">
         <input
           type="checkbox"
@@ -125,7 +133,7 @@ export default function StaffAccountsPage() {
                           <button
                             type="button"
                             className="secondary"
-                            disabled={own || deactivated}
+                            disabled={own || deactivated || !staffFeature.enabled}
                             aria-label={t('staff.actions.roleFor', { email: account.email })}
                             onClick={() => setDialog({ kind: 'role', account })}
                           >
@@ -134,7 +142,7 @@ export default function StaffAccountsPage() {
                           <button
                             type="button"
                             className="secondary"
-                            disabled={own}
+                            disabled={own || !staffFeature.enabled}
                             aria-label={t(
                               deactivated
                                 ? 'staff.actions.reactivateFor'
@@ -148,7 +156,7 @@ export default function StaffAccountsPage() {
                           <button
                             type="button"
                             className="secondary"
-                            disabled={deactivated}
+                            disabled={deactivated || !staffFeature.enabled}
                             aria-label={t('staff.actions.setupFor', { email: account.email })}
                             onClick={() => setDialog({ kind: 'setup', account })}
                           >

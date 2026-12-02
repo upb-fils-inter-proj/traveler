@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import ro.upb.traveler.admin.authentik.AuthentikException;
+import ro.upb.traveler.admin.features.Feature;
+import ro.upb.traveler.admin.features.RequiresFeature;
 import ro.upb.traveler.admin.security.StaffAuthentication;
 
 /**
@@ -43,6 +45,7 @@ class StaffController {
     return service.get(id);
   }
 
+  @RequiresFeature(Feature.STAFF)
   @PostMapping
   ResponseEntity<StaffAccountResponse.Created> create(
       @Valid @RequestBody CreateStaffInput input, StaffAuthentication auth) {
@@ -51,18 +54,21 @@ class StaffController {
         .body(created);
   }
 
+  @RequiresFeature(Feature.STAFF)
   @PutMapping("/{id}/role")
   StaffAccountResponse changeRole(
       @PathVariable UUID id, @Valid @RequestBody RoleInput input, StaffAuthentication auth) {
     return service.changeRole(id, input.role(), auth.getStaff());
   }
 
+  @RequiresFeature(Feature.STAFF)
   @PutMapping("/{id}/status")
   StaffAccountResponse changeStatus(
       @PathVariable UUID id, @Valid @RequestBody StatusInput input, StaffAuthentication auth) {
     return service.changeStatus(id, input.status(), auth.getStaff());
   }
 
+  @RequiresFeature(Feature.STAFF)
   @PostMapping("/{id}/setup-link")
   StaffAccountResponse.SetupLink newSetupLink(@PathVariable UUID id, StaffAuthentication auth) {
     return new StaffAccountResponse.SetupLink(service.newSetupLink(id, auth.getStaff()));
