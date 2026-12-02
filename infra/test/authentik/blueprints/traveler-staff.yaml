@@ -1,8 +1,8 @@
 # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
 #
 # Staff accounts of the Traveler admin application in authentik 2026.8.5:
-#   1. the two staff groups and the role of the admin backend,
-#   2. two-factor authentication for administrators (the authorization flow of
+#   1. the three staff groups and the role of the admin backend,
+#   2. two-factor authentication for administrators and partner admins (the authorization flow of
 #      the Traveler admin provider, see traveler.yaml),
 #   3. the recovery flow behind the "setup link" and the brand's recovery flow,
 #   4. the service account the admin backend uses to manage staff accounts.
@@ -28,7 +28,7 @@ entries:
   # according to the role it keeps in the admin database. They grant nothing
   # inside authentik; they only decide who is asked for a second factor.
   # The role of the admin backend (defined first, the groups attach object-level
-  # permissions to it) may view these two groups and change their members.
+  # permissions to it) may view these three groups and change their members.
   - model: authentik_rbac.role
     id: backend-role
     identifiers:
@@ -67,7 +67,22 @@ entries:
     attrs:
       is_superuser: false
       attributes:
-        notes: Partner stores. No second factor.
+        notes: Partner staff of a store (scan vouchers, see statistics). No second factor.
+    permissions:
+      - permission: authentik_core.view_group
+        role: !KeyOf backend-role
+      - permission: authentik_core.add_user_to_group
+        role: !KeyOf backend-role
+      - permission: authentik_core.remove_user_from_group
+        role: !KeyOf backend-role
+  - model: authentik_core.group
+    id: partner-admins-group
+    identifiers:
+      name: traveler-partner-admins
+    attrs:
+      is_superuser: false
+      attributes:
+        notes: Partner admins of a store (manage its rewards). Must use two-factor authentication.
     permissions:
       - permission: authentik_core.view_group
         role: !KeyOf backend-role
@@ -127,12 +142,24 @@ entries:
       re_evaluate_policies: false
       policy_engine_mode: any
       invalid_response_action: retry
-  # The stage runs only when the user is in traveler-administrators.
+  # The stage runs only when the user is in traveler-administrators or in
+  # traveler-partner-admins (the binding has policy_engine_mode: any, so one
+  # matching group is enough).
   - model: authentik_policies.policybinding
     identifiers:
       target: !KeyOf mfa-validate-binding
       group: !KeyOf administrators-group
       order: 0
+    attrs:
+      negate: false
+      enabled: true
+      timeout: 30
+      failure_result: false
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf mfa-validate-binding
+      group: !KeyOf partner-admins-group
+      order: 1
     attrs:
       negate: false
       enabled: true
@@ -145,8 +172,8 @@ entries:
   # settings and then pass the check above with it. The default flow already
   # has an optional validation stage (order 30) that asks everybody who has a
   # device, so this stage is only the missing piece: it applies to members of
-  # traveler-administrators who have NO device yet and makes them enrol one
-  # before they get a session. It is added to the default flow by slug (the
+  # traveler-administrators or traveler-partner-admins who have NO device yet and
+  # makes them enrol one before they get a session. It is added to the default flow by slug (the
   # managed default blueprint is not replaced). Others are not affected.
   - model: authentik_policies_expression.expressionpolicy
     id: admin-without-device-policy
@@ -155,7 +182,10 @@ entries:
     attrs:
       expression: |
         return (
-            ak_is_group_member(request.user, name="traveler-administrators")
+            (
+                ak_is_group_member(request.user, name="traveler-administrators")
+                or ak_is_group_member(request.user, name="traveler-partner-admins")
+            )
             and not ak_user_has_authenticator(request.user)
         )
   - model: authentik_stages_authenticator_validate.authenticatorvalidatestage
@@ -197,7 +227,7 @@ entries:
   # ------------------------------------------------------------ recovery flow
   # The link authentik returns for POST /api/v3/core/users/{pk}/recovery/
   # opens this flow with the user already identified: the person only chooses a
-  # password. An administrator enrols the second factor at the next Traveler
+  # password. An administrator or partner admin enrols the second factor at the next Traveler
   # admin sign-in (the flow above).
   - model: authentik_policies_password.passwordpolicy
     id: staff-password-policy
