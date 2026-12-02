@@ -34,11 +34,57 @@ class SmsConfigTest {
   @Test
   void anUnknownProviderStopsTheStartup() {
     assertThatThrownBy(
-            () -> config.smsVerificationClient(new SmsProperties("twilio"), redis, breakers))
+            () -> config.smsVerificationClient(new SmsProperties("sendgrid"), redis, breakers))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("traveler.sms.provider")
-        .hasMessageContaining("twilio")
+        .hasMessageContaining("sendgrid")
         .hasMessageContaining("production needs a real provider");
+  }
+
+  private static SmsProperties twilio(String account, String key, String secret, String service) {
+    return new SmsProperties(
+        "twilio", new SmsProperties.Twilio(account, key, secret, service, null));
+  }
+
+  @Test
+  void theTwilioProviderIsBuiltFromFourSettings() {
+    assertThat(config.smsVerificationClient(twilio("AC1", "SK1", "secret", "VA1"), redis, breakers))
+        .isInstanceOf(ResilientSmsVerificationClient.class);
+  }
+
+  @Test
+  void aMissingTwilioSettingStopsTheStartupAndNamesIt() {
+    String[][] cases = {
+      {"", "SK1", "s", "VA1", "TRAVELER_TWILIO_ACCOUNT_SID"},
+      {"AC1", " ", "s", "VA1", "TRAVELER_TWILIO_API_KEY_SID"},
+      {"AC1", "SK1", "", "VA1", "TRAVELER_TWILIO_API_KEY_SECRET"},
+      {"AC1", "SK1", "s", null, "TRAVELER_TWILIO_VERIFY_SERVICE_SID"},
+    };
+    for (String[] c : cases) {
+      assertThatThrownBy(
+              () -> config.smsVerificationClient(twilio(c[0], c[1], c[2], c[3]), redis, breakers))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining(c[4]);
+    }
+    assertThatThrownBy(
+            () -> config.smsVerificationClient(new SmsProperties("twilio"), redis, breakers))
+        .hasMessageContaining("TRAVELER_TWILIO_ACCOUNT_SID");
+  }
+
+  @Test
+  void aWrongSidPrefixStopsTheStartup() {
+    String[][] cases = {
+      {"SK1", "SK1", "s", "VA1", "TRAVELER_TWILIO_ACCOUNT_SID must start with AC"},
+      {"AC1", "AC1", "s", "VA1", "TRAVELER_TWILIO_API_KEY_SID must start with SK"},
+      {"AC1", "SK1", "s", "SK1", "TRAVELER_TWILIO_VERIFY_SERVICE_SID must start with VA"},
+    };
+    for (String[] c : cases) {
+      assertThatThrownBy(
+              () -> config.smsVerificationClient(twilio(c[0], c[1], c[2], c[3]), redis, breakers))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining(c[4])
+          .hasMessageNotContaining("secret");
+    }
   }
 
   @Test

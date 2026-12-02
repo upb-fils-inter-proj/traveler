@@ -42,10 +42,17 @@ traveler:
     client-id: ${TRAVELER_SERVICE_CLIENT_CLIENT_ID:traveler-tourist-backend}
     client-secret: ${TRAVELER_SERVICE_CLIENT_CLIENT_SECRET:}
   # How one-time codes for phone verification are sent. No default on purpose: the application
-  # does not start without a value. The only provider is "log" (test environment: the code is
-  # written to the log, no SMS is sent). Production needs a real provider.
+  # does not start without a value. "log" is for the test environment (the code is written to
+  # the log, no SMS is sent); "twilio" sends real SMS with Twilio Verify and needs the four
+  # twilio settings below (the application does not start when one is missing).
   sms:
     provider: ${TRAVELER_SMS_PROVIDER:}
+    twilio:
+      account-sid: ${TRAVELER_TWILIO_ACCOUNT_SID:}
+      api-key-sid: ${TRAVELER_TWILIO_API_KEY_SID:}
+      api-key-secret: ${TRAVELER_TWILIO_API_KEY_SECRET:}
+      verify-service-sid: ${TRAVELER_TWILIO_VERIFY_SERVICE_SID:}
+      base-url: https://verify.twilio.com
   admin-backend:
     base-url: ${TRAVELER_ADMIN_BACKEND_BASE_URL:http://admin-backend:8080}
     # Connect plus read stay under 2 s, so that the catalogue and the rewards answer from their

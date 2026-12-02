@@ -17,7 +17,8 @@ import org.springframework.beans.factory.DisposableBean;
  * (see {@code Breakers}). A call that fails, or takes longer than the timeout, counts as a failure
  * of the breaker. While the breaker is open the call is refused at once, without reaching the
  * provider. All three cases end as {@link SmsUnavailableException}. A wrong code is an answer of
- * the provider ({@link VerificationResult}), not a failure.
+ * the provider ({@link VerificationResult}), not a failure; neither is a {@link
+ * SmsRejectedException} (invalid number, too many requests), which passes through uncounted.
  *
  * <p>The health monitor switches the {@code profile} feature off while the breaker is open (see
  * {@code Dependency}).
@@ -51,13 +52,31 @@ public class ResilientSmsVerificationClient implements SmsVerificationClient, Di
 
   private <T> T call(Callable<T> task) {
     try {
-      return breaker.executeCallable(() -> withTimeout(task));
+      Object outcome =
+          breaker.executeCallable(() -> {
+            try {
+              return withTimeout(task);
+            } catch (SmsRejectedException e) {
+              // The provider answered: a refusal of the request is not a failure.
+              return new Rejected(e);
+            }
+          });
+      if (outcome instanceof Rejected rejected) {
+        throw rejected.exception();
+      }
+      @SuppressWarnings("unchecked")
+      T result = (T) outcome;
+      return result;
+    } catch (SmsRejectedException e) {
+      throw e;
     } catch (CallNotPermittedException e) {
       throw new SmsUnavailableException("The SMS provider is not called: its breaker is open", e);
     } catch (Exception e) {
       throw new SmsUnavailableException("The SMS provider call failed: " + e, e);
     }
   }
+
+  private record Rejected(SmsRejectedException exception) {}
 
   private <T> T withTimeout(Callable<T> task) throws Exception {
     Future<T> running = executor.submit(task);
