@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import ro.upb.traveler.tourist.auth.CurrentUser;
 import ro.upb.traveler.tourist.features.Feature;
 import ro.upb.traveler.tourist.features.RequiresFeature;
+import ro.upb.traveler.tourist.sms.SmsRejectedException;
 import ro.upb.traveler.tourist.sms.SmsUnavailableException;
 
 /**
@@ -29,6 +30,8 @@ import ro.upb.traveler.tourist.sms.SmsUnavailableException;
  */
 @RestController
 class ProfileController {
+
+  private static final long PROVIDER_LIMIT_RETRY_SECONDS = 600;
 
   private final ProfileService profiles;
   private final PhoneVerificationService verification;
@@ -76,6 +79,22 @@ class ProfileController {
    * The provider failed, timed out or its breaker is open. Same answer as a feature that is off, so
    * the app shows the same banner at once, before the flag changes.
    */
+  @ExceptionHandler(SmsRejectedException.InvalidPhone.class)
+  ResponseEntity<ProblemDetail> providerRejectedPhone() {
+    return apiError(ApiException.invalidPhone());
+  }
+
+  @ExceptionHandler(SmsRejectedException.NotReachable.class)
+  ResponseEntity<ProblemDetail> providerCannotReachPhone() {
+    return apiError(ApiException.phoneNotReachable());
+  }
+
+  /** The provider's own limit for one number; Twilio does not say when it ends. */
+  @ExceptionHandler(SmsRejectedException.TooManyRequests.class)
+  ResponseEntity<ProblemDetail> providerRateLimited() {
+    return apiError(ApiException.rateLimited(PROVIDER_LIMIT_RETRY_SECONDS));
+  }
+
   @ExceptionHandler(SmsUnavailableException.class)
   ResponseEntity<ProblemDetail> smsUnavailable(SmsUnavailableException e) {
     ProblemDetail problem =

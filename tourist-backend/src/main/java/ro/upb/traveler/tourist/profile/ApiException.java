@@ -42,6 +42,16 @@ class ApiException extends RuntimeException {
         0);
   }
 
+  /** The provider cannot send to this number (trial account, blocked country, landline). */
+  static ApiException phoneNotReachable() {
+    return new ApiException(
+        HttpStatus.BAD_REQUEST,
+        "VALIDATION_FAILED",
+        "A code cannot be sent to this phone number. Use another number.",
+        List.of(Map.of("field", "phone", "code", "PHONE_NOT_REACHABLE")),
+        0);
+  }
+
   static ApiException phoneTaken() {
     return new ApiException(
         HttpStatus.CONFLICT,

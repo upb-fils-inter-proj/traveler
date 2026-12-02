@@ -158,4 +158,32 @@ class FeatureGatedProfileTest {
         .andExpect(jsonPath("$.code").value("FEATURE_UNAVAILABLE"))
         .andExpect(jsonPath("$.feature").value("profile"));
   }
+
+  @Test
+  void aNumberOrLimitRefusedByTheProviderIsA400Or429NotA503() throws Exception {
+    doThrow(new ro.upb.traveler.tourist.sms.SmsRejectedException.InvalidPhone("To"))
+        .when(verification)
+        .sendCode(any(), any());
+    mvc.perform(asUser(post("/me/phone/send-code")).content(SEND))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+        .andExpect(jsonPath("$.errors[0].code").value("PHONE_INVALID"));
+
+    doThrow(new ro.upb.traveler.tourist.sms.SmsRejectedException.NotReachable("21608"))
+        .when(verification)
+        .sendCode(any(), any());
+    mvc.perform(asUser(post("/me/phone/send-code")).content(SEND))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].code").value("PHONE_NOT_REACHABLE"));
+
+    doThrow(new ro.upb.traveler.tourist.sms.SmsRejectedException.TooManyRequests("60203"))
+        .when(verification)
+        .sendCode(any(), any());
+    mvc.perform(asUser(post("/me/phone/send-code")).content(SEND))
+        .andExpect(status().isTooManyRequests())
+        .andExpect(jsonPath("$.code").value("RATE_LIMITED"))
+        .andExpect(
+            org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                .string("Retry-After", "600"));
+  }
 }

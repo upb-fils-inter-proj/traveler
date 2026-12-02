@@ -664,6 +664,28 @@ more to set up, but:
 The test environment's bucket is not public: files are only reachable through the
 tourist backend, which streams a file to its owner after checking the token.
 
+## SMS (Twilio Verify)
+
+By default (`TRAVELER_SMS_PROVIDER=log`) no SMS is sent: the verification code is
+written to the tourist backend log. For real SMS use Twilio Verify:
+
+1. In the Twilio console create a Verify service (Verify > Services > Create).
+   Its SID starts with `VA`. Twilio creates and checks the codes itself.
+2. Create an API key (Account > API keys & tokens > Create API key, type
+   Standard). The key SID starts with `SK`; the secret is shown only once.
+3. Put the four values in `.env`:
+   `TRAVELER_TWILIO_ACCOUNT_SID` (`AC...`, on the Account Dashboard),
+   `TRAVELER_TWILIO_API_KEY_SID`, `TRAVELER_TWILIO_API_KEY_SECRET` and
+   `TRAVELER_TWILIO_VERIFY_SERVICE_SID`.
+4. Set `TRAVELER_SMS_PROVIDER=twilio` and redeploy. The tourist backend does not
+   start when one value is empty or has the wrong prefix; the error names the
+   variable.
+
+A trial Twilio account only sends to verified caller IDs (add the test phones in
+Phone Numbers > Verified Caller IDs). Twilio bills each successful verification
+plus the SMS. If Twilio is down or slow, the profile endpoints answer 503
+`FEATURE_UNAVAILABLE`.
+
 ## Check a deployment
 
 ```bash
