@@ -23,7 +23,7 @@
     <springdoc.version>2.10.1</springdoc.version>
     <resilience4j.version>2.4.0</resilience4j.version>
     <spotless.version>3.12.0</spotless.version>
-    <shedlock.version>6.11.0</shedlock.version>
+    <shedlock.version>7.12.0</shedlock.version>
 
     <!--
       Newer patch versions than the ones Spring Boot 3.5.16 manages, because the
