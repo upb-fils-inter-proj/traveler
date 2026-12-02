@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import ro.upb.traveler.api.VoucherDto
+import ro.upb.traveler.features.FeatureReason
 import ro.upb.traveler.market.MarketModule
 import ro.upb.traveler.market.VoucherStatus
 import ro.upb.traveler.market.VouchersState
@@ -50,6 +52,7 @@ import ro.upb.traveler.resources.vouchers_empty_title
 import ro.upb.traveler.resources.vouchers_loading
 import ro.upb.traveler.resources.vouchers_refresh_failed
 import ro.upb.traveler.resources.vouchers_title
+import ro.upb.traveler.resources.wallet_saved_note
 
 /**
  * The Vouchers tab: the vouchers of the user, newest first, with their status. A valid voucher opens its QR code
@@ -57,8 +60,14 @@ import ro.upb.traveler.resources.vouchers_title
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VouchersScreen(module: MarketModule, onOpenVoucher: (voucherId: String) -> Unit, modifier: Modifier = Modifier) {
-    LaunchedEffect(module) { module.loadVouchers() }
+fun VouchersScreen(
+    module: MarketModule,
+    onOpenVoucher: (voucherId: String) -> Unit,
+    modifier: Modifier = Modifier,
+    backendOff: FeatureReason? = null,
+) {
+    // With the voucher service switched off, only the vouchers that the phone has are shown, and nothing is requested.
+    LaunchedEffect(module, backendOff) { if (backendOff == null) module.loadVouchers() else module.showSavedVouchers() }
     val state by module.vouchers.collectAsState()
 
     Column(modifier = modifier.fillMaxSize().statusBarsPadding()) {
@@ -70,7 +79,7 @@ fun VouchersScreen(module: MarketModule, onOpenVoucher: (voucherId: String) -> U
         val current = state
         PullToRefreshBox(
             isRefreshing = (current as? VouchersState.Ready)?.refreshing == true,
-            onRefresh = module::refreshVouchers,
+            onRefresh = if (backendOff == null) module::refreshVouchers else module::showSavedVouchers,
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
             LazyColumn(
@@ -80,9 +89,13 @@ fun VouchersScreen(module: MarketModule, onOpenVoucher: (voucherId: String) -> U
             ) {
                 when (current) {
                     VouchersState.Loading -> item { LoadingBlock(Res.string.vouchers_loading) }
-                    is VouchersState.Failed -> item { ErrorBlock(current.error, onRetry = module::reloadVouchers) }
+                    is VouchersState.Failed ->
+                        if (backendOff != null) item { FeatureUnavailable(backendOff, Modifier.heightIn(min = 240.dp)) }
+                        else item { ErrorBlock(current.error, onRetry = module::reloadVouchers) }
                     is VouchersState.Ready -> {
-                        current.refreshError?.let { item { StaleBanner(Res.string.vouchers_refresh_failed) } }
+                        val savedAt = current.savedAtMillis
+                        if (savedAt != null) item { SavedDataNote(stringResource(Res.string.wallet_saved_note, formatDateTime(savedAt))) }
+                        else current.refreshError?.let { item { StaleBanner(Res.string.vouchers_refresh_failed) } }
                         if (current.vouchers.isEmpty()) {
                             item { EmptyBlock(Res.string.vouchers_empty_title, Res.string.vouchers_empty_hint) }
                         }

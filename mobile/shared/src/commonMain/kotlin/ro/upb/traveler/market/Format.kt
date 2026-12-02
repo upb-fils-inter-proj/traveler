@@ -32,3 +32,7 @@ fun formatDate(iso: String, zone: TimeZone = TimeZone.currentSystemDefault()): S
     } catch (_: IllegalArgumentException) {
         iso
     }
+
+/** `01.12.2026 12:15` for a time in epoch milliseconds, in [zone]. */
+fun formatDateTime(epochMillis: Long, zone: TimeZone = TimeZone.currentSystemDefault()): String =
+    formatDateTime(Instant.fromEpochMilliseconds(epochMillis).toString(), zone)

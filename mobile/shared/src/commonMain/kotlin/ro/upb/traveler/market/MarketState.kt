@@ -19,13 +19,20 @@ enum class LoadError {
 sealed interface CatalogueState {
     data object Loading : CatalogueState
 
-    /** [refreshError] is set when a refresh failed: the last known list stays on screen with a message. */
+    /**
+     * [refreshError] is set when a refresh failed: the last known list stays on screen with a message. [savedAtMillis]
+     * is set when the list comes from the phone (the backend could not be reached): then nothing can be redeemed.
+     */
     data class Ready(
         val balance: Int,
         val rewards: List<RewardDto>,
         val refreshing: Boolean = false,
         val refreshError: LoadError? = null,
-    ) : CatalogueState
+        val savedAtMillis: Long? = null,
+    ) : CatalogueState {
+        /** True when the list is the copy saved on the phone. */
+        val fromPhone: Boolean get() = savedAtMillis != null
+    }
 
     data class Failed(val error: LoadError) : CatalogueState
 }
@@ -63,11 +70,16 @@ fun VoucherDto.statusAt(nowMillis: Long): VoucherStatus {
 sealed interface VouchersState {
     data object Loading : VouchersState
 
+    /** [savedAtMillis] is set when the vouchers come from the phone (the backend could not be reached): the statuses may be old. */
     data class Ready(
         val vouchers: List<VoucherDto>,
         val refreshing: Boolean = false,
         val refreshError: LoadError? = null,
-    ) : VouchersState
+        val savedAtMillis: Long? = null,
+    ) : VouchersState {
+        /** True when the list is the copy saved on the phone. */
+        val fromPhone: Boolean get() = savedAtMillis != null
+    }
 
     data class Failed(val error: LoadError) : VouchersState
 }

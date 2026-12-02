@@ -1,6 +1,8 @@
 package ro.upb.traveler.data
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import ro.upb.traveler.api.VoucherDto
+import ro.upb.traveler.api.VoucherStoreDto
 import ro.upb.traveler.db.TravelerDatabase
 import ro.upb.traveler.route.ActiveRoute
 import ro.upb.traveler.route.RouteStop
@@ -24,8 +26,8 @@ class MigrationTest {
     )
 
     @Test
-    fun version4IsTheCurrentSchema() {
-        assertEquals(4L, TravelerDatabase.Schema.version)
+    fun version5IsTheCurrentSchema() {
+        assertEquals(5L, TravelerDatabase.Schema.version)
     }
 
     @Test
@@ -84,6 +86,25 @@ class MigrationTest {
         assertNull(cursor.load("user"))
         cursor.save("user", "2026-11-29T10:00:00Z")
         assertEquals("2026-11-29T10:00:00Z", cursor.load("user"))
+        driver.close()
+    }
+
+    @Test
+    fun migratingFromVersion4AddsTheWalletTablesAndKeepsTheCursor() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        schemaVersion1.forEach { driver.execute(null, it, 0) }
+        TravelerDatabase.Schema.migrate(driver, 1, 4).value
+        AlertCursorStore(TravelerDatabase(driver)).save("user", "2026-11-29T10:00:00Z")
+
+        TravelerDatabase.Schema.migrate(driver, 4, 5).value
+        val database = TravelerDatabase(driver)
+
+        assertEquals("2026-11-29T10:00:00Z", AlertCursorStore(database).load("user"))
+        val store = MarketStore(database)
+        assertNull(store.loadVouchers("user"))
+        assertNull(store.loadRewards("user"))
+        store.replaceVouchers("user", listOf(VoucherDto("v", "Cafea", VoucherStoreDto("p", "Cafe"), 10, "issued", "2026-12-01T10:00:00Z", "2026-12-31T10:00:00Z", null, "TOKEN")), 5)
+        assertEquals("TOKEN", store.loadVouchers("user")?.vouchers?.single()?.qrToken)
         driver.close()
     }
 }

@@ -1,0 +1,80 @@
+-- What the Vouchers and Marketplace tabs showed after the last good answer of the tourist backend, so that the voucher
+-- QR codes and the reward list can still be shown without a connection. Only what the screens show is kept. The rows
+-- belong to one user (wallet_state.user_id, rewards_state.user_id) and are deleted at sign-out and when the account is
+-- deleted. Times are epoch milliseconds; the dates of a voucher stay ISO 8601 text, as the backend sent them.
+
+CREATE TABLE wallet_state (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    user_id TEXT NOT NULL,
+    saved_at INTEGER NOT NULL
+);
+
+CREATE TABLE saved_voucher (
+    id TEXT NOT NULL PRIMARY KEY,
+    reward_title TEXT NOT NULL,
+    partner_id TEXT NOT NULL,
+    store_name TEXT NOT NULL,
+    store_address TEXT NOT NULL,
+    points_spent INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    issued_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT,
+    qr_token TEXT
+);
+
+CREATE TABLE rewards_state (
+    id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    user_id TEXT NOT NULL,
+    points_balance INTEGER NOT NULL,
+    saved_at INTEGER NOT NULL
+);
+
+-- locations is a JSON list of the stores of the reward.
+CREATE TABLE saved_reward (
+    position INTEGER NOT NULL PRIMARY KEY,
+    id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    point_cost INTEGER NOT NULL,
+    voucher_valid_days INTEGER NOT NULL,
+    locations TEXT NOT NULL
+);
+
+selectWalletState:
+SELECT user_id, saved_at FROM wallet_state WHERE id = 1;
+
+saveWalletState:
+INSERT OR REPLACE INTO wallet_state (id, user_id, saved_at) VALUES (1, ?, ?);
+
+selectVouchers:
+SELECT id, reward_title, partner_id, store_name, store_address, points_spent, status, issued_at, expires_at, used_at, qr_token
+FROM saved_voucher ORDER BY issued_at DESC, id;
+
+saveVoucher:
+INSERT OR REPLACE INTO saved_voucher (id, reward_title, partner_id, store_name, store_address, points_spent, status, issued_at, expires_at, used_at, qr_token)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteVouchers:
+DELETE FROM saved_voucher;
+
+deleteWalletState:
+DELETE FROM wallet_state;
+
+selectRewardsState:
+SELECT user_id, points_balance, saved_at FROM rewards_state WHERE id = 1;
+
+saveRewardsState:
+INSERT OR REPLACE INTO rewards_state (id, user_id, points_balance, saved_at) VALUES (1, ?, ?, ?);
+
+selectRewards:
+SELECT id, title, description, point_cost, voucher_valid_days, locations FROM saved_reward ORDER BY position;
+
+saveReward:
+INSERT OR REPLACE INTO saved_reward (position, id, title, description, point_cost, voucher_valid_days, locations) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+deleteRewards:
+DELETE FROM saved_reward;
+
+deleteRewardsState:
+DELETE FROM rewards_state;

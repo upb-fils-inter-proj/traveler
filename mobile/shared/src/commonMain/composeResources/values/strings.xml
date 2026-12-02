@@ -94,6 +94,9 @@
     <string name="vouchers_empty_title">Nu ai încă niciun voucher</string>
     <string name="vouchers_empty_hint">Răscumpără puncte în magazinul de recompense și voucherul apare aici.</string>
     <string name="vouchers_refresh_failed">Lista nu s-a putut actualiza. Se afișează ultimele date cunoscute.</string>
+    <string name="wallet_saved_note">Voucherele sunt salvate pe acest telefon și au fost actualizate ultima dată la %1$s. Starea lor poate fi depășită: se verifică din nou când ai conexiune.</string>
+    <string name="rewards_saved_note">Recompensele și soldul sunt cele salvate pe acest telefon la %1$s. Răscumpărarea necesită conexiune la internet.</string>
+    <string name="redeem_needs_connection">Răscumpărarea necesită conexiune</string>
     <string name="map_first_run_title">Pregătim harta</string>
     <string name="map_first_run_message">Descărcăm atracțiile din Sinaia și harta zonei centrale. Durează câteva secunde.</string>
     <string name="map_first_run_error">Nu am putut descărca atracțiile. Verifică conexiunea la internet și încearcă din nou.</string>
