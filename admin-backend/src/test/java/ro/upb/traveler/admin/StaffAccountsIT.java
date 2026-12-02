@@ -255,7 +255,7 @@ class StaffAccountsIT {
                 "select partner_id from staff_users where email = 'shop@example.ro'", UUID.class))
         .isEqualTo(store);
     // The new role is effective on the next request: this account now manages rewards.
-    mvc.perform(get("/admin/my-store/rewards").with(as("partner-sub"))).andExpect(status().isOk());
+    mvc.perform(get("/admin/my-store/rewards").with(as(user.uuid()))).andExpect(status().isOk());
 
     mvc.perform(
             put(base + "/role")
