@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Traveler</string>
+    <string name="channel_safety_alerts_name">Alerte de siguranță</string>
+    <string name="channel_safety_alerts_description">Te anunțăm când o atracție de pe traseul tău devine periculoasă.</string>
+    <string name="notification_danger_title">Atenție: alertă de siguranță</string>
+    <string name="notification_danger_text">O atracție de pe traseul tău a fost marcată ca periculoasă. Deschide aplicația.</string>
 </resources>
