@@ -98,7 +98,7 @@ export default function PartnersPage() {
                     <th scope="row">{partner.storeName}</th>
                     <td>{partner.address}</td>
                     <td>
-                      <ul className="plain-list">
+                      <ul>
                         {partner.staff.map((account) => (
                           <li key={account.id}>
                             {account.email}{' '}

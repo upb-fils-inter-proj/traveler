@@ -10,6 +10,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.decodeURLQueryComponent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import ro.upb.traveler.api.createHttpClient
 
 val TEST_CONFIG = AuthConfig(
@@ -56,7 +58,17 @@ class Recorder(
 ) {
     constructor(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) : this(null, handler)
 
-    val requests = mutableListOf<HttpRequestData>()
+    /**
+     * The mock engine answers on its own threads, several calls at a time (a sign-out sends the logout, the token revoke
+     * and the push token deletion together). Appending to a plain list from those threads could lose a request, so each
+     * request replaces an immutable copy under a lock, and the tests read the latest copy.
+     */
+    private val recording = Mutex()
+
+    @kotlin.concurrent.Volatile
+    private var recorded: List<HttpRequestData> = emptyList()
+
+    val requests: List<HttpRequestData> get() = recorded
 
     /** Status of the discovery document. */
     var discoveryStatus = HttpStatusCode.OK
@@ -64,7 +76,7 @@ class Recorder(
         MockEngineConfig().apply {
             if (dispatcher != null) this.dispatcher = dispatcher
             addHandler { request ->
-                requests += request
+                recording.withLock { recorded = recorded + request }
                 if (request.url.encodedPath.endsWith("/.well-known/openid-configuration")) json(if (discoveryStatus == HttpStatusCode.OK) DISCOVERY_JSON else "{}", discoveryStatus) else handler(request)
             }
         },

@@ -10,6 +10,8 @@
     <!-- The QR scanner of the check-in. A phone without a camera can still use the map. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Danger notifications (Android 13 and later). Asked when the tourist starts a route, with a short explanation first. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".TravelerApplication"
@@ -36,6 +38,22 @@
                 <data android:scheme="${oidcRedirectScheme}" />
             </intent-filter>
         </activity>
+
+        <!-- Firebase Cloud Messaging: the service is idle without a google-services.json (Firebase is then not initialised). -->
+        <service
+            android:name=".push.TravelerMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- The channel and icon of the notifications that the system shows for a background push message. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="safety_alerts" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_alert" />
     </application>
 
 </manifest>

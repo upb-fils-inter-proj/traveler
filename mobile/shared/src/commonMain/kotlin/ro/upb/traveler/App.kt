@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -68,10 +67,11 @@ import ro.upb.traveler.ui.SplashScreen
 import ro.upb.traveler.ui.VoucherScreen
 import ro.upb.traveler.ui.VouchersScreen
 import ro.upb.traveler.ui.icon
+import ro.upb.traveler.ui.theme.TravelerTheme
 
 @Composable
 fun App(auth: AuthManager, map: MapPlatform) {
-    MaterialTheme {
+    TravelerTheme {
         LaunchedEffect(auth) { auth.start() }
         val state by auth.state.collectAsState()
         when (val current = state) {

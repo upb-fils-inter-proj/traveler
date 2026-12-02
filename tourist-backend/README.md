@@ -836,7 +836,9 @@ value stops the startup, like the SMS provider.
 | `fcm` | Firebase Cloud Messaging HTTP v1 (reaches iOS through APNs). Needs `TRAVELER_PUSH_FCM_SERVICE_ACCOUNT_JSON`, the content of the service account key file; without it the startup fails. |
 
 The push has title "Atenție: <name>" or "Warning: <name>" (language of the profile), body the warning and data
-`{"type": "danger", "attractionId": "..."}`, high priority. `FcmPushSender` signs the service account JWT with the JDK,
+`{"type": "danger", "attractionId": "..."}`, high priority. On Android the notification names the channel
+`android.notification.channel_id` = `safety_alerts` ("Safety alerts" / "Alerte de siguranță", created by the app), so it
+is shown with high importance in the background. `FcmPushSender` signs the service account JWT with the JDK,
 keeps the access token until a minute before it expires and treats 404 `UNREGISTERED` as a dead token (the row is
 deleted). Keys and tokens are never logged. `FcmPushSenderTest` runs it against a fake HTTP server.
 
