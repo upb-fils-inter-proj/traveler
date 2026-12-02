@@ -31,8 +31,9 @@ import java.util.Map;
  *
  * <p>The message has a {@code notification} (title and body, so the system shows it even when the
  * app is in the background or the phone is locked), the {@code data} of the app and high priority
- * on Android (in the {@code safety_alerts} channel of the app) and in APNs. Selected with {@code traveler.push.provider=fcm}; not used without
- * credentials (see {@link PushConfig}). Neither the key nor the device tokens are ever logged.
+ * on Android (in the {@code safety_alerts} channel of the app) and in APNs. Selected with {@code
+ * traveler.push.provider=fcm}; not used without credentials (see {@link PushConfig}). Neither the
+ * key nor the device tokens are ever logged.
  */
 public class FcmPushSender implements PushSender {
 
