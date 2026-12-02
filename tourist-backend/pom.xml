@@ -37,7 +37,7 @@
     <log4j2.version>2.25.5</log4j2.version>
     <!-- Netty comes with the Redis client (Lettuce). -->
     <netty.version>4.1.141.Final</netty.version>
-    <openapi-generator.version>7.27.0</openapi-generator.version>
+    <openapi-generator.version>7.28.0</openapi-generator.version>
     <swagger-request-validator.version>3.0.0</swagger-request-validator.version>
     <jackson-databind-nullable.version>0.2.13</jackson-databind-nullable.version>
     <aws-sdk.version>2.59.4</aws-sdk.version>
