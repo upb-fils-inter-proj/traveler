@@ -44,11 +44,7 @@ class JdbcPartnerRepository implements PartnerRepository {
 
   @Override
   public Partner insert(
-      String storeName,
-      String address,
-      GeoPoint location,
-      String contactEmail,
-      UUID createdBy) {
+      String storeName, String address, GeoPoint location, String contactEmail, UUID createdBy) {
     UUID id = UUID.randomUUID();
     jdbc.sql(
             """

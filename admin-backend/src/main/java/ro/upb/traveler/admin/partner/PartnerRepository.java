@@ -15,11 +15,7 @@ public interface PartnerRepository {
 
   /** Inserts an active store. */
   Partner insert(
-      String storeName,
-      String address,
-      GeoPoint location,
-      String contactEmail,
-      UUID createdBy);
+      String storeName, String address, GeoPoint location, String contactEmail, UUID createdBy);
 
   void update(UUID id, String storeName, String address, GeoPoint location, String contactEmail);
 

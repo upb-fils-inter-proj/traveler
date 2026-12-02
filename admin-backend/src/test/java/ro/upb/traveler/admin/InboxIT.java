@@ -227,23 +227,18 @@ class InboxIT {
 
   @Test
   void redemptionsAddUpPerRewardStoreAndDayAndSkipUnknownIds() throws Exception {
-    UUID staff =
-        jdbc.queryForObject(
-            "insert into staff_users (oidc_issuer, oidc_subject, email, role) values "
-                + "('https://auth.example/admin/', 'p-inbox', 'p-inbox@example.ro', 'partner') returning id",
-            UUID.class);
     UUID store =
         jdbc.queryForObject(
-            "insert into partners (staff_user_id, store_name, address, location, contact_email) "
-                + "values (?, 'Cafe', 'Strada 1', ST_SetSRID(ST_MakePoint(25.55, 45.35), 4326)::geography, "
+            "insert into partners (store_name, address, location, contact_email) "
+                + "values ('Cafe', 'Strada 1', ST_SetSRID(ST_MakePoint(25.55, 45.35), 4326)::geography, "
                 + "'c@example.ro') returning id",
-            UUID.class,
-            staff);
+            UUID.class);
     UUID reward =
         jdbc.queryForObject(
-            "insert into rewards (title, description, point_cost, voucher_valid_days, version) "
-                + "values ('Coffee', 'd', 150, 30, nextval('reward_version_seq')) returning id",
-            UUID.class);
+            "insert into rewards (partner_id, title, description, point_cost, voucher_valid_days, version) "
+                + "values (?, 'Coffee', 'd', 150, 30, nextval('reward_version_seq')) returning id",
+            UUID.class,
+            store);
     String template =
         """
         {"eventId":"%s","type":"redemption","occurredAt":"%s",

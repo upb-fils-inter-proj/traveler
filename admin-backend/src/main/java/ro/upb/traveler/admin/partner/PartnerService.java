@@ -80,10 +80,9 @@ public class PartnerService {
   }
 
   /**
-   * The store of a partner or partner admin account, taken from the signed-in account and never from
-   * the request. Every
-   * endpoint of /admin/my-store gets its store here; {@code NO_STORE} is a 404 for the store and
-   * reward endpoints.
+   * The store of a partner or partner admin account, taken from the signed-in account and never
+   * from the request. Every endpoint of /admin/my-store gets its store here; {@code NO_STORE} is a
+   * 404 for the store and reward endpoints.
    */
   public static Partner requireStore(PartnerRepository partners, StaffUser actor) {
     return findStore(partners, actor)

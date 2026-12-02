@@ -19,11 +19,14 @@ class StaffAccountServiceWiringTest {
     new ApplicationContextRunner()
         .withPropertyValues("traveler.security.issuer=https://auth.test/application/o/x/")
         .withBean(InMemoryStaffAccountRepository.class)
+        .withBean(
+            ro.upb.traveler.admin.partner.PartnerRepository.class,
+            () -> new ro.upb.traveler.admin.testsupport.InMemoryRewardStore().partnerRepository)
         .withBean(InMemoryAuditLog.class)
         .withBean(FakeAuthentikClient.class)
         .withBean(
             AuthentikProperties.class,
-            () -> new AuthentikProperties(null, null, null, null, null, null))
+            () -> new AuthentikProperties(null, null, null, null, null, null, null))
         .withBean(TransactionOperations.class, TransactionOperations::withoutTransaction)
         .withUserConfiguration(Service.class)
         .run(

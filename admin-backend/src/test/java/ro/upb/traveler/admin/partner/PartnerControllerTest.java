@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -14,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static ro.upb.traveler.admin.testsupport.AdminTestBeans.cityAdmin;
 import static ro.upb.traveler.admin.testsupport.AdminTestBeans.partner;
+import static ro.upb.traveler.admin.testsupport.AdminTestBeans.partnerAdmin;
 import static ro.upb.traveler.admin.testsupport.AdminTestBeans.travelerAdmin;
 
 import java.util.List;
@@ -71,7 +71,7 @@ class PartnerControllerTest {
   @Test
   void onlyTravelerAdministrationMayManagePartners() throws Exception {
     mvc.perform(get("/admin/partners")).andExpect(status().isUnauthorized());
-    for (RequestPostProcessor who : List.of(partner(), cityAdmin())) {
+    for (RequestPostProcessor who : List.of(partner(), partnerAdmin(), cityAdmin())) {
       mvc.perform(get("/admin/partners").with(who)).andExpect(status().isForbidden());
       mvc.perform(post("/admin/partners").with(who).contentType(JSON).content(NEW_ACCOUNT))
           .andExpect(status().isForbidden());
@@ -102,35 +102,15 @@ class PartnerControllerTest {
         .andExpect(jsonPath("$.partner.address").value("Strada Republicii 1"))
         .andExpect(jsonPath("$.partner.location.lat").value(45.64))
         .andExpect(jsonPath("$.partner.contactEmail").value("maria@example.ro"))
-        .andExpect(jsonPath("$.partner.staffEmail").value("maria@example.ro"))
+        .andExpect(jsonPath("$.partner.staff", hasSize(1)))
+        .andExpect(jsonPath("$.partner.staff[0].email").value("maria@example.ro"))
+        .andExpect(jsonPath("$.partner.staff[0].role").value("partner_admin"))
         .andExpect(jsonPath("$.partner.status").value("active"))
         .andExpect(
             jsonPath("$.setupLink").value("https://auth.test/if/flow/recovery/?flow_token=t100"));
     assertThat(audit.entries())
         .extracting(InMemoryAuditLog.Entry::action)
-        .containsExactly("staff.create", "partner.create");
-  }
-
-  @Test
-  void attachingToAnExistingAccountHasNoSetupLink() throws Exception {
-    var user = authentik.seed("maria@example.ro", "Maria", "traveler-partners");
-    var account =
-        accounts.add(
-            InMemoryStaffRepository.ISSUER, user.uuid(), "maria@example.ro", "partner", "active");
-
-    mvc.perform(
-            post("/admin/partners")
-                .with(travelerAdmin())
-                .contentType(JSON)
-                .content(
-                    """
-                    {"storeName": "Cafe", "address": "Street 1", "location": {"lat": 45, "lon": 25},
-                     "contactEmail": "store@example.ro", "staffUserId": "%s"}
-                    """
-                        .formatted(account.id())))
-        .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.partner.staffUserId").value(account.id().toString()))
-        .andExpect(jsonPath("$.setupLink").value(nullValue()));
+        .containsExactlyInAnyOrder("staff.create", "partner.create");
   }
 
   @Test
@@ -142,19 +122,7 @@ class PartnerControllerTest {
             post("/admin/partners").with(travelerAdmin()).contentType(JSON).content(NEW_ACCOUNT))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("EMAIL_TAKEN"));
-    UUID partnerAccount = store.partnerRepository.findAll(true).get(0).staffUserId();
-    mvc.perform(
-            post("/admin/partners")
-                .with(travelerAdmin())
-                .contentType(JSON)
-                .content(
-                    """
-                    {"storeName": "Cafe", "address": "Street 1", "location": {"lat": 45, "lon": 25},
-                     "staffUserId": "%s"}
-                    """
-                        .formatted(partnerAccount)))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("STORE_EXISTS"));
+    assertThat(store.partnerCount()).isEqualTo(1);
   }
 
   @Test

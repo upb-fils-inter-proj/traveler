@@ -118,11 +118,7 @@ public class InMemoryRewardStore {
 
     @Override
     public Partner insert(
-        String storeName,
-        String address,
-        GeoPoint location,
-        String contactEmail,
-        UUID createdBy) {
+        String storeName, String address, GeoPoint location, String contactEmail, UUID createdBy) {
       if (failPartnerInserts) {
         throw new DataAccessResourceFailureException("database is down");
       }
@@ -145,14 +141,7 @@ public class InMemoryRewardStore {
       Partner p = partners.get(id);
       partners.put(
           id,
-          new Partner(
-              id,
-              storeName,
-              address,
-              location,
-              contactEmail,
-              p.status(),
-              p.createdAt()));
+          new Partner(id, storeName, address, location, contactEmail, p.status(), p.createdAt()));
     }
 
     @Override

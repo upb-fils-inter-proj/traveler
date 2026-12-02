@@ -146,11 +146,11 @@ public class StaffAccountService {
             if (partnerId != null) {
               details.put("partnerId", partnerId.toString());
             }
-            audit.record(actor.id(), "staff.create", ENTITY_TYPE, inserted.id().toString(), details);
+            audit.record(
+                actor.id(), "staff.create", ENTITY_TYPE, inserted.id().toString(), details);
             return inserted;
           });
-      return new StaffAccountResponse.Created(
-          response(created, user.name()), setupLink);
+      return new StaffAccountResponse.Created(response(created, user.name()), setupLink);
     } catch (RuntimeException e) {
       discard(user);
       if (e instanceof DuplicateKeyException) {
@@ -188,7 +188,8 @@ public class StaffAccountService {
         accounts.updateRole(id, role, newStore);
         Map<String, Object> details = details("from", account.role(), "to", role);
         if (!Objects.equals(account.partnerId(), newStore)) {
-          details.put("partnerIdFrom", account.partnerId() == null ? null : account.partnerId().toString());
+          details.put(
+              "partnerIdFrom", account.partnerId() == null ? null : account.partnerId().toString());
           details.put("partnerIdTo", newStore == null ? null : newStore.toString());
         }
         audit.record(actor.id(), "staff.role", ENTITY_TYPE, id.toString(), details);
@@ -297,7 +298,8 @@ public class StaffAccountService {
             .findById(wanted)
             .orElseThrow(() -> ApiErrors.notFound("There is no partner " + wanted + "."));
     if (!store.active() && !wanted.equals(current)) {
-      throw ApiErrors.conflict(STORE_DEACTIVATED, "The store " + store.storeName() + " is deactivated.");
+      throw ApiErrors.conflict(
+          STORE_DEACTIVATED, "The store " + store.storeName() + " is deactivated.");
     }
     return wanted;
   }

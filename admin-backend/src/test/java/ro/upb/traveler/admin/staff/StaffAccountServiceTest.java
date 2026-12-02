@@ -17,6 +17,7 @@ import ro.upb.traveler.admin.security.StaffUser;
 import ro.upb.traveler.admin.security.TravelerSecurityProperties;
 import ro.upb.traveler.admin.testsupport.FakeAuthentikClient;
 import ro.upb.traveler.admin.testsupport.InMemoryAuditLog;
+import ro.upb.traveler.admin.testsupport.InMemoryRewardStore;
 import ro.upb.traveler.admin.testsupport.InMemoryStaffAccountRepository;
 
 class StaffAccountServiceTest {
@@ -24,7 +25,11 @@ class StaffAccountServiceTest {
   private static final String ISSUER = "https://auth.test/application/o/traveler-admin/";
   private static final String ADMINS = "traveler-administrators";
   private static final String PARTNERS = "traveler-partners";
+  private static final String PARTNER_ADMINS = "traveler-partner-admins";
+  private static final UUID STORE = UUID.randomUUID();
+  private static final UUID OTHER_STORE = UUID.randomUUID();
 
+  private final InMemoryRewardStore stores = new InMemoryRewardStore();
   private final InMemoryStaffAccountRepository accounts = new InMemoryStaffAccountRepository();
   private final InMemoryAuditLog audit = new InMemoryAuditLog();
   private final FakeAuthentikClient authentik = new FakeAuthentikClient();
@@ -34,27 +39,40 @@ class StaffAccountServiceTest {
 
   @BeforeEach
   void setUp() {
+    stores.addPartner(STORE, "Cafe Central");
+    stores.addPartner(OTHER_STORE, "Cafe Other");
     service = serviceWithIssuer(ISSUER);
   }
 
   private StaffAccountService serviceWithIssuer(String issuer) {
     return new StaffAccountService(
         accounts,
+        stores.partnerRepository,
         audit,
         authentik,
-        new AuthentikProperties(null, null, null, null, null, null),
+        new AuthentikProperties(null, null, null, null, null, null, null),
         new TravelerSecurityProperties(issuer, null, null),
         TransactionOperations.withoutTransaction());
   }
 
   private StaffAccount existing(String email, String role, String status) {
-    String group = role.equals("partner") ? PARTNERS : ADMINS;
+    String group =
+        switch (role) {
+          case "partner" -> PARTNERS;
+          case "partner_admin" -> PARTNER_ADMINS;
+          default -> ADMINS;
+        };
     AuthentikUser user = authentik.seed(email, "Name of " + email, group);
-    return accounts.add(ISSUER, user.uuid(), email, role, status);
+    return accounts.add(ISSUER, user.uuid(), email, role, status, storeOf(role));
+  }
+
+  /** The store a role needs: the partner roles belong to one, the others to none. */
+  private static UUID storeOf(String role) {
+    return StaffUser.isPartnerRole(role) ? STORE : null;
   }
 
   private static CreateStaffInput input(String email, String role) {
-    return new CreateStaffInput(email, "Ana Popescu", role);
+    return new CreateStaffInput(email, "Ana Popescu", role, storeOf(role));
   }
 
   private static ErrorResponseException error(Throwable t) {
@@ -171,7 +189,8 @@ class StaffAccountServiceTest {
     StaffAccount partner = existing("shop@example.ro", "partner", "active");
     int pk = authentik.user(partner.subject()).orElseThrow().pk();
 
-    StaffAccountResponse changed = service.changeRole(partner.id(), "city_admin", actor);
+    StaffAccountResponse changed =
+        service.changeRole(partner.id(), "city_admin", storeOf("city_admin"), actor);
 
     assertThat(changed.role()).isEqualTo("city_admin");
     assertThat(changed.twoFactorRequired()).isTrue();
@@ -187,7 +206,7 @@ class StaffAccountServiceTest {
   void aRoleChangeBetweenTheTwoAdministratorRolesKeepsTheGroup() {
     StaffAccount admin = existing("c@example.ro", "city_admin", "active");
 
-    service.changeRole(admin.id(), "traveler_admin", actor);
+    service.changeRole(admin.id(), "traveler_admin", storeOf("traveler_admin"), actor);
 
     assertThat(authentik.changes()).isEmpty();
     assertThat(accounts.findById(admin.id()).orElseThrow().role()).isEqualTo("traveler_admin");
@@ -200,7 +219,8 @@ class StaffAccountServiceTest {
     int pk = authentik.user(partner.subject()).orElseThrow().pk();
     accounts.failWrites(true);
 
-    assertThatThrownBy(() -> service.changeRole(partner.id(), "city_admin", actor))
+    assertThatThrownBy(
+            () -> service.changeRole(partner.id(), "city_admin", storeOf("city_admin"), actor))
         .hasMessageContaining("database is down");
 
     assertThat(authentik.groupsOf(pk)).containsExactly(PARTNERS);
@@ -211,7 +231,8 @@ class StaffAccountServiceTest {
   void aDeactivatedAccountKeepsItsRoleAndItsSetupLink() {
     StaffAccount off = existing("off@example.ro", "partner", "deactivated");
 
-    assertThatThrownBy(() -> service.changeRole(off.id(), "city_admin", actor))
+    assertThatThrownBy(
+            () -> service.changeRole(off.id(), "city_admin", storeOf("city_admin"), actor))
         .satisfies(e -> assertThat(code(e)).isEqualTo("ACCOUNT_DEACTIVATED"));
     assertThatThrownBy(() -> service.newSetupLink(off.id(), actor))
         .satisfies(e -> assertThat(code(e)).isEqualTo("ACCOUNT_DEACTIVATED"));
@@ -264,7 +285,7 @@ class StaffAccountServiceTest {
     StaffAccount self = existing("root@example.ro", "traveler_admin", "active");
     StaffUser me = new StaffUser(self.id(), self.email(), self.role());
 
-    assertThatThrownBy(() -> service.changeRole(self.id(), "partner", me))
+    assertThatThrownBy(() -> service.changeRole(self.id(), "partner", storeOf("partner"), me))
         .satisfies(e -> {
           assertThat(error(e).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
           assertThat(code(e)).isEqualTo("SELF_CHANGE");
@@ -299,7 +320,8 @@ class StaffAccountServiceTest {
         new StaffAccount[] {
           protectedStaff(true, "internal"), protectedStaff(false, "service_account")
         }) {
-      assertThatThrownBy(() -> service.changeRole(target.id(), "partner", actor))
+      assertThatThrownBy(
+              () -> service.changeRole(target.id(), "partner", storeOf("partner"), actor))
           .satisfies(e -> assertThat(code(e)).isEqualTo("PROTECTED_ACCOUNT"));
       assertThatThrownBy(() -> service.changeStatus(target.id(), "deactivated", actor))
           .satisfies(e -> assertThat(code(e)).isEqualTo("PROTECTED_ACCOUNT"));
@@ -341,7 +363,8 @@ class StaffAccountServiceTest {
     for (String path : new String[] {"users", "goauthentik.io/service-accounts", "users/other"}) {
       StaffAccount target = staffRowOfUserIn("who" + path.length() + "@example.ro", path);
 
-      assertThatThrownBy(() -> service.changeRole(target.id(), "partner", actor))
+      assertThatThrownBy(
+              () -> service.changeRole(target.id(), "partner", storeOf("partner"), actor))
           .satisfies(e -> assertThat(code(e)).isEqualTo("NOT_A_STAFF_ACCOUNT"));
       assertThatThrownBy(() -> service.changeStatus(target.id(), "deactivated", actor))
           .satisfies(e -> assertThat(code(e)).isEqualTo("NOT_A_STAFF_ACCOUNT"));
@@ -414,6 +437,139 @@ class StaffAccountServiceTest {
     authentik.setDown(true);
     assertThat(service.list(true)).hasSize(3).allMatch(a -> a.name() == null);
     assertThat(service.get(accounts.findAll(true).get(0).id()).name()).isNull();
+  }
+
+  // ---- partner roles and stores (US-15) ----
+
+  private int pkOf(StaffAccountResponse account) {
+    return authentik
+        .user(accounts.findById(account.id()).orElseThrow().subject())
+        .orElseThrow()
+        .pk();
+  }
+
+  @Test
+  void eachRoleGoesToExactlyOneGroupAndOnlyPlainPartnersNeedNoSecondFactor() {
+    assertGroupAndSecondFactor("p@example.ro", "partner", PARTNERS, false);
+    assertGroupAndSecondFactor("pa@example.ro", "partner_admin", PARTNER_ADMINS, true);
+    assertGroupAndSecondFactor("c@example.ro", "city_admin", ADMINS, true);
+    assertGroupAndSecondFactor("t@example.ro", "traveler_admin", ADMINS, true);
+  }
+
+  private void assertGroupAndSecondFactor(
+      String email, String role, String group, boolean twoFactor) {
+    StaffAccountResponse account = service.create(input(email, role), actor).account();
+
+    assertThat(authentik.groupsOf(pkOf(account))).containsExactly(group);
+    assertThat(account.twoFactorRequired()).as(role).isEqualTo(twoFactor);
+    assertThat(account.partnerId()).isEqualTo(storeOf(role));
+  }
+
+  @Test
+  void aStoreCanHaveSeveralAccountsOfBothPartnerRoles() {
+    service.create(input("one@example.ro", "partner_admin"), actor);
+    service.create(input("two@example.ro", "partner_admin"), actor);
+    StaffAccountResponse third =
+        service.create(input("three@example.ro", "partner"), actor).account();
+
+    assertThat(accounts.findByPartner(STORE)).hasSize(3);
+    assertThat(third.storeName()).isEqualTo("Cafe Central");
+    assertThat(audit.entries())
+        .allSatisfy(e -> assertThat(e.details()).containsEntry("partnerId", STORE.toString()));
+  }
+
+  @Test
+  void aPartnerRoleNeedsAnExistingActiveStoreAndOtherRolesHaveNone() {
+    assertThatThrownBy(() ->
+            service.create(
+                new CreateStaffInput("a@example.ro", "Ana", "partner_admin", null), actor))
+        .satisfies(e -> assertThat(error(e).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    assertThatThrownBy(() ->
+            service.create(
+                new CreateStaffInput("a@example.ro", "Ana", "partner", UUID.randomUUID()), actor))
+        .satisfies(e -> assertThat(error(e).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+    assertThatThrownBy(() ->
+            service.create(new CreateStaffInput("a@example.ro", "Ana", "city_admin", STORE), actor))
+        .satisfies(e -> assertThat(error(e).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    stores.partnerRepository.updateStatus(OTHER_STORE, "deactivated");
+    assertThatThrownBy(() ->
+            service.create(
+                new CreateStaffInput("a@example.ro", "Ana", "partner", OTHER_STORE), actor))
+        .satisfies(e -> assertThat(code(e)).isEqualTo("STORE_DEACTIVATED"));
+
+    // Nothing was written anywhere.
+    assertThat(accounts.size()).isZero();
+    assertThat(authentik.userCount()).isZero();
+  }
+
+  @Test
+  void aRoleChangeBetweenThePartnerRolesKeepsTheStoreAndMovesTheGroup() {
+    StaffAccount partner = existing("shop@example.ro", "partner", "active");
+    int pk = authentik.user(partner.subject()).orElseThrow().pk();
+
+    StaffAccountResponse promoted = service.changeRole(partner.id(), "partner_admin", null, actor);
+
+    assertThat(promoted.partnerId()).isEqualTo(STORE);
+    assertThat(promoted.twoFactorRequired()).isTrue();
+    assertThat(authentik.groupsOf(pk)).containsExactly(PARTNER_ADMINS);
+    assertThat(accounts.findById(partner.id()).orElseThrow().partnerId()).isEqualTo(STORE);
+
+    StaffAccountResponse back = service.changeRole(partner.id(), "partner", null, actor);
+
+    assertThat(back.partnerId()).isEqualTo(STORE);
+    assertThat(back.twoFactorRequired()).isFalse();
+    assertThat(authentik.groupsOf(pk)).containsExactly(PARTNERS);
+  }
+
+  @Test
+  void movingToANonPartnerRoleClearsTheStoreAndMovingBackNeedsOne() {
+    StaffAccount admin = existing("shop@example.ro", "partner_admin", "active");
+
+    StaffAccountResponse cleared = service.changeRole(admin.id(), "city_admin", null, actor);
+
+    assertThat(cleared.partnerId()).isNull();
+    assertThat(accounts.findById(admin.id()).orElseThrow().partnerId()).isNull();
+    assertThatThrownBy(() -> service.changeRole(admin.id(), "partner", null, actor))
+        .satisfies(e -> assertThat(error(e).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    assertThat(service.changeRole(admin.id(), "partner", OTHER_STORE, actor).partnerId())
+        .isEqualTo(OTHER_STORE);
+    // A store id for a role without a store is refused.
+    assertThatThrownBy(() -> service.changeRole(admin.id(), "city_admin", OTHER_STORE, actor))
+        .satisfies(e -> assertThat(error(e).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+  }
+
+  @Test
+  void theListShowsTheStoreOfEachPartnerAccount() {
+    existing("shop@example.ro", "partner", "active");
+    existing("c@example.ro", "city_admin", "active");
+
+    assertThat(service.list(false))
+        .extracting(StaffAccountResponse::email, StaffAccountResponse::storeName)
+        .containsExactly(tuple("c@example.ro", null), tuple("shop@example.ro", "Cafe Central"));
+  }
+
+  @Test
+  void aStoreInsertedWithTheAccountFailsTogetherWithIt() {
+    stores.failPartnerInserts(true);
+
+    assertThatThrownBy(() ->
+            service.create(
+                input("ana@example.ro", "partner_admin"),
+                actor,
+                () ->
+                    stores
+                        .partnerRepository
+                        .insert(
+                            "New",
+                            "Street",
+                            new ro.upb.traveler.admin.attraction.GeoPoint(45, 25),
+                            "n@example.ro",
+                            null)
+                        .id()))
+        .hasMessageContaining("database is down");
+
+    assertThat(accounts.size()).isZero();
+    assertThat(authentik.changes()).contains("setActive 100 false");
   }
 
   @Test

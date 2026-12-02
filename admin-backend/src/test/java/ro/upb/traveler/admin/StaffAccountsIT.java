@@ -69,26 +69,36 @@ class StaffAccountsIT {
   @Autowired private FakeAuthentikClient authentik;
 
   private UUID adminId;
+  private UUID store;
 
   @BeforeEach
   void setUp() {
     jdbc.update("delete from audit_log");
+    jdbc.update("update staff_users set partner_id = null");
+    jdbc.update("delete from partners");
     jdbc.update("delete from staff_users");
     authentik.reset();
-    adminId = insertStaff("traveler-admin-sub", "root@example.ro", "traveler_admin");
-    insertStaff("city-admin-sub", "city@example.ro", "city_admin");
-    insertStaff("partner-sub", "shop@example.ro", "partner");
+    store =
+        jdbc.queryForObject(
+            "insert into partners (store_name, address, location, contact_email) values "
+                + "('Cafe', 'Strada 1', ST_SetSRID(ST_MakePoint(25.55, 45.35), 4326)::geography, "
+                + "'c@example.ro') returning id",
+            UUID.class);
+    adminId = insertStaff("traveler-admin-sub", "root@example.ro", "traveler_admin", null);
+    insertStaff("city-admin-sub", "city@example.ro", "city_admin", null);
+    insertStaff("partner-sub", "shop@example.ro", "partner", store);
   }
 
-  private UUID insertStaff(String subject, String email, String role) {
+  private UUID insertStaff(String subject, String email, String role, UUID partner) {
     return jdbc.queryForObject(
-        "insert into staff_users (oidc_issuer, oidc_subject, email, role)"
-            + " values (?, ?, ?, ?) returning id",
+        "insert into staff_users (oidc_issuer, oidc_subject, email, role, partner_id)"
+            + " values (?, ?, ?, ?, ?) returning id",
         UUID.class,
         ISSUER,
         subject,
         email,
-        role);
+        role,
+        partner);
   }
 
   private static JwtRequestPostProcessor as(String subject) {
@@ -176,7 +186,9 @@ class StaffAccountsIT {
                 .with(as("traveler-admin-sub"))
                 .contentType(JSON)
                 .content(
-                    "{\"email\": \"shop@example.ro\", \"name\": \"Shop\", \"role\": \"partner\"}"))
+                    "{\"email\": \"shop@example.ro\", \"name\": \"Shop\", \"role\": \"partner\", \"partnerId\": \""
+                        + store
+                        + "\"}"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("EMAIL_TAKEN"));
     assertThat(authentik.userCount()).isZero();
@@ -197,6 +209,11 @@ class StaffAccountsIT {
         .andExpect(jsonPath("$.role").value("city_admin"))
         .andExpect(jsonPath("$.name").value("Shop Owner"));
     assertThat(authentik.groupsOf(user.pk())).containsExactly("traveler-administrators");
+    // A role without a store clears the store.
+    assertThat(
+            jdbc.queryForObject(
+                "select partner_id from staff_users where id = ?::uuid", UUID.class, id))
+        .isNull();
     assertThat(audit("staff.role")).hasSize(1);
     assertThat(audit("staff.role").get(0).get("details").toString())
         .contains("partner", "city_admin");
@@ -215,6 +232,63 @@ class StaffAccountsIT {
     assertThat(authentik.user(user.uuid()).orElseThrow().active()).isFalse();
     assertThat(audit("staff.status")).hasSize(1);
     assertThat(jdbc.queryForObject("select count(*) from audit_log", Long.class)).isEqualTo(3);
+  }
+
+  @Test
+  void partnerAccountsOfAStoreChangeBetweenThePartnerRolesAndKeepTheStore() throws Exception {
+    AuthentikUser user = linkedShop();
+    String base = "/admin/staff/" + shopId();
+
+    mvc.perform(
+            put(base + "/role")
+                .with(as("traveler-admin-sub"))
+                .contentType(JSON)
+                .content("{\"role\": \"partner_admin\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.role").value("partner_admin"))
+        .andExpect(jsonPath("$.partnerId").value(store.toString()))
+        .andExpect(jsonPath("$.storeName").value("Cafe"))
+        .andExpect(jsonPath("$.twoFactorRequired").value(true));
+    assertThat(authentik.groupsOf(user.pk())).containsExactly("traveler-partner-admins");
+    assertThat(
+            jdbc.queryForObject(
+                "select partner_id from staff_users where email = 'shop@example.ro'", UUID.class))
+        .isEqualTo(store);
+    // The new role is effective on the next request: this account now manages rewards.
+    mvc.perform(get("/admin/my-store/rewards").with(as("partner-sub"))).andExpect(status().isOk());
+
+    mvc.perform(
+            put(base + "/role")
+                .with(as("traveler-admin-sub"))
+                .contentType(JSON)
+                .content("{\"role\": \"partner\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.partnerId").value(store.toString()));
+    assertThat(authentik.groupsOf(user.pk())).containsExactly("traveler-partners");
+    mvc.perform(get("/admin/my-store/rewards").with(as(user.uuid())))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void aPartnerRoleNeedsAStoreAndOtherRolesCannotHaveOne() throws Exception {
+    mvc.perform(
+            post("/admin/staff")
+                .with(as("traveler-admin-sub"))
+                .contentType(JSON)
+                .content(
+                    "{\"email\": \"n@example.ro\", \"name\": \"N\", \"role\": \"partner_admin\"}"))
+        .andExpect(status().isBadRequest());
+    mvc.perform(
+            post("/admin/staff")
+                .with(as("traveler-admin-sub"))
+                .contentType(JSON)
+                .content(
+                    "{\"email\": \"n@example.ro\", \"name\": \"N\", \"role\": \"city_admin\","
+                        + " \"partnerId\": \""
+                        + store
+                        + "\"}"))
+        .andExpect(status().isBadRequest());
+    assertThat(authentik.userCount()).isZero();
   }
 
   @Test
@@ -265,7 +339,11 @@ class StaffAccountsIT {
             post("/admin/staff")
                 .with(as("traveler-admin-sub"))
                 .contentType(JSON)
-                .content("{\"email\": \"n@example.ro\", \"name\": \"N\", \"role\": \"partner\"}"))
+                .content(
+                    "{\"email\": \"n@example.ro\", \"name\": \"N\", \"role\": \"partner\","
+                        + " \"partnerId\": \""
+                        + store
+                        + "\"}"))
         .andExpect(status().isBadGateway());
     assertThat(jdbc.queryForObject("select count(*) from staff_users", Long.class)).isEqualTo(3);
   }

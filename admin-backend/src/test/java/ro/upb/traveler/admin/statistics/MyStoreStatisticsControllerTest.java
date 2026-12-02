@@ -44,7 +44,7 @@ class MyStoreStatisticsControllerTest {
   void setUp() {
     store.reset();
     rows.reset();
-    mine = store.addPartner(InMemoryStaffRepository.PARTNER.id(), "Cafe Mine");
+    mine = store.addPartner(InMemoryStaffRepository.STORE_A, "Cafe Mine");
     other = store.addPartner(UUID.randomUUID(), "Cafe Other");
   }
 

@@ -43,7 +43,7 @@ class HttpAuthentikClientTest {
     client =
         clientWith(
             new AuthentikProperties(
-                API + "/", TOKEN, null, null, "https://auth.example.ro", "days=1"));
+                API + "/", TOKEN, null, null, null, "https://auth.example.ro", "days=1"));
   }
 
   private HttpAuthentikClient clientWith(AuthentikProperties properties) {
@@ -275,6 +275,11 @@ class HttpAuthentikClientTest {
     assertThatThrownBy(() -> client.findTouristByUuid(UUID1))
         .isInstanceOf(NotATouristException.class);
 
+    expectTouristLookup(
+        tourist("users", false, "internal", "[{\"name\": \"traveler-partner-admins\"}]"));
+    assertThatThrownBy(() -> client.findTouristByUuid(UUID1))
+        .isInstanceOf(NotATouristException.class);
+
     expectTouristLookup(tourist("users", true, "internal", "[]"));
     assertThatThrownBy(() -> client.findTouristByUuid(UUID1))
         .isInstanceOf(NotATouristException.class);
@@ -287,7 +292,9 @@ class HttpAuthentikClientTest {
   @Test
   void theConfiguredStaffGroupNamesAreUsed() {
     HttpAuthentikClient custom =
-        clientWith(new AuthentikProperties(API, TOKEN, "my-admins", "my-partners", null, null));
+        clientWith(
+            new AuthentikProperties(
+                API, TOKEN, "my-admins", "my-partners", "my-partner-admins", null, null));
     server
         .expect(requestTo(API + "/core/users/?uuid=" + UUID1 + "&include_groups=true&page_size=2"))
         .andRespond(
@@ -441,7 +448,8 @@ class HttpAuthentikClientTest {
 
   @Test
   void withoutAPublicUrlAndDurationTheLinkAndTheRequestStayAsTheyAre() {
-    HttpAuthentikClient plain = clientWith(new AuthentikProperties(API, TOKEN, null, null, "", ""));
+    HttpAuthentikClient plain =
+        clientWith(new AuthentikProperties(API, TOKEN, null, null, null, "", ""));
     server
         .expect(requestTo(API + "/core/users/101/recovery/"))
         .andExpect(content().bytes(new byte[0]))
@@ -453,13 +461,13 @@ class HttpAuthentikClientTest {
   }
 
   @Test
-  void collectsTheNamesOfBothGroupsPageByPage() {
+  void collectsTheNamesOfTheThreeStaffGroupsPageByPage() {
     String second =
         "{\"pk\": 102, \"uuid\": \"u-2\", \"name\": \"Bob\", \"username\": \"b\", \"email\": \"b\", \"is_active\": true}";
     String base =
         API
             + "/core/users/?groups_by_name=traveler-administrators&groups_by_name=traveler-partners"
-            + "&include_groups=false&page_size=100&page=";
+            + "&groups_by_name=traveler-partner-admins&include_groups=false&page_size=100&page=";
     server
         .expect(requestTo(base + "1"))
         .andRespond(
@@ -506,7 +514,7 @@ class HttpAuthentikClientTest {
   @Test
   void withoutConfigurationNothingIsSent() {
     HttpAuthentikClient unconfigured =
-        clientWith(new AuthentikProperties("", "", null, null, null, null));
+        clientWith(new AuthentikProperties("", "", null, null, null, null, null));
 
     assertThatThrownBy(() -> unconfigured.findByUuid("x")).isInstanceOf(AuthentikException.class);
     server.verify();

@@ -201,8 +201,7 @@ public class RewardService {
 
   /** Locks the reward; 404 when it does not exist or belongs to another store. */
   private Reward ownedForUpdate(UUID id, Partner store) {
-    Reward reward =
-        rewards.findByIdForUpdate(id).orElseThrow(() -> ApiErrors.notFound(NOT_YOURS));
+    Reward reward = rewards.findByIdForUpdate(id).orElseThrow(() -> ApiErrors.notFound(NOT_YOURS));
     if (!reward.partnerId().equals(store.id())) {
       throw ApiErrors.notFound(NOT_YOURS);
     }

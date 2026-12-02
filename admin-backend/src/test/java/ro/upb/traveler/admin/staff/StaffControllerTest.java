@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static ro.upb.traveler.admin.testsupport.AdminTestBeans.cityAdmin;
 import static ro.upb.traveler.admin.testsupport.AdminTestBeans.partner;
+import static ro.upb.traveler.admin.testsupport.AdminTestBeans.partnerAdmin;
 import static ro.upb.traveler.admin.testsupport.AdminTestBeans.travelerAdmin;
 
 import java.time.Instant;
@@ -29,9 +30,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import ro.upb.traveler.admin.authentik.AuthentikUser;
 import ro.upb.traveler.admin.security.SecurityConfig;
+import ro.upb.traveler.admin.security.StaffUser;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
 import ro.upb.traveler.admin.testsupport.FakeAuthentikClient;
 import ro.upb.traveler.admin.testsupport.InMemoryAuditLog;
+import ro.upb.traveler.admin.testsupport.InMemoryRewardStore;
 import ro.upb.traveler.admin.testsupport.InMemoryStaffAccountRepository;
 import ro.upb.traveler.admin.testsupport.InMemoryStaffRepository;
 
@@ -47,9 +50,12 @@ class StaffControllerTest {
   @Autowired private InMemoryStaffAccountRepository accounts;
   @Autowired private FakeAuthentikClient authentik;
   @Autowired private InMemoryAuditLog audit;
+  @Autowired private InMemoryRewardStore stores;
 
   @BeforeEach
   void reset() {
+    stores.reset();
+    stores.addPartner(STORE, "Cafe Central");
     accounts.reset();
     authentik.reset();
     audit.reset();
@@ -58,11 +64,14 @@ class StaffControllerTest {
   private StaffAccount shop() {
     AuthentikUser user = authentik.seed("shop@example.ro", "Shop Owner", "traveler-partners");
     return accounts.add(
-        InMemoryStaffRepository.ISSUER, user.uuid(), "shop@example.ro", "partner", "active");
+        InMemoryStaffRepository.ISSUER, user.uuid(), "shop@example.ro", "partner", "active", STORE);
   }
 
+  private static final UUID STORE = InMemoryStaffRepository.STORE_A;
+
   private static String roleBody(String role) {
-    return "{\"role\": \"" + role + "\"}";
+    String store = StaffUser.isPartnerRole(role) ? ", \"partnerId\": \"" + STORE + "\"" : "";
+    return "{\"role\": \"" + role + "\"" + store + "}";
   }
 
   private static String statusBody(String status) {
@@ -72,7 +81,7 @@ class StaffControllerTest {
   @Test
   void onlyTravelerAdministrationMayUseTheStaffEndpoints() throws Exception {
     mvc.perform(get("/admin/staff")).andExpect(status().isUnauthorized());
-    for (RequestPostProcessor who : List.of(partner(), cityAdmin())) {
+    for (RequestPostProcessor who : List.of(partner(), partnerAdmin(), cityAdmin())) {
       mvc.perform(get("/admin/staff").with(who)).andExpect(status().isForbidden());
       mvc.perform(post("/admin/staff").with(who).contentType(JSON).content("{}"))
           .andExpect(status().isForbidden());
@@ -123,7 +132,9 @@ class StaffControllerTest {
                 .content(
                     "{\"email\": \"a@b.ro\", \"name\": \""
                         + "x".repeat(121)
-                        + "\", \"role\": \"partner\"}"))
+                        + "\", \"role\": \"partner\", \"partnerId\": \""
+                        + STORE
+                        + "\"}"))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.errors[0].field").value("name"));
     assertThat(authentik.userCount()).isZero();
@@ -138,7 +149,9 @@ class StaffControllerTest {
                 .with(travelerAdmin())
                 .contentType(JSON)
                 .content(
-                    "{\"email\": \"shop@example.ro\", \"name\": \"Other\", \"role\": \"partner\"}"))
+                    "{\"email\": \"shop@example.ro\", \"name\": \"Other\", \"role\": \"partner\", \"partnerId\": \""
+                        + STORE
+                        + "\"}"))
         .andExpect(status().isConflict())
         .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
         .andExpect(jsonPath("$.code").value("EMAIL_TAKEN"))
@@ -154,7 +167,9 @@ class StaffControllerTest {
                 .with(travelerAdmin())
                 .contentType(JSON)
                 .content(
-                    "{\"email\": \"ana@example.ro\", \"name\": \"Ana\", \"role\": \"partner\"}"))
+                    "{\"email\": \"ana@example.ro\", \"name\": \"Ana\", \"role\": \"partner\", \"partnerId\": \""
+                        + STORE
+                        + "\"}"))
         .andExpect(status().isBadGateway())
         .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
         .andExpect(jsonPath("$.detail").value("The identity provider did not answer"));
@@ -236,6 +251,7 @@ class StaffControllerTest {
                 "admin@example.ro",
                 "traveler_admin",
                 "active",
+                null,
                 Instant.now(),
                 null));
     String base = "/admin/staff/" + self.id();
@@ -281,7 +297,10 @@ class StaffControllerTest {
             post("/admin/staff")
                 .with(travelerAdmin())
                 .contentType(JSON)
-                .content("{\"email\": \"bot@example.ro\", \"name\": \"A\", \"role\": \"partner\"}"))
+                .content(
+                    "{\"email\": \"bot@example.ro\", \"name\": \"A\", \"role\": \"partner\", \"partnerId\": \""
+                        + STORE
+                        + "\"}"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("PROTECTED_ACCOUNT"));
     assertThat(authentik.changes()).isEmpty();
@@ -324,7 +343,9 @@ class StaffControllerTest {
                 .with(travelerAdmin())
                 .contentType(JSON)
                 .content(
-                    "{\"email\": \"guest@example.ro\", \"name\": \"A\", \"role\": \"partner\"}"))
+                    "{\"email\": \"guest@example.ro\", \"name\": \"A\", \"role\": \"partner\", \"partnerId\": \""
+                        + STORE
+                        + "\"}"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("NOT_A_STAFF_ACCOUNT"));
     assertThat(authentik.changes()).isEmpty();

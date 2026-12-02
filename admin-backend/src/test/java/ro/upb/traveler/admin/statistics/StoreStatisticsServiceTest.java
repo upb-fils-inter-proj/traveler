@@ -29,8 +29,11 @@ class StoreStatisticsServiceTest {
   private final StoreStatisticsService service =
       new StoreStatisticsService(store.partnerRepository, rows, CLOCK);
 
-  private final StaffUser ownerA = new StaffUser(UUID.randomUUID(), "a@example.ro", "partner");
-  private final StaffUser ownerB = new StaffUser(UUID.randomUUID(), "b@example.ro", "partner");
+  private final UUID idA = UUID.randomUUID();
+  private final UUID idB = UUID.randomUUID();
+  private final StaffUser ownerA = new StaffUser(UUID.randomUUID(), "a@example.ro", "partner", idA);
+  private final StaffUser ownerB =
+      new StaffUser(UUID.randomUUID(), "b@example.ro", "partner_admin", idB);
   private Partner storeA;
   private Partner storeB;
   private final UUID coffee = UUID.randomUUID();
@@ -38,8 +41,8 @@ class StoreStatisticsServiceTest {
 
   @BeforeEach
   void setUp() {
-    storeA = store.addPartner(ownerA.id(), "Cafe A");
-    storeB = store.addPartner(ownerB.id(), "Cafe B");
+    storeA = store.addPartner(idA, "Cafe A");
+    storeB = store.addPartner(idB, "Cafe B");
   }
 
   private static LocalDate day(String date) {

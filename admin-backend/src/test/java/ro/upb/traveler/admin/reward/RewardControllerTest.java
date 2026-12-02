@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -13,6 +16,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static ro.upb.traveler.admin.testsupport.AdminTestBeans.cityAdmin;
 import static ro.upb.traveler.admin.testsupport.AdminTestBeans.partner;
+import static ro.upb.traveler.admin.testsupport.AdminTestBeans.partnerAdmin;
+import static ro.upb.traveler.admin.testsupport.AdminTestBeans.partnerAdminB;
 import static ro.upb.traveler.admin.testsupport.AdminTestBeans.travelerAdmin;
 
 import java.util.List;
@@ -28,10 +33,12 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import ro.upb.traveler.admin.partner.Partner;
 import ro.upb.traveler.admin.partner.PartnerService;
 import ro.upb.traveler.admin.security.SecurityConfig;
+import ro.upb.traveler.admin.staff.StaffAccount;
 import ro.upb.traveler.admin.staff.StaffAccountService;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
 import ro.upb.traveler.admin.testsupport.InMemoryAuditLog;
 import ro.upb.traveler.admin.testsupport.InMemoryRewardStore;
+import ro.upb.traveler.admin.testsupport.InMemoryStaffAccountRepository;
 import ro.upb.traveler.admin.testsupport.InMemoryStaffRepository;
 
 @WebMvcTest(controllers = {RewardController.class, MyStoreController.class})
@@ -46,10 +53,16 @@ class RewardControllerTest {
 
   private static final String JSON = MediaType.APPLICATION_JSON_VALUE;
   private static final String REASON = "{\"reason\": \"The machine is broken\"}";
+  private static final String BODY =
+      """
+      {"title": "Free coffee", "description": "One coffee", "pointCost": 150,
+       "voucherValidDays": 30, "availableFrom": "2026-12-14T00:00:00Z"}
+      """;
 
   @Autowired private MockMvc mvc;
   @Autowired private InMemoryRewardStore store;
   @Autowired private InMemoryAuditLog audit;
+  @Autowired private InMemoryStaffAccountRepository accounts;
 
   private Partner mine;
   private Partner other;
@@ -58,25 +71,37 @@ class RewardControllerTest {
   void reset() {
     store.reset();
     audit.reset();
-    mine = store.addPartner(InMemoryStaffRepository.PARTNER.id(), "Cafe Mine");
-    other = store.addPartner(UUID.randomUUID(), "Cafe Other");
+    accounts.reset();
+    accounts.add(
+        new StaffAccount(
+            InMemoryStaffRepository.PARTNER_ADMIN.id(),
+            InMemoryStaffRepository.ISSUER,
+            "partner-admin-subject",
+            InMemoryStaffRepository.PARTNER_ADMIN.email(),
+            "partner_admin",
+            "active",
+            InMemoryStaffRepository.STORE_A,
+            java.time.Instant.parse("2026-12-01T10:00:00Z"),
+            null));
+    mine = store.addPartner(InMemoryStaffRepository.STORE_A, "Cafe Mine");
+    other = store.addPartner(InMemoryStaffRepository.STORE_B, "Cafe Other");
   }
 
-  private String create(String title, Partner... stores) throws Exception {
-    String ids =
-        String.join(",", java.util.Arrays.stream(stores).map(p -> "\"" + p.id() + "\"").toList());
+  /** Creates a reward through the endpoint as the partner admin of store A; returns its id. */
+  private String create(String title) throws Exception {
     mvc.perform(
-            post("/admin/rewards")
-                .with(travelerAdmin())
+            post("/admin/my-store/rewards")
+                .with(partnerAdmin())
                 .contentType(JSON)
                 .content(
                     """
                     {"title": "%s", "description": "A reward", "pointCost": 150,
-                     "voucherValidDays": 30, "partnerIds": [%s]}
+                     "voucherValidDays": 30}
                     """
-                        .formatted(title, ids)))
+                        .formatted(title)))
         .andExpect(status().isCreated());
     return store.rewardRepository.findAll(true).stream()
+        .map(s -> s.reward())
         .filter(r -> r.title().equals(title))
         .findFirst()
         .orElseThrow()
@@ -84,80 +109,170 @@ class RewardControllerTest {
         .toString();
   }
 
+  // ---- Traveler Administration: read only ----
+
   @Test
-  void onlyTravelerAdministrationMayManageRewardsAndSeeRemovals() throws Exception {
-    String id = create("Coffee", mine);
+  void travelerAdministrationHasNoWriteEndpointForRewards() throws Exception {
+    String id = create("Coffee");
+    UUID someId = UUID.fromString(id);
+
+    for (var request :
+        List.of(
+            post("/admin/rewards"),
+            put("/admin/rewards/" + id),
+            patch("/admin/rewards/" + id),
+            delete("/admin/rewards/" + id),
+            put("/admin/rewards/" + id + "/status"),
+            post("/admin/rewards/" + id + "/assignments"),
+            post("/admin/rewards/" + id + "/assignments/" + mine.id() + "/removal"))) {
+      mvc.perform(
+              request
+                  .with(travelerAdmin())
+                  .contentType(JSON)
+                  .content(
+                      "{\"title\": \"X\", \"description\": \"D\", \"pointCost\": 5,"
+                          + " \"voucherValidDays\": 5, \"reason\": \"The machine is broken\"}"))
+          .andExpect(status().isForbidden());
+    }
+    // The role that does the work cannot use the old endpoints either.
+    mvc.perform(post("/admin/rewards").with(partnerAdmin()).contentType(JSON).content(BODY))
+        .andExpect(status().isForbidden());
+
+    assertThat(store.rewardRepository.findAll(true)).hasSize(1);
+    assertThat(store.rewardRepository.findById(someId).orElseThrow().title()).isEqualTo("Coffee");
+    assertThat(audit.entries())
+        .extracting(InMemoryAuditLog.Entry::action)
+        .containsExactly("reward.create");
+  }
+
+  @Test
+  void onlyTravelerAdministrationReadsAllRewardsAndTheRemovals() throws Exception {
+    String id = create("Coffee");
     mvc.perform(get("/admin/rewards")).andExpect(status().isUnauthorized());
-    for (RequestPostProcessor who : List.of(partner(), cityAdmin())) {
+    for (RequestPostProcessor who : List.of(partner(), partnerAdmin(), cityAdmin())) {
       mvc.perform(get("/admin/rewards").with(who)).andExpect(status().isForbidden());
       mvc.perform(get("/admin/rewards/" + id).with(who)).andExpect(status().isForbidden());
-      mvc.perform(post("/admin/rewards").with(who).contentType(JSON).content("{}"))
+      mvc.perform(get("/admin/reward-removals").with(who)).andExpect(status().isForbidden());
+    }
+    mvc.perform(get("/admin/rewards").with(travelerAdmin())).andExpect(status().isOk());
+    mvc.perform(get("/admin/reward-removals").with(travelerAdmin())).andExpect(status().isOk());
+  }
+
+  @Test
+  void travelerAdministrationSeesEveryRewardWithItsStore() throws Exception {
+    String coffee = create("Coffee");
+    mvc.perform(
+            post("/admin/my-store/rewards").with(partnerAdminB()).contentType(JSON).content(BODY))
+        .andExpect(status().isCreated());
+
+    mvc.perform(get("/admin/rewards").with(travelerAdmin()))
+        .andExpect(jsonPath("$.items", hasSize(2)))
+        .andExpect(
+            jsonPath("$.items[*].storeName").value(containsInAnyOrder("Cafe Mine", "Cafe Other")))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + coffee + "')].partnerId")
+                .value(org.hamcrest.Matchers.contains(mine.id().toString())))
+        .andExpect(jsonPath("$.items[0].assignments").doesNotExist());
+    mvc.perform(get("/admin/rewards/" + coffee).with(travelerAdmin()))
+        .andExpect(jsonPath("$.title").value("Coffee"))
+        .andExpect(jsonPath("$.storeName").value("Cafe Mine"))
+        .andExpect(jsonPath("$.status").value("active"))
+        .andExpect(jsonPath("$.removalReason").value(nullValue()));
+    mvc.perform(get("/admin/rewards/" + UUID.randomUUID()).with(travelerAdmin()))
+        .andExpect(status().isNotFound());
+  }
+
+  // ---- the partner admin of a store ----
+
+  @Test
+  void onlyPartnerAdminsUseTheRewardEndpointsOfMyStore() throws Exception {
+    String id = create("Coffee");
+    mvc.perform(get("/admin/my-store/rewards")).andExpect(status().isUnauthorized());
+    for (RequestPostProcessor who : List.of(partner(), cityAdmin(), travelerAdmin())) {
+      mvc.perform(get("/admin/my-store/rewards").with(who)).andExpect(status().isForbidden());
+      mvc.perform(post("/admin/my-store/rewards").with(who).contentType(JSON).content(BODY))
           .andExpect(status().isForbidden());
-      mvc.perform(put("/admin/rewards/" + id).with(who).contentType(JSON).content("{}"))
+      mvc.perform(put("/admin/my-store/rewards/" + id).with(who).contentType(JSON).content(BODY))
           .andExpect(status().isForbidden());
       mvc.perform(
-              put("/admin/rewards/" + id + "/status")
-                  .with(who)
-                  .contentType(JSON)
-                  .content("{\"status\": \"deactivated\"}"))
-          .andExpect(status().isForbidden());
-      mvc.perform(
-              post("/admin/rewards/" + id + "/assignments")
-                  .with(who)
-                  .contentType(JSON)
-                  .content("{\"partnerIds\": [\"" + other.id() + "\"]}"))
-          .andExpect(status().isForbidden());
-      mvc.perform(
-              post("/admin/rewards/" + id + "/assignments/" + mine.id() + "/removal")
+              post("/admin/my-store/rewards/" + id + "/removal")
                   .with(who)
                   .contentType(JSON)
                   .content(REASON))
           .andExpect(status().isForbidden());
-      mvc.perform(get("/admin/reward-removals").with(who)).andExpect(status().isForbidden());
     }
-    mvc.perform(get("/admin/reward-removals").with(travelerAdmin())).andExpect(status().isOk());
     assertThat(store.rewardRepository.findAll(true)).hasSize(1);
     assertThat(store.rewardRepository.findById(UUID.fromString(id)).orElseThrow().active())
         .isTrue();
   }
 
   @Test
-  void createAnswers201WithTheRewardItsAssignmentsAndALocation() throws Exception {
+  void bothPartnerRolesSeeTheirStoreButOtherRolesDoNot() throws Exception {
+    mvc.perform(get("/admin/my-store")).andExpect(status().isUnauthorized());
+    for (RequestPostProcessor who : List.of(partner(), partnerAdmin())) {
+      mvc.perform(get("/admin/my-store").with(who))
+          .andExpect(jsonPath("$.id").value(mine.id().toString()))
+          .andExpect(jsonPath("$.storeName").value("Cafe Mine"));
+    }
+    for (RequestPostProcessor who : List.of(cityAdmin(), travelerAdmin())) {
+      mvc.perform(get("/admin/my-store").with(who)).andExpect(status().isForbidden());
+    }
+  }
+
+  @Test
+  void createAnswers201WithTheRewardOfTheOwnStoreAndALocation() throws Exception {
     mvc.perform(
-            post("/admin/rewards")
-                .with(travelerAdmin())
-                .contentType(JSON)
-                .content(
-                    """
-                    {"title": "Free coffee", "description": "One coffee", "pointCost": 150,
-                     "voucherValidDays": 30, "availableFrom": "2026-12-14T00:00:00Z",
-                     "partnerIds": ["%s", "%s"]}
-                    """
-                        .formatted(mine.id(), other.id())))
+            post("/admin/my-store/rewards").with(partnerAdmin()).contentType(JSON).content(BODY))
         .andExpect(status().isCreated())
         .andExpect(
             header()
                 .string(
                     "Location",
-                    endsWith("/admin/rewards/" + store.rewardRepository.findAll(true).get(0).id())))
+                    endsWith(
+                        "/admin/my-store/rewards/"
+                            + store.rewardRepository.findAll(true).get(0).reward().id())))
         .andExpect(jsonPath("$.title").value("Free coffee"))
-        .andExpect(jsonPath("$.status").value("active"))
+        .andExpect(jsonPath("$.rewardStatus").value("active"))
+        .andExpect(jsonPath("$.assignmentStatus").value("active"))
         .andExpect(jsonPath("$.pointCost").value(150))
         .andExpect(jsonPath("$.voucherValidDays").value(30))
-        .andExpect(jsonPath("$.availableFrom").value("2026-12-14T00:00:00Z"))
-        .andExpect(jsonPath("$.version").isNumber())
-        .andExpect(jsonPath("$.assignments", hasSize(2)))
-        .andExpect(jsonPath("$.assignments[0].storeName").value("Cafe Mine"))
-        .andExpect(jsonPath("$.assignments[0].status").value("active"))
-        .andExpect(jsonPath("$.assignments[0].partnerStatus").value("active"));
+        .andExpect(jsonPath("$.availableFrom").value("2026-12-14T00:00:00Z"));
+
+    Reward created = store.rewardRepository.findAll(true).get(0).reward();
+    assertThat(created.partnerId()).isEqualTo(mine.id());
     assertThat(audit.last().action()).isEqualTo("reward.create");
+    assertThat(audit.last().actorStaffId()).isEqualTo(InMemoryStaffRepository.PARTNER_ADMIN.id());
+    // It is in the next answer of the internal API, with exactly one location: the own store.
+    var changed = store.rewardRepository.findChangedSince(0);
+    assertThat(changed.rewards()).hasSize(1);
+    assertThat(changed.rewards().get(0).locations())
+        .extracting(RewardLocation::partnerId)
+        .containsExactly(mine.id());
+  }
+
+  @Test
+  void aStoreIdInTheBodyOrTheQueryIsIgnored() throws Exception {
+    mvc.perform(
+            post("/admin/my-store/rewards")
+                .param("partnerId", other.id().toString())
+                .with(partnerAdmin())
+                .contentType(JSON)
+                .content(
+                    "{\"title\": \"X\", \"description\": \"D\", \"pointCost\": 5,"
+                        + " \"voucherValidDays\": 5, \"partnerId\": \""
+                        + other.id()
+                        + "\"}"))
+        .andExpect(status().isCreated());
+
+    assertThat(store.rewardRepository.findAll(true).get(0).reward().partnerId())
+        .isEqualTo(mine.id());
   }
 
   @Test
   void invalidInputListsTheInvalidFields() throws Exception {
     mvc.perform(
-            post("/admin/rewards")
-                .with(travelerAdmin())
+            post("/admin/my-store/rewards")
+                .with(partnerAdmin())
                 .contentType(JSON)
                 .content(
                     """
@@ -170,148 +285,70 @@ class RewardControllerTest {
                 .value(
                     containsInAnyOrder("title", "description", "pointCost", "voucherValidDays")));
     mvc.perform(
-            post("/admin/rewards")
-                .with(travelerAdmin())
+            post("/admin/my-store/rewards")
+                .with(partnerAdmin())
                 .contentType(JSON)
                 .content(
                     """
                     {"title": "X", "description": "D", "pointCost": 5, "voucherValidDays": 5,
-                     "partnerIds": ["%s"]}
-                    """
-                        .formatted(UUID.randomUUID())))
-        .andExpect(status().isNotFound());
+                     "availableFrom": "2026-12-20T00:00:00Z", "availableUntil": "2026-12-10T00:00:00Z"}
+                    """))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].field").value("availableUntil"));
     assertThat(store.rewardRepository.findAll(true)).isEmpty();
   }
 
   @Test
-  void updateStatusAssignAndRemoveAsAdministrator() throws Exception {
-    String id = create("Coffee", mine);
+  void aPartnerAdminEditsItsOwnReward() throws Exception {
+    String id = create("Coffee");
 
     mvc.perform(
-            put("/admin/rewards/" + id)
-                .with(travelerAdmin())
+            put("/admin/my-store/rewards/" + id)
+                .with(partnerAdmin())
                 .contentType(JSON)
                 .content(
                     """
-                    {"title": "Coffee", "description": "A reward", "pointCost": 200, "voucherValidDays": 30}
+                    {"title": "Big coffee", "description": "A reward", "pointCost": 200,
+                     "voucherValidDays": 45}
                     """))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.pointCost").value(200));
-    mvc.perform(
-            post("/admin/rewards/" + id + "/assignments")
-                .with(travelerAdmin())
-                .contentType(JSON)
-                .content("{\"partnerIds\": [\"" + other.id() + "\"]}"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.assignments", hasSize(2)));
-    mvc.perform(
-            post("/admin/rewards/" + id + "/assignments")
-                .with(travelerAdmin())
-                .contentType(JSON)
-                .content("{\"partnerIds\": []}"))
-        .andExpect(status().isBadRequest());
-    mvc.perform(
-            post("/admin/rewards/" + id + "/assignments/" + other.id() + "/removal")
-                .with(travelerAdmin())
-                .contentType(JSON)
-                .content("{\"reason\": \"short\"}"))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.errors[0].field").value("reason"))
-        .andExpect(jsonPath("$.errors[0].message").value("must have at least 10 characters"));
-    mvc.perform(
-            post("/admin/rewards/" + id + "/assignments/" + other.id() + "/removal")
-                .with(travelerAdmin())
-                .contentType(JSON)
-                .content(REASON))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.assignments[1].status").value("removed"))
-        .andExpect(jsonPath("$.assignments[1].removalReason").value("The machine is broken"));
-    mvc.perform(
-            post("/admin/rewards/" + id + "/assignments/" + other.id() + "/removal")
-                .with(travelerAdmin())
-                .contentType(JSON)
-                .content(REASON))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("ALREADY_REMOVED"));
-    mvc.perform(
-            put("/admin/rewards/" + id + "/status")
-                .with(travelerAdmin())
-                .contentType(JSON)
-                .content("{\"status\": \"deactivated\"}"))
-        .andExpect(jsonPath("$.status").value("deactivated"));
-    mvc.perform(get("/admin/rewards").with(travelerAdmin()))
-        .andExpect(jsonPath("$.items", hasSize(0)));
-    mvc.perform(get("/admin/rewards").param("includeDeactivated", "true").with(travelerAdmin()))
-        .andExpect(jsonPath("$.items", hasSize(1)));
-    mvc.perform(get("/admin/rewards/" + UUID.randomUUID()).with(travelerAdmin()))
-        .andExpect(status().isNotFound());
+        .andExpect(jsonPath("$.title").value("Big coffee"))
+        .andExpect(jsonPath("$.pointCost").value(200))
+        .andExpect(jsonPath("$.voucherValidDays").value(45));
+    assertThat(audit.last().action()).isEqualTo("reward.update");
+    assertThat(audit.last().details()).containsKeys("title", "pointCost", "voucherValidDays");
   }
 
   @Test
-  void aDeactivatedStoreCannotBeAssignedAndTheAnswerHasItsCode() throws Exception {
-    String id = create("Coffee");
-    store.partnerRepository.updateStatus(other.id(), Partner.DEACTIVATED);
+  void aPartnerAdminDeactivatesItsRewardWithAReasonAndTheHistoryShowsIt() throws Exception {
+    String coffee = create("Coffee");
+    create("Tea");
 
-    mvc.perform(
-            post("/admin/rewards/" + id + "/assignments")
-                .with(travelerAdmin())
-                .contentType(JSON)
-                .content("{\"partnerIds\": [\"" + other.id() + "\"]}"))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("PARTNER_DEACTIVATED"));
-  }
-
-  @Test
-  void onlyPartnersUseMyStore() throws Exception {
-    String id = create("Coffee", mine);
-    mvc.perform(get("/admin/my-store")).andExpect(status().isUnauthorized());
-    for (RequestPostProcessor who : List.of(cityAdmin(), travelerAdmin())) {
-      mvc.perform(get("/admin/my-store").with(who)).andExpect(status().isForbidden());
-      mvc.perform(get("/admin/my-store/rewards").with(who)).andExpect(status().isForbidden());
-      mvc.perform(
-              post("/admin/my-store/rewards/" + id + "/removal")
-                  .with(who)
-                  .contentType(JSON)
-                  .content(REASON))
-          .andExpect(status().isForbidden());
-    }
-    assertThat(
-            store
-                .rewardRepository
-                .findAssignment(UUID.fromString(id), mine.id())
-                .orElseThrow()
-                .active())
-        .isTrue();
-  }
-
-  @Test
-  void aPartnerSeesAndRemovesRewardsOfItsOwnStore() throws Exception {
-    String coffee = create("Coffee", mine, other);
-    create("Only other", other);
-
-    mvc.perform(get("/admin/my-store").with(partner()))
-        .andExpect(jsonPath("$.id").value(mine.id().toString()))
-        .andExpect(jsonPath("$.storeName").value("Cafe Mine"));
-    mvc.perform(get("/admin/my-store/rewards").with(partner()))
-        .andExpect(jsonPath("$.items", hasSize(1)))
-        .andExpect(jsonPath("$.items[0].rewardId").value(coffee))
-        .andExpect(jsonPath("$.items[0].assignmentStatus").value("active"))
-        .andExpect(jsonPath("$.items[0].rewardStatus").value("active"));
+    mvc.perform(get("/admin/my-store/rewards").with(partnerAdmin()))
+        .andExpect(jsonPath("$.items", hasSize(2)));
     mvc.perform(
             post("/admin/my-store/rewards/" + coffee + "/removal")
-                .with(partner())
+                .with(partnerAdmin())
                 .contentType(JSON)
                 .content(REASON))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.rewardStatus").value("deactivated"))
         .andExpect(jsonPath("$.assignmentStatus").value("removed"))
         .andExpect(jsonPath("$.removalReason").value("The machine is broken"));
     mvc.perform(
             post("/admin/my-store/rewards/" + coffee + "/removal")
-                .with(partner())
+                .with(partnerAdmin())
                 .contentType(JSON)
                 .content(REASON))
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("ALREADY_REMOVED"));
+        .andExpect(jsonPath("$.code").value("REWARD_DEACTIVATED"));
+    mvc.perform(
+            put("/admin/my-store/rewards/" + coffee)
+                .with(partnerAdmin())
+                .contentType(JSON)
+                .content(BODY))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("REWARD_DEACTIVATED"));
 
     mvc.perform(get("/admin/reward-removals").with(travelerAdmin()))
         .andExpect(jsonPath("$.items", hasSize(1)))
@@ -320,79 +357,117 @@ class RewardControllerTest {
         .andExpect(jsonPath("$.items[0].reason").value("The machine is broken"))
         .andExpect(
             jsonPath("$.items[0].removedBy.id")
-                .value(InMemoryStaffRepository.PARTNER.id().toString()));
-    mvc.perform(
-            get("/admin/reward-removals")
-                .param("partnerId", other.id().toString())
-                .with(travelerAdmin()))
-        .andExpect(jsonPath("$.items", hasSize(0)));
-    // The other store still offers it.
-    assertThat(
-            store
-                .rewardRepository
-                .findAssignment(UUID.fromString(coffee), other.id())
-                .orElseThrow()
-                .active())
-        .isTrue();
+                .value(InMemoryStaffRepository.PARTNER_ADMIN.id().toString()))
+        .andExpect(jsonPath("$.items[0].removedBy.role").value("partner_admin"));
+    mvc.perform(get("/admin/rewards").with(travelerAdmin()))
+        .andExpect(jsonPath("$.items", hasSize(1)));
+    mvc.perform(get("/admin/rewards").param("includeDeactivated", "true").with(travelerAdmin()))
+        .andExpect(jsonPath("$.items", hasSize(2)))
+        .andExpect(
+            jsonPath("$.items[?(@.id == '" + coffee + "')].removalReason")
+                .value(org.hamcrest.Matchers.contains("The machine is broken")));
+    // Gone from the marketplace: no location, status deactivated.
+    var changed = store.rewardRepository.findChangedSince(0);
+    assertThat(changed.rewards().stream().filter(r -> r.reward().id().toString().equals(coffee)))
+        .singleElement()
+        .satisfies(r -> {
+          assertThat(r.reward().active()).isFalse();
+          assertThat(r.locations()).isEmpty();
+        });
   }
 
   @Test
-  void aPartnerGets404ForARewardOfAnotherStoreAndNothingChanges() throws Exception {
-    String onlyOther = create("Only other", other);
+  void aPartnerAdminGets404ForARewardOfAnotherStoreAndNothingChanges() throws Exception {
+    mvc.perform(
+            post("/admin/my-store/rewards").with(partnerAdminB()).contentType(JSON).content(BODY))
+        .andExpect(status().isCreated());
+    String onlyOther = store.rewardRepository.findAll(true).get(0).reward().id().toString();
+    audit.reset();
 
     mvc.perform(
             post("/admin/my-store/rewards/" + onlyOther + "/removal")
-                .with(partner())
+                .with(partnerAdmin())
                 .contentType(JSON)
                 .content(REASON))
         .andExpect(status().isNotFound());
     mvc.perform(
+            put("/admin/my-store/rewards/" + onlyOther)
+                .with(partnerAdmin())
+                .contentType(JSON)
+                .content(BODY))
+        .andExpect(status().isNotFound());
+    mvc.perform(
             post("/admin/my-store/rewards/" + UUID.randomUUID() + "/removal")
-                .with(partner())
+                .with(partnerAdmin())
                 .contentType(JSON)
                 .content(REASON))
         .andExpect(status().isNotFound());
-    assertThat(
-            store
-                .rewardRepository
-                .findAssignment(UUID.fromString(onlyOther), other.id())
-                .orElseThrow()
-                .active())
+    mvc.perform(get("/admin/my-store/rewards").with(partnerAdmin()))
+        .andExpect(jsonPath("$.items", hasSize(0)));
+
+    assertThat(store.rewardRepository.findById(UUID.fromString(onlyOther)).orElseThrow().active())
         .isTrue();
-    assertThat(audit.entries())
-        .extracting(InMemoryAuditLog.Entry::action)
-        .containsExactly("reward.create");
+    assertThat(audit.entries()).isEmpty();
   }
 
   @Test
-  void theRemovalReasonIsRequiredAndAtLeastTenCharacters() throws Exception {
-    String coffee = create("Coffee", mine);
+  void aDeactivatedStoreCannotCreateEditOrDeactivate() throws Exception {
+    String coffee = create("Coffee");
+    store.partnerRepository.updateStatus(mine.id(), Partner.DEACTIVATED);
+
+    mvc.perform(
+            post("/admin/my-store/rewards").with(partnerAdmin()).contentType(JSON).content(BODY))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("STORE_DEACTIVATED"));
+    mvc.perform(
+            put("/admin/my-store/rewards/" + coffee)
+                .with(partnerAdmin())
+                .contentType(JSON)
+                .content(BODY))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("STORE_DEACTIVATED"));
+    mvc.perform(
+            post("/admin/my-store/rewards/" + coffee + "/removal")
+                .with(partnerAdmin())
+                .contentType(JSON)
+                .content(REASON))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("STORE_DEACTIVATED"));
+  }
+
+  @Test
+  void theRemovalReasonIsRequiredAndAtLeastTenCharactersAfterTrimming() throws Exception {
+    String coffee = create("Coffee");
 
     for (String body :
         List.of(
             "{}",
             "{\"reason\": null}",
             "{\"reason\": \"too short\"}",
-            "{\"reason\": \"          \"}")) {
+            "{\"reason\": \"          \"}",
+            "{\"reason\": \"   123456789   \"}")) {
       mvc.perform(
               post("/admin/my-store/rewards/" + coffee + "/removal")
-                  .with(partner())
+                  .with(partnerAdmin())
                   .contentType(JSON)
                   .content(body))
           .andExpect(status().isBadRequest());
     }
     mvc.perform(
             post("/admin/my-store/rewards/" + coffee + "/removal")
-                .with(partner())
+                .with(partnerAdmin())
                 .contentType(JSON)
                 .content("{\"reason\": \"" + "x".repeat(1001) + "\"}"))
         .andExpect(status().isBadRequest());
-    assertThat(
-            store
-                .rewardRepository
-                .findAssignment(UUID.fromString(coffee), mine.id())
-                .orElseThrow()
-                .active())
+    assertThat(store.rewardRepository.findById(UUID.fromString(coffee)).orElseThrow().active())
         .isTrue();
+
+    mvc.perform(
+            post("/admin/my-store/rewards/" + coffee + "/removal")
+                .with(partnerAdmin())
+                .contentType(JSON)
+                .content("{\"reason\": \"  1234567890  \"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.removalReason").value("1234567890"));
   }
 }

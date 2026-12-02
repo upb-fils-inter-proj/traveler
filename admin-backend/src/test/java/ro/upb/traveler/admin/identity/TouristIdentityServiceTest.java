@@ -76,11 +76,15 @@ class TouristIdentityServiceTest {
     authentik.addToGroup(admin.pk(), "traveler-administrators");
     AuthentikUser partner = authentik.seedInPath("partner@example.ro", "users");
     authentik.addToGroup(partner.pk(), "traveler-partners");
+    AuthentikUser partnerAdmin = authentik.seedInPath("partner-admin@example.ro", "users");
+    authentik.addToGroup(partnerAdmin.pk(), "traveler-partner-admins");
 
     assertThatThrownBy(() -> service.delete(admin.uuid())).isInstanceOf(NotATouristException.class);
     assertThatThrownBy(() -> service.delete(partner.uuid()))
         .isInstanceOf(NotATouristException.class);
-    assertThat(authentik.userCount()).isEqualTo(2);
+    assertThatThrownBy(() -> service.delete(partnerAdmin.uuid()))
+        .isInstanceOf(NotATouristException.class);
+    assertThat(authentik.userCount()).isEqualTo(3);
   }
 
   @Test
