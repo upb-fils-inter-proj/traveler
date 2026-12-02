@@ -187,6 +187,83 @@ docker compose --env-file /opt/traveler/.env exec authentik-worker \
   ak apply_blueprint custom/traveler.yaml
 ```
 
+### Google sign-in
+
+Tourists sign in to the Traveler app with their Google account. Nothing is
+created in advance: authentik makes a user the first time a Google account signs
+in. The blueprint [`authentik/blueprints/google-source.yaml`](authentik/blueprints/google-source.yaml)
+defines the Google source, its two flows and the sign-in page of the Traveler app;
+`traveler.yaml` applies it first. It is a normal authorization code flow, and
+authentik sends a PKCE challenge (S256) to Google too.
+
+**Google Cloud Console** (https://console.cloud.google.com, a project of the team):
+
+1. *APIs & Services > OAuth consent screen*: user type External, app name and
+   support email, and the scopes `openid`, `email` and `profile` (none sensitive).
+   In *Testing* mode only the listed test users can sign in (add every tester);
+   to let everybody in, publish the app (*Publish app*). Verification is not
+   needed for these three scopes.
+2. *APIs & Services > Credentials > Create credentials > OAuth client ID*, type
+   **Web application**.
+   - Authorized JavaScript origin: the authentik base URL, for example
+     `https://traveller-auth.lucasain.dev` (no trailing slash).
+   - Authorized redirect URI: `<authentik base URL>/source/oauth/callback/google/`,
+     for example `https://traveller-auth.lucasain.dev/source/oauth/callback/google/`.
+     The source slug is `google` and must not change, or the URI changes with it.
+3. Copy the client ID and the client secret.
+
+**Settings.** Put them in `/opt/traveler/.env` before this reaches `main`, because
+compose stops with `Set TRAVELER_GOOGLE_CLIENT_ID in .env` otherwise:
+
+| Variable | Value |
+| --- | --- |
+| `TRAVELER_GOOGLE_CLIENT_ID` | the client ID (`...apps.googleusercontent.com`) |
+| `TRAVELER_GOOGLE_CLIENT_SECRET` | the client secret |
+
+Both go to `authentik-server` and `authentik-worker`; the worker applies the
+blueprint. After changing them, apply it by hand (the file did not change):
+
+```bash
+docker compose --env-file /opt/traveler/.env exec authentik-worker \
+  ak apply_blueprint custom/google-source.yaml
+```
+
+**What a Google tourist gets.** A new authentik user with the username
+`google-<Google user ID>`, the name and email from Google, type *external*, path
+`users/traveler-tourists`, no group and **no password** (the password hash stays empty, so no
+password can ever match; a tourist never creates one). The user is found again by Google's user ID, so changing the email at
+Google changes nothing here.
+
+**Matching mode.** The source uses *identifier* matching: only Google's own
+user ID links a Google login to an authentik user. It never matches by email or
+username. Otherwise anyone who can get a Google account with a staff member's
+email address (or an unverified one) would sign in as that staff member, the
+administrators included. A Google user whose email equals a staff email gets a
+separate user, with no staff group and no `staff_users` row. Do not change the
+mode to `email_link` or `username_link`.
+
+**Where the Google button appears.** The Traveler app provider has its own
+sign-in flow, `traveler-app-authentication` (identification with the Google
+button, password, an optional second factor, login). The Traveler admin provider
+does not have one, so it keeps the brand's default flow, which shows no Google
+button: staff sign in with the password and, for administrators, the second
+factor, exactly as before. To check it, open
+`https://<authentik host>/api/v3/flows/executor/traveler-app-authentication/` (lists
+`Google` under `sources`) and `.../default-authentication-flow/` (no sources).
+
+**A Google tourist cannot use the admin web app.** The admin backend accepts a
+token only if its `iss` and `sub` match an active row of `staff_users`
+(`StaffAuthenticationFilter`); any other token has no role and every `/admin`
+request answers 403. Google users have no such row, and the admin web app only
+creates rows through staff management.
+
+**Production: Google only.** The password field of the Traveler app sign-in is
+there for the test tourist (`traveler-test-tourist`). In production, delete
+`test-users.yaml` and, in `google-source.yaml`, remove the `traveler-app-password`
+stage binding (order 20) and set `user_fields: []` on `traveler-app-identification`,
+so the page shows only the Google button. The Traveler app sign-in then has no
+password at all.
+
 ### Service clients (calls between the backends)
 
 The same blueprint creates two confidential OAuth2 providers with the
@@ -296,11 +373,12 @@ The passwords come from `TEST_TOURIST_PASSWORD`, `TEST_PARTNER_PASSWORD`,
 `TEST_CITY_ADMIN_PASSWORD` and `TEST_TRAVELER_ADMIN_PASSWORD` in `.env`. The
 blueprint sets them each time it is applied, so a changed value takes effect
 after `ak apply_blueprint custom/test-users.yaml`. Sign in with the username on
-the standard authentik login page (the applications use authentik's default
-authentication flow). The test city admin and traveler admin must set up an
+the authentik login page (staff on the default flow, the test tourist on the sign-in
+page of the Traveler app, see "Google sign-in"). The test city admin and traveler admin must set up an
 authenticator app at their first Traveler admin sign-in (see "Staff accounts
-and two-factor authentication"). Tourists use these accounts
-until Google sign-in (EN-04.2) is set up. **Do not deploy this file to
+and two-factor authentication"). The test tourist keeps its password so that
+the mobile app can be tried without a Google account; real tourists sign in with
+Google only (see "Google sign-in"). **Do not deploy this file to
 production:** delete it from the blueprints folder and remove the `TEST_*_PASSWORD`
 lines from `compose.yaml` there.
 
