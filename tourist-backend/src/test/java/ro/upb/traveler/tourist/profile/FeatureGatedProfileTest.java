@@ -169,6 +169,13 @@ class FeatureGatedProfileTest {
         .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
         .andExpect(jsonPath("$.errors[0].code").value("PHONE_INVALID"));
 
+    doThrow(new ro.upb.traveler.tourist.sms.SmsRejectedException.NotReachable("21608"))
+        .when(verification)
+        .sendCode(any(), any());
+    mvc.perform(asUser(post("/me/phone/send-code")).content(SEND))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errors[0].code").value("PHONE_NOT_REACHABLE"));
+
     doThrow(new ro.upb.traveler.tourist.sms.SmsRejectedException.TooManyRequests("60203"))
         .when(verification)
         .sendCode(any(), any());

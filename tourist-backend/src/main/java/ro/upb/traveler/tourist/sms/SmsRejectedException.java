@@ -19,6 +19,16 @@ public abstract class SmsRejectedException extends RuntimeException {
     }
   }
 
+  /**
+   * The provider cannot send to this number: a trial account and an unverified number, a number
+   * that cannot receive SMS, a destination blocked by geo permissions or fraud protection.
+   */
+  public static class NotReachable extends SmsRejectedException {
+    public NotReachable(String message) {
+      super(message);
+    }
+  }
+
   /** The provider's own limit for codes to one number is reached. */
   public static class TooManyRequests extends SmsRejectedException {
     public TooManyRequests(String message) {

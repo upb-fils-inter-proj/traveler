@@ -164,6 +164,37 @@ class TwilioVerifyClientTest {
   }
 
   @Test
+  void numbersTwilioCannotReachAreRejectedNotFailed() {
+    answerSend(HttpStatus.BAD_REQUEST, error(21608, "Unverified number, trial account", 400));
+    answerSend(HttpStatus.FORBIDDEN, error(60410, "Delivery attempt blocked", 403));
+    answerSend(HttpStatus.FORBIDDEN, error(60605, "Geo permissions", 403));
+    answerSend(HttpStatus.BAD_REQUEST, error(12345, "Something new", 400));
+    answerSend(HttpStatus.BAD_REQUEST, error(21211, "Invalid 'To'", 400));
+    answerSend(HttpStatus.BAD_REQUEST, error(21614, "Not a mobile number", 400));
+    for (int i = 0; i < 4; i++) {
+      assertThatThrownBy(() -> resilient.sendCode(PHONE))
+          .isInstanceOf(SmsRejectedException.NotReachable.class);
+    }
+    assertThatThrownBy(() -> resilient.sendCode(PHONE))
+        .isInstanceOf(SmsRejectedException.InvalidPhone.class);
+    assertThatThrownBy(() -> resilient.sendCode(PHONE))
+        .isInstanceOf(SmsRejectedException.InvalidPhone.class);
+    assertThat(breaker.getMetrics().getNumberOfFailedCalls()).isZero();
+  }
+
+  @Test
+  void badCredentialsAreFailures() {
+    answerSend(HttpStatus.UNAUTHORIZED, error(20003, "Authenticate", 401));
+    answerSend(HttpStatus.FORBIDDEN, error(20403, "Permission denied", 403));
+    answerSend(HttpStatus.NOT_FOUND, error(20404, "Service not found", 404));
+    for (int i = 0; i < 3; i++) {
+      assertThatThrownBy(() -> resilient.sendCode(PHONE))
+          .isInstanceOf(SmsUnavailableException.class);
+    }
+    assertThat(breaker.getMetrics().getNumberOfFailedCalls()).isEqualTo(3);
+  }
+
+  @Test
   void serverErrorsAndConnectionErrorsAreFailures() {
     answerSend(HttpStatus.INTERNAL_SERVER_ERROR, "{}");
     answerSend(HttpStatus.UNAUTHORIZED, error(20003, "Authenticate", 401));

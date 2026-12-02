@@ -265,8 +265,9 @@ How Twilio answers map:
 | check 404 (expired, used or never sent), `expired`, `canceled` | `EXPIRED` |
 | check 429, error 60202, or `max_attempts_reached` | `TOO_MANY_ATTEMPTS` |
 | send 429 or error 60203 | 429 `RATE_LIMITED`, `Retry-After: 600` |
-| 400 error 60200 about `To`, 403 error 60205 (landline) | 400 `VALIDATION_FAILED`, `PHONE_INVALID` |
-| timeout, connection error, 5xx, 401/403 (bad key), 404 on send (bad service), unknown answer | failure: counts for the breaker, 503 `FEATURE_UNAVAILABLE` |
+| 400 error 60200 about `To`, 21211, 21614, 403 error 60205 (landline) | 400 `VALIDATION_FAILED`, field `phone` code `PHONE_INVALID` |
+| on send: 21608 (trial account, unverified number), 60410 (fraud guard block), 60605 (geo permission), any other 4xx except those of the last row | 400 `VALIDATION_FAILED`, field `phone` code `PHONE_NOT_REACHABLE` (not a breaker failure, so a few such tries never switch the profile feature off) |
+| timeout, connection error, 5xx, 401, 403 permission errors (20403), 404 on send (bad service), unknown answer | failure: counts for the breaker, 503 `FEATURE_UNAVAILABLE` |
 
 Only the last row counts for the circuit breaker. Cost: Twilio bills each
 successful verification plus the SMS itself; every code sent costs money, so

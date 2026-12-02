@@ -84,6 +84,11 @@ class ProfileController {
     return apiError(ApiException.invalidPhone());
   }
 
+  @ExceptionHandler(SmsRejectedException.NotReachable.class)
+  ResponseEntity<ProblemDetail> providerCannotReachPhone() {
+    return apiError(ApiException.phoneNotReachable());
+  }
+
   /** The provider's own limit for one number; Twilio does not say when it ends. */
   @ExceptionHandler(SmsRejectedException.TooManyRequests.class)
   ResponseEntity<ProblemDetail> providerRateLimited() {

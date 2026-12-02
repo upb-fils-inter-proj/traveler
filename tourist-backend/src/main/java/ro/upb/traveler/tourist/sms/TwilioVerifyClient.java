@@ -24,8 +24,11 @@ import org.springframework.web.client.RestClient;
  *   <li>check, HTTP 404 (verification expired, used, or never sent): EXPIRED
  *   <li>HTTP 429 or error 60202 on check: TOO_MANY_ATTEMPTS
  *   <li>HTTP 429 or error 60203 on send: {@link SmsRejectedException.TooManyRequests}
- *   <li>HTTP 400 error 60200 about {@code To}, or 403 error 60205 (landline): {@link
- *       SmsRejectedException.InvalidPhone}
+ *   <li>HTTP 400 error 60200 about {@code To}, errors 21211 and 21614, or 403 error 60205
+ *       (landline): {@link SmsRejectedException.InvalidPhone}
+ *   <li>on send, any other 4xx except 401, 404 and permission 403s (21608 trial account and
+ *       unverified number, 60410 and 60605 blocked destination, unknown 400): {@link
+ *       SmsRejectedException.NotReachable}
  *   <li>HTTP 400 error 60200 about {@code Code} (not 4 to 10 characters): INVALID
  *   <li>timeouts, connection errors, 5xx, and anything else (wrong credentials, wrong service): an
  *       exception, which counts as a failure
@@ -37,6 +40,11 @@ public class TwilioVerifyClient implements SmsVerificationClient {
   static final int MAX_CHECK_ATTEMPTS = 60202;
   static final int MAX_SEND_ATTEMPTS = 60203;
   static final int LANDLINE = 60205;
+  static final int INVALID_TO = 21211;
+  static final int NOT_MOBILE = 21614;
+  static final int TRIAL_UNVERIFIED = 21608;
+  static final int DELIVERY_BLOCKED = 60410;
+  static final int GEO_PERMISSION = 60605;
 
   private static final Logger log = LoggerFactory.getLogger(TwilioVerifyClient.class);
   private static final ObjectMapper JSON = new ObjectMapper();
@@ -64,6 +72,10 @@ public class TwilioVerifyClient implements SmsVerificationClient {
     }
     if (isInvalidPhone(answer)) {
       throw new SmsRejectedException.InvalidPhone("Twilio does not accept this phone number");
+    }
+    if (isNumberProblem(answer)) {
+      throw new SmsRejectedException.NotReachable(
+          "Twilio cannot send to this number (error " + answer.errorCode() + ")");
     }
     throw failure("send", answer);
   }
@@ -103,9 +115,33 @@ public class TwilioVerifyClient implements SmsVerificationClient {
     if (answer.status() == 403 && answer.errorCode() == LANDLINE) {
       return true;
     }
+    if (answer.errorCode() == INVALID_TO || answer.errorCode() == NOT_MOBILE) {
+      return true;
+    }
     return answer.status() == 400
         && answer.errorCode() == INVALID_PARAMETER
         && answer.body().path("message").asText("").contains("To");
+  }
+
+  /**
+   * On send, any other 4xx is about the request (this number), not about Twilio or our setup: a
+   * trial account and an unverified number (21608), a blocked destination (60410 fraud guard, 60605
+   * geo permission), or an error we do not know. Not counted for the breaker, or a few tries with
+   * such numbers would switch the profile feature off. Not these: 401 (bad key), 404 (no such
+   * service) and the permission errors of 403 (20403, or a 403 without a code), which mean our
+   * configuration is wrong and must count.
+   */
+  private static boolean isNumberProblem(Answer answer) {
+    int status = answer.status();
+    if (status < 400 || status >= 500 || status == 401 || status == 404) {
+      return false;
+    }
+    if (status == 403) {
+      return answer.errorCode() == TRIAL_UNVERIFIED
+          || answer.errorCode() == DELIVERY_BLOCKED
+          || answer.errorCode() == GEO_PERMISSION;
+    }
+    return true;
   }
 
   private Answer post(String resource, MultiValueMap<String, String> form) {
