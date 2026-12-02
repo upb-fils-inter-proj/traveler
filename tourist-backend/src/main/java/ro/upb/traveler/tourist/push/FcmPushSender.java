@@ -31,10 +31,13 @@ import java.util.Map;
  *
  * <p>The message has a {@code notification} (title and body, so the system shows it even when the
  * app is in the background or the phone is locked), the {@code data} of the app and high priority
- * on Android and in APNs. Selected with {@code traveler.push.provider=fcm}; not used without
+ * on Android (in the {@code safety_alerts} channel of the app) and in APNs. Selected with {@code traveler.push.provider=fcm}; not used without
  * credentials (see {@link PushConfig}). Neither the key nor the device tokens are ever logged.
  */
 public class FcmPushSender implements PushSender {
+
+  /** The notification channel of the Android app ("Safety alerts"), created by the app at start. */
+  static final String ANDROID_CHANNEL_ID = "safety_alerts";
 
   static final String SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
   static final String DEFAULT_BASE_URL = "https://fcm.googleapis.com";
@@ -146,7 +149,9 @@ public class FcmPushSender implements PushSender {
     for (Map.Entry<String, String> e : message.data().entrySet()) {
       data.put(e.getKey(), e.getValue());
     }
-    m.putObject("android").put("priority", "high");
+    ObjectNode android = m.putObject("android");
+    android.put("priority", "high");
+    android.putObject("notification").put("channel_id", ANDROID_CHANNEL_ID);
     ObjectNode apns = m.putObject("apns");
     apns.putObject("headers").put("apns-priority", "10");
     apns.putObject("payload").putObject("aps").put("sound", "default");
