@@ -130,6 +130,7 @@ class FcmPushSenderTest {
     assertThat(m.at("/data/attractionId").asText())
         .isEqualTo("6ba7b810-9dad-11d1-80b4-00c04fd430c8");
     assertThat(m.at("/android/priority").asText()).isEqualTo("high");
+    assertThat(m.at("/android/notification/channel_id").asText()).isEqualTo("safety_alerts");
     assertThat(m.at("/apns/headers/apns-priority").asText()).isEqualTo("10");
   }
 
