@@ -732,4 +732,7 @@ the result:
 
 - Android (Linux): `assembleDebug`, `allTests` and `lint`.
 - iOS (macOS): links the shared framework for the simulator and builds
-  `iosApp` with `xcodebuild`, without code signing.
+  `iosApp` with `xcodebuild`, without code signing. **Paused on pull requests and pushes**
+  because the macOS runner is slow and there is no iOS release yet; start it by hand from the
+  Actions tab (workflow "Mobile", "Run workflow") after changing iOS code. The Android job still
+  runs on every change.
