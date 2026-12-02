@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import ro.upb.traveler.admin.attraction.AttractionService;
 import ro.upb.traveler.admin.attraction.DangerService;
+import ro.upb.traveler.admin.identity.TouristIdentityService;
 import ro.upb.traveler.admin.inbox.InboxService;
 import ro.upb.traveler.admin.partner.PartnerService;
 import ro.upb.traveler.admin.reward.RewardService;
@@ -59,6 +60,7 @@ import ro.upb.traveler.admin.voucher.VoucherRedemptionService;
   InboxService.class,
   StatisticsService.class,
   TouristService.class,
+  TouristIdentityService.class,
   FeatureAdminService.class,
   AdminTestBeans.class
 })
