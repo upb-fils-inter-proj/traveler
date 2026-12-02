@@ -11,6 +11,8 @@ on:
     paths:
       - "mobile/**"
       - ".github/workflows/mobile.yml"
+  # Starts the workflow by hand (Actions tab, "Run workflow"); the only way the iOS build runs for now.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -60,6 +62,9 @@ jobs:
 
   ios:
     name: iOS build (simulator)
+    # Paused on pull requests and pushes: the macOS runner takes a long time and there is no iOS
+    # release yet (no Apple developer account). Run it by hand with "Run workflow" when iOS code changes.
+    if: github.event_name == 'workflow_dispatch'
     # The Kotlin/Native iOS targets and Xcode only run on macOS. The simulator on Apple silicon
     # needs the arm64 runner, which macos-latest is.
     runs-on: macos-latest

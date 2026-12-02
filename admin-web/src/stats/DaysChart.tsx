@@ -41,7 +41,7 @@ export default function DaysChart({ days, from, to }: DaysChartProps) {
             type="monotone"
             dataKey="claims"
             name={t('stats.totals.claims')}
-            stroke="#1d4ed8"
+            stroke="#3f3170"
             strokeWidth={2}
             dot={false}
           />
@@ -49,7 +49,7 @@ export default function DaysChart({ days, from, to }: DaysChartProps) {
             type="monotone"
             dataKey="routeInclusions"
             name={t('stats.totals.routeInclusions')}
-            stroke="#b45309"
+            stroke="#a85a00"
             strokeWidth={2}
             strokeDasharray="6 3"
             dot={false}
@@ -58,7 +58,7 @@ export default function DaysChart({ days, from, to }: DaysChartProps) {
             type="monotone"
             dataKey="redemptions"
             name={t('stats.totals.redemptions')}
-            stroke="#047857"
+            stroke="#1f7a4d"
             strokeWidth={2}
             strokeDasharray="2 2"
             dot={false}

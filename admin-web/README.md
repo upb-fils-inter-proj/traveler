@@ -275,3 +275,24 @@ Run these from `admin-web/`.
 
 `.github/workflows/admin-web.yml` runs `npm ci`, lint, typecheck, test and build
 on every pull request and on pushes to `main` that touch `admin-web/`.
+
+## Look: theme, fonts, logo
+
+The app follows the Traveler look shared with the mobile app and the authentik
+sign-in pages (palette and logo sources in [`../branding/`](../branding)),
+based on the Alacrity Education design.
+
+- Colours, radii and fonts are CSS variables at the top of `src/styles.css`
+  (`--primary`, `--ink`, `--base-100` ... `--error`, `--radius-field`,
+  `--radius-box`). Use the variables in new styles, not hex values. Controls are
+  near-square (0.125 rem), cards and dialogs use 1 rem, and there are no shadows.
+- Lexend (text) and Lexend Deca (headings) are self-hosted through the
+  `@fontsource-variable/lexend` and `@fontsource-variable/lexend-deca` packages
+  (SIL Open Font License 1.1), so the app loads no font from a third party.
+- The header and the login page show `public/traveler-logo.svg`, the favicon is
+  `public/favicon.svg` (the mark). Both are copies of the files in `branding/`.
+- Contrast (WCAG AA): ink on the surfaces 14 to 18:1, muted text 6 to 7:1, white
+  on the brand violet 11:1 (hover 14:1), white on the error red 6.5:1, links and
+  active menu items (violet on the light tint) 9.5:1, success green 5.2:1,
+  warning text 4.9:1 on the page background. The accent #6550A3 (6.3:1) is for
+  large text and decoration only. Input borders use the muted ink (7:1).

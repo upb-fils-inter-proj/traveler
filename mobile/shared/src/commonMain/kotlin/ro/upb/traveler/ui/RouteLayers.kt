@@ -25,9 +25,9 @@ import ro.upb.traveler.route.ActiveRoute
 
 /** Colours of the route. The line and the badges of the stops still to visit share one colour, visited stops are green. */
 object RouteColors {
-    val Line = Color(0xFF6A1B9A)
+    val Line = Color(0xFF6550A3)
     val Casing = Color(0xFFFFFFFF)
-    val Claimed = Color(0xFF2E7D32)
+    val Claimed = Color(0xFF1F7A4D)
     val BadgeText = Color(0xFFFFFFFF)
 }
 

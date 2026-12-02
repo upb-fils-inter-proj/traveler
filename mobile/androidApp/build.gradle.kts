@@ -6,8 +6,18 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+// Firebase Cloud Messaging (push). The google-services.json of the Firebase project is not in the repository: without
+// it the plugin is not applied, Firebase stays uninitialised and the app uses NoPushRegistrar, so the build and the
+// app work as before (CI, other developers). With the file in this folder the plugin reads it and the app registers
+// for push. See "Push notifications" in the README.
+if (file("google-services.json").exists()) {
+    pluginManager.apply(libs.plugins.googleServices.get().pluginId)
+}
+
 dependencies {
     implementation(projects.shared)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
     implementation(libs.androidx.activity.compose)
     implementation(libs.compose.foundation)
 }
