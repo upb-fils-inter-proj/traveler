@@ -14,7 +14,7 @@ export default function AppLayout() {
     <FeatureFlagsProvider>
       <div className="app-layout">
         <header className="app-header">
-          <span className="app-name">{t('app.name')}</span>
+          <img className="app-logo" src="/traveler-logo.svg" alt={t('app.name')} />
           <div className="app-header-actions">
             <LanguageSwitcher />
             <UserInfo />

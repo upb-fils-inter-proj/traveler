@@ -36,7 +36,7 @@ export interface LocationMapProps {
   className?: string
 }
 
-const DANGER_STYLE = { color: '#b42318', fillColor: '#b42318', fillOpacity: 0.2, weight: 2 }
+const DANGER_STYLE = { color: '#b3261e', fillColor: '#b3261e', fillOpacity: 0.2, weight: 2 }
 
 function ClickToPlace({ onChange }: Pick<LocationMapProps, 'onChange'>) {
   useMapEvents({

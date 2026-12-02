@@ -24,11 +24,11 @@ import ro.upb.traveler.map.GeoPoint
 
 /** Colours of the markers. Unclaimed places are hollow rings, the others are solid, so the kinds differ by more than colour. */
 object MapColors {
-    val Unclaimed = Color(0xFF1565C0)
-    val Claimed = Color(0xFF2E7D32)
+    val Unclaimed = Color(0xFF3F3170)
+    val Claimed = Color(0xFF1F7A4D)
     val Closed = Color(0xFF757575)
-    val Danger = Color(0xFFD32F2F)
-    val Highlighted = Color(0xFFFF8F00)
+    val Danger = Color(0xFFB3261E)
+    val Highlighted = Color(0xFFA85A00)
     val White = Color(0xFFFFFFFF)
 
     fun of(kind: MarkerKind): Color = when (kind) {

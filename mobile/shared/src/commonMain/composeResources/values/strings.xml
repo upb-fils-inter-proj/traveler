@@ -272,4 +272,8 @@
     <string name="cancel_deletion_working">Se anulează…</string>
     <string name="cancel_deletion_done">Ștergerea contului a fost anulată. Autentifică-te din nou.</string>
     <string name="cancel_deletion_no_internet">Nu ai conexiune la internet. Încearcă din nou.</string>
+    <string name="push_prompt_title">Vrei să primești alerte?</string>
+    <string name="push_prompt_body">Dacă o atracție de pe traseul tău devine periculoasă, îți putem trimite o notificare, chiar dacă aplicația nu este deschisă. Poți folosi aplicația și fără.</string>
+    <string name="push_prompt_allow">Permite</string>
+    <string name="push_prompt_not_now">Nu acum</string>
 </resources>
