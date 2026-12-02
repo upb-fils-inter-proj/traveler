@@ -48,5 +48,10 @@ Lexend and Lexend Deca are by the Lexend Project Authors and licensed under the
 SIL Open Font License 1.1 (<https://openfontlicense.org>). Embedding them in
 apps and in the logo outlines is allowed. The admin web app bundles them through
 the `@fontsource-variable` packages and the mobile app as compose resources;
-the licence text is in `mobile/shared/src/commonMain/composeResources/font/OFL.txt`.
+the licence text is in [`OFL.txt`](OFL.txt).
 The logo files are Traveler's own and covered by the repository licence.
+
+The mobile fonts (`mobile/shared/src/commonMain/composeResources/font/`) are static
+instances of the variable Lexend and Lexend Deca fonts from the same source
+(fontTools `instancer` at the weights in use, then `pyftsubset` to Latin,
+Latin Extended-A/B and punctuation, which covers Romanian and English).
