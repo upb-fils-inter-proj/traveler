@@ -69,8 +69,9 @@ Any other failure (network, 5xx) shows an error screen with a retry button.
 
 After signing in, a header shows the signed-in user with a sign-out button, and
 a side menu links to the sections the user's role may use. City Administrator
-holds the attraction screens, Partner holds the partner's own store, and
-Traveler Administration holds the staff accounts, partner stores and rewards:
+holds the attraction screens, Partner holds the own store of a partner or partner admin
+(its rewards, scanner and statistics), and Traveler Administration holds the staff
+accounts, partner stores, the read-only rewards and the removals:
 
 | Section                 | Route                      |
 | ----------------------- | -------------------------- |
@@ -78,11 +79,12 @@ Traveler Administration holds the staff accounts, partner stores and rewards:
 | Partner                 | `/partner`                 |
 | Traveler Administration | `/traveler-administration` |
 
-| Role             | Sections                                                |
-| ---------------- | ------------------------------------------------------- |
-| `city_admin`     | City Administrator                                      |
-| `partner`        | Partner ("My store")                                     |
-| `traveler_admin` | City Administrator, Partner and Traveler Administration |
+| Role             | Sections                                      |
+| ---------------- | --------------------------------------------- |
+| `city_admin`     | City Administrator                            |
+| `partner`        | Partner (store, scan, statistics)             |
+| `partner_admin`  | Partner (store, rewards, scan, statistics)    |
+| `traveler_admin` | City Administrator and Traveler Administration |
 
 The sections and the roles that may use them are listed in `src/sections.ts`,
 which drives both the menu and the routes. Opening a section the role may not
@@ -140,13 +142,15 @@ backend checks the role on every `/admin/staff` call too):
 - "New staff account" asks for email, name (1 to 120 characters) and role. The
   checks match the API contract. The server's field errors are shown next to
   the fields, and an email that is already used (`EMAIL_TAKEN`) is shown on the
-  email field. A partner role shows a note: the partner's store is created
-  separately.
+  email field. The two partner roles (`partner`, `partner_admin`) also ask for a
+  store (a select of the active stores); the other roles have none. The list has
+  a Store column.
 - After a successful create, and after "New setup link", the one-time setup
   link is shown in the dialog with a Copy button and a warning. The link is
   only kept in the dialog: it is gone when the dialog closes and is never
   stored or logged.
-- Per row: change role, deactivate or reactivate (each asks first;
+- Per row: change role (between the partner roles the store is kept; a partner
+  role from another role needs a store; a role without a store clears it), deactivate or reactivate (each asks first;
   deactivating explains that the person loses access within a minute) and new
   setup link (not for deactivated accounts). Change role and deactivate are
   disabled on your own row (compared by the email from `GET /admin/me`). If
@@ -155,43 +159,49 @@ backend checks the role on every `/admin/staff` call too):
 - The dialogs move the focus inside, keep it there, close with Escape and give
   the focus back to the button that opened them.
 
-## Partner stores and rewards
+## Partner stores, rewards and removals
 
 Traveler Administration has a second-level menu (`/traveler-administration`
 staff accounts, `/partners`, `/rewards`, `/removals`). Only `traveler_admin` can
-open these pages. The backend contract is `US12_API.md`; the screens need the
-US-12 backend to work live.
+open these pages. Traveler Administration does not create, edit or delete
+rewards: only the partner admin of a store does (see "Rewards of the store").
 
-- **Partner stores**: list with a checkbox for deactivated stores. "New partner
-  store" takes the name, address, a map location (the same pin picker as the
-  attractions, starting in Sinaia) and an optional contact email, and either a
-  new partner account (email and name; the one-time setup link is then shown
-  with the same panel as the staff accounts) or an existing partner account
-  chosen from `GET /admin/staff` (accounts that already have a store are left
-  out). Stores can be edited, deactivated and reactivated; the dialog says that
-  the login account is separate.
-- **Rewards**: list with points, voucher validity, the number of active stores
-  and the status. Create and edit take title, description, point cost, voucher
-  validity (default 30 days) and an optional availability window; a new reward
-  can be assigned to stores at once. The "Stores" dialog adds stores, takes a
-  store away with a reason of at least 10 characters and assigns a store that
-  removed the reward again. Deactivating explains that issued vouchers stay
-  valid. A hint says that changes reach the mobile app within a minute.
-- **Reward removals**: every removed assignment with its reason, store, date
-  and who removed it, filtered by store and reward.
-- **Partner section** (role `partner`): the partner's own store and its
-  rewards. "Remove" asks for a reason (the button stays disabled below 10
-  characters after trimming). Removed rewards stay in the list with the reason.
-  A traveler administrator sees an explanation and a link to Partner stores,
-  because the backend only serves `/admin/my-store` to partners.
-- Every conflict code of the contract (`NOT_A_PARTNER`, `STORE_EXISTS`,
-  `PARTNER_DEACTIVATED`, `ALREADY_REMOVED`, `STORE_DEACTIVATED`, `NO_STORE`, as
-  well as `EMAIL_TAKEN` and `ACCOUNT_DEACTIVATED`) has a Romanian and English
+- **Partner stores**: list with a checkbox for deactivated stores and the staff
+  accounts of each store with their role. "New partner store" takes the name,
+  address, a map location (the same pin picker as the attractions, starting in
+  Sinaia), an optional contact email and the first partner admin (email and
+  name; the one-time setup link is then shown with the same panel as the staff
+  accounts). More partners and partner admins are added on the staff accounts
+  page. Stores can be edited, deactivated and reactivated; the dialog says that
+  the login accounts are separate.
+- **Rewards** (read only): every reward with its store, points, voucher
+  validity and status, with a checkbox for deactivated ones (shown with the
+  reason). There is no button to create, edit or deactivate.
+- **Reward removals**: every deactivated reward with its reason, store, date and
+  who removed it, filtered by store and reward. An automatic removal (made by
+  the migration to store-owned rewards) is shown as "Automatic".
+- Every code of the backend (`ACCOUNT_DEACTIVATED`, `EMAIL_TAKEN`,
+  `REWARD_DEACTIVATED`, `STORE_DEACTIVATED`, `NO_STORE`) has a Romanian and English
   message in `ApiErrorMessage`.
+
+## Rewards of the store (partner admin)
+
+In the Partner section the `partner_admin` role has a "Rewards" page
+(`/partner/rewards`; a plain partner is sent back to "My store"):
+
+- List of the rewards of the store, active and deactivated (with the reason).
+  "New reward" and "Edit" take title, description, point cost, voucher validity
+  (default 30 days) and an optional availability window. The store is never sent:
+  the backend takes it from the signed-in account.
+- "Deactivate" asks for a reason (the button stays disabled below 10 characters
+  after trimming) and explains that vouchers already issued stay valid. A
+  deactivated reward stays in the list and cannot be changed again.
+- A hint says that changes reach the mobile app within a minute. While the store is
+  deactivated the buttons are disabled.
 
 ## Voucher scanner and store statistics
 
-In the Partner section, for the `partner` role only (a Traveler administrator is sent back to "My store"):
+In the Partner section, for the `partner` and `partner_admin` roles (the same pages for both):
 
 - **Scan voucher** (large button, `/partner/scan`) opens a full-screen page for the partner's device. It asks for the
   rear camera with `getUserMedia` and reads QR codes with the browser's native `BarcodeDetector` where it exists, and

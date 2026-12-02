@@ -141,8 +141,10 @@ paths:
         `since` is left out. Deactivated rewards are included (status
         `deactivated`) so that caches can drop them; vouchers already issued stay
         valid. `locations` holds only the stores where the reward is offered now
-        (active assignment at an active store), so it is empty when a store
-        removed the reward or the reward is deactivated. `version` is the highest
+        (active assignment at an active store). Every reward belongs to exactly
+        one store, so it has one entry, or none when the reward is deactivated
+        or its store is deactivated; it stays a list so the shape is the same
+        as before stores owned their rewards. `version` is the highest
         reward version, to pass as `since` in the next call.
       parameters:
         - name: since
