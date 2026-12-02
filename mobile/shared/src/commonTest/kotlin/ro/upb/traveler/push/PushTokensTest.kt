@@ -3,6 +3,8 @@
 package ro.upb.traveler.push
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import ro.upb.traveler.api.NetworkException
@@ -38,6 +40,17 @@ private class FakeTokenBackend : DeviceTokenBackend {
     override suspend fun unregister(token: String) {
         if (failing) throw NetworkException(Exception("offline"))
         deletes += token
+    }
+}
+
+private class FakePermission(initial: NotificationPermission) : PushPermission {
+    val mutable = MutableStateFlow(initial)
+    var requests = 0
+
+    override val state: StateFlow<NotificationPermission> = mutable
+
+    override fun request() {
+        requests++
     }
 }
 
@@ -121,5 +134,66 @@ class PushTokensTest {
     fun stopStopsTheRegistrar() = runTest {
         PushTokens(backend, registrar, backgroundScope).stop()
         assertEquals(1, registrar.stops)
+    }
+
+    @Test
+    fun noTokenIsRegisteredWhileTheNotificationPermissionIsMissing() = runTest {
+        registrar.token = "tok1"
+        val permission = FakePermission(NotificationPermission.NotAsked)
+        val tokens = PushTokens(backend, registrar, backgroundScope, permission)
+        tokens.start()
+        runCurrent()
+        // A refreshed token of the provider is not registered either.
+        registrar.listener!!("tok2")
+        runCurrent()
+        tokens.sync()
+        assertEquals(emptyList(), backend.puts)
+    }
+
+    @Test
+    fun theTokenIsRegisteredWhenThePermissionIsGranted() = runTest {
+        registrar.token = "tok1"
+        val permission = FakePermission(NotificationPermission.Denied)
+        PushTokens(backend, registrar, backgroundScope, permission).start()
+        runCurrent()
+        assertEquals(emptyList(), backend.puts)
+        permission.mutable.value = NotificationPermission.Granted
+        runCurrent()
+        assertEquals(listOf("android" to "tok1"), backend.puts)
+    }
+
+    @Test
+    fun theTokenIsDeletedWhenThePermissionIsTakenBackAndPutAgainWhenGrantedAgain() = runTest {
+        registrar.token = "tok1"
+        val permission = FakePermission(NotificationPermission.Granted)
+        PushTokens(backend, registrar, backgroundScope, permission).start()
+        runCurrent()
+        permission.mutable.value = NotificationPermission.Denied
+        runCurrent()
+        assertEquals(listOf("tok1"), backend.deletes)
+        permission.mutable.value = NotificationPermission.Granted
+        runCurrent()
+        assertEquals(listOf("android" to "tok1", "android" to "tok1"), backend.puts)
+    }
+
+    @Test
+    fun aDeniedPermissionThatWasNeverGrantedDeletesNothing() = runTest {
+        registrar.token = "tok1"
+        PushTokens(backend, registrar, backgroundScope, FakePermission(NotificationPermission.Denied)).start()
+        runCurrent()
+        assertEquals(emptyList(), backend.deletes)
+    }
+
+    @Test
+    fun stopEndsTheWatchOfThePermission() = runTest {
+        registrar.token = "tok1"
+        val permission = FakePermission(NotificationPermission.NotAsked)
+        val tokens = PushTokens(backend, registrar, backgroundScope, permission)
+        tokens.start()
+        runCurrent()
+        tokens.stop()
+        permission.mutable.value = NotificationPermission.Granted
+        runCurrent()
+        assertEquals(emptyList(), backend.puts)
     }
 }

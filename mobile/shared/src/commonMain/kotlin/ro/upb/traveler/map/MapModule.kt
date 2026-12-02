@@ -15,6 +15,9 @@ import ro.upb.traveler.alerts.PushMessageHandler
 import ro.upb.traveler.alerts.alertBackend
 import ro.upb.traveler.api.TouristApi
 import ro.upb.traveler.data.AlertCursorStore
+import ro.upb.traveler.push.GrantedPushPermission
+import ro.upb.traveler.push.PushPermission
+import ro.upb.traveler.push.PushPermissionPrompt
 import ro.upb.traveler.push.PushRegistrar
 import ro.upb.traveler.push.PushTokens
 import ro.upb.traveler.push.TouristDeviceTokenBackend
@@ -44,13 +47,15 @@ import ro.upb.traveler.scan.CheckIn
 import ro.upb.traveler.scan.PointsBalance
 
 /**
- * What each platform gives to the map: the SQLite driver, the position of the phone and the push provider (none
- * until Firebase and APNs are switched on, see [PushRegistrar]).
+ * What each platform gives to the map: the SQLite driver, the position of the phone, the push provider (Firebase on
+ * Android when the app is built with a `google-services.json`, none otherwise and on iOS, see [PushRegistrar]) and the
+ * permission to show notifications.
  */
 class MapPlatform(
     val databaseDriverFactory: DatabaseDriverFactory,
     val locationTracker: LocationTracker,
     val push: PushRegistrar = createPushRegistrar(),
+    val pushPermission: PushPermission = GrantedPushPermission,
 ) {
     /** One database for the whole process. */
     val database: TravelerDatabase by lazy { createDatabase(databaseDriverFactory) }
@@ -127,7 +132,10 @@ class MapModule(
     val pushHandler = PushMessageHandler(alertPoller, alerts)
 
     /** The push token of this phone on the backend (it does nothing while there is no push provider). */
-    val pushTokens = PushTokens(TouristDeviceTokenBackend(api), platform.push, scope)
+    val pushTokens = PushTokens(TouristDeviceTokenBackend(api), platform.push, scope, platform.pushPermission)
+
+    /** The explanation before the system dialog of the notification permission, shown when a route is started. */
+    val pushPrompt = PushPermissionPrompt(platform.pushPermission)
 
     /**
      * The check-in of the scan screen: it marks the attraction claimed in [cache] and starts a sync, which redraws the

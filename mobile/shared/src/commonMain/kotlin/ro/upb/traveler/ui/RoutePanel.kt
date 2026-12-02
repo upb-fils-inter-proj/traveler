@@ -111,7 +111,13 @@ fun RouteButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
  * stays visible with its duration choice and refresh disabled; ending it is still possible, because that is done on the phone first.
  */
 @Composable
-fun RouteControls(controller: RouteController, state: RouteUiState, modifier: Modifier = Modifier, available: Boolean = true) {
+fun RouteControls(
+    controller: RouteController,
+    state: RouteUiState,
+    modifier: Modifier = Modifier,
+    available: Boolean = true,
+    onStart: () -> Unit = controller::start,
+) {
     // A route that outlives its day disappears by itself, also while the app stays open.
     LaunchedEffect(state.route?.id, controller) {
         val wait = controller.millisToExpiry() ?: return@LaunchedEffect
@@ -122,7 +128,7 @@ fun RouteControls(controller: RouteController, state: RouteUiState, modifier: Mo
     if (entry == RouteEntry.Unavailable) {
         UnavailableFab(RouteIcon, stringResource(Res.string.feature_route_unavailable), modifier)
     } else if (entry == RouteEntry.Button) {
-        RouteButton(onClick = controller::start, modifier = modifier)
+        RouteButton(onClick = onStart, modifier = modifier)
     } else {
         RoutePanel(
             state = state,

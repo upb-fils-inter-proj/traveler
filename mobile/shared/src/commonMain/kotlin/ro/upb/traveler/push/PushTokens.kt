@@ -2,6 +2,7 @@ package ro.upb.traveler.push
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import ro.upb.traveler.api.TouristApi
 
@@ -27,21 +28,34 @@ class TouristDeviceTokenBackend(private val api: TouristApi) : DeviceTokenBacken
  * - [unregister] (sign-out) deletes the token with `DELETE /me/device-token`. Best effort: the backend also drops tokens
  *   that the provider rejects.
  *
- * With [NoPushRegistrar] there is no token, so nothing is called.
+ * The token is only registered while the notification [permission] is granted (the backend keeps device tokens only for
+ * tourists who allow notifications): it is registered when the permission is granted, and deleted again when the user
+ * takes the permission back. With [NoPushRegistrar] there is no token, so nothing is called.
  */
 class PushTokens(
     private val backend: DeviceTokenBackend,
     private val registrar: PushRegistrar,
     private val scope: CoroutineScope,
+    private val permission: PushPermission = GrantedPushPermission,
 ) {
     private var registered: String? = null
+    private var watching: Job? = null
 
     fun start() {
         registrar.start { token -> scope.launch { register(token) } }
-        scope.launch { sync() }
+        watching?.cancel()
+        watching = scope.launch {
+            permission.state.collect { state ->
+                if (state == NotificationPermission.Granted) sync() else dropToken()
+            }
+        }
     }
 
-    fun stop() = registrar.stop()
+    fun stop() {
+        watching?.cancel()
+        watching = null
+        registrar.stop()
+    }
 
     /** Registers the current token if the backend does not have it. */
     suspend fun sync() {
@@ -61,7 +75,13 @@ class PushTokens(
         registered = null
     }
 
+    /** The permission is not granted (any more): the backend must not keep the token. */
+    private suspend fun dropToken() {
+        if (registered != null) unregister()
+    }
+
     private suspend fun register(token: String) {
+        if (permission.state.value != NotificationPermission.Granted) return
         if (token == registered) return
         try {
             backend.register(registrar.platform, token)
