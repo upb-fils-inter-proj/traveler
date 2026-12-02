@@ -114,7 +114,7 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
     // The points of a stop stay as they were when the route was made, even if the catalogue changed since.
     val selected = attractions.firstOrNull { it.id == selectedId }
         ?.let { stop -> activeRoute?.pinnedPoints(stop.id)?.let { stop.copy(pointValue = it.toLong()) } ?: stop }
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = MaterialTheme.colorScheme.tertiary
 
     val mapState = rememberMapState(
         baseStyle = BaseStyle.Uri(MapConfig.styleUrl),

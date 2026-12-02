@@ -187,6 +187,37 @@ docker compose --env-file /opt/traveler/.env exec authentik-worker \
   ak apply_blueprint custom/traveler.yaml
 ```
 
+### Branding (Traveler look of the sign-in pages)
+
+The blueprint [`authentik/blueprints/branding.yaml`](authentik/blueprints/branding.yaml)
+sets the default brand: title `Traveler`, the Traveler logo and favicon, a calm
+`#FBFBFD` background with a faint grid, and the Alacrity palette (violet
+`#3F3170`, ink `#16141F`, near-square corners) as the brand's custom CSS. It also
+gives `default-authentication-flow`, the sign-in flow of tourists and staff, the
+title "Welcome to Traveler" and the same background. The worker applies it by
+itself, like the other blueprints, and the brand and the flow are set only in
+the attributes named in the file.
+
+The logo files are not uploaded to authentik. `compose.yaml` mounts three files
+of [`branding/`](../../branding) read-only into `authentik-server`, under
+`/web/dist/assets/images/`, which authentik serves as
+`/static/dist/assets/images/<file>` without a signed link:
+
+| File in `branding/` | URL on the authentik host | Used as |
+| --- | --- | --- |
+| `traveler-logo.svg` | `/static/dist/assets/images/traveler-logo.svg` | brand logo |
+| `traveler-mark.svg` | `/static/dist/assets/images/traveler-mark.svg` | favicon |
+| `traveler-flow-background.svg` | `/static/dist/assets/images/traveler-flow-background.svg` | flow background |
+
+To change the logo, change the file in `branding/` and restart `authentik-server`
+(the mount is read at start). To change colours or the title, edit
+`branding.yaml`. Changes made to the default brand in the authentik interface
+are overwritten the next time the blueprint is applied. Files uploaded in
+authentik (Customization, Files) would be served with a link that expires, which
+is why the static path is used. Check after a deploy:
+`curl -sI https://<authentik host>/static/dist/assets/images/traveler-logo.svg`
+answers `200` with `content-type: image/svg+xml`.
+
 ### Google sign-in
 
 Tourists sign in to the Traveler app with their Google account. Nothing is

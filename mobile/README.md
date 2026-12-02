@@ -454,6 +454,35 @@ vector tiles for zoom 10 to 15 between 25.525 E, 45.335 N and 25.570 E, 45.370 N
 outside the pack are cached by the ambient cache of MapLibre while the user pans. The
 pack and the ambient cache are managed by MapLibre, not by the SQLDelight database.
 
+## Look: theme, fonts, icons
+
+The app uses the Traveler look shared with the admin web app and the authentik
+sign-in pages (palette and logo sources in [`../branding/`](../branding)).
+
+- `shared/.../ui/theme/TravelerTheme.kt` holds the palette (`TravelerColors`), the
+  Material 3 colour scheme, the shapes (2 dp fields, 16 dp cards) and the
+  typography. `App` wraps the whole UI in `TravelerTheme`. Use
+  `MaterialTheme.colorScheme` in screens, not new hex values.
+- The app is light only: it never followed the dark mode of the phone, and the
+  Alacrity design has no dark palette. `TravelerThemeTest` checks that every
+  text/background pair of the scheme meets WCAG AA (4.5:1) and that field
+  outlines have 3:1.
+- Lexend (text) and Lexend Deca (headings, titles) are bundled as compose
+  resources in `shared/src/commonMain/composeResources/font/` (static instances,
+  Latin and Latin Extended, SIL Open Font License 1.1, see `branding/README.md`).
+- Map colours keep their meaning: unclaimed places violet rings, claimed green,
+  closed grey, danger areas and their markers the error red (`MapColors`), the
+  route line the accent violet.
+- Android launcher icon: adaptive icon with the violet `#3F3170` background, the
+  white mark as foreground (inside the safe zone) and as monochrome layer for
+  themed icons (`androidApp/src/main/res/drawable-v24/ic_launcher_foreground.xml`).
+- iOS icon: `iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/app-icon-1024.png`,
+  rendered from `branding/traveler-app-icon.svg` with
+  `rsvg-convert -w 1024 -h 1024` (no transparency), and the accent colour of the
+  iOS project is the brand violet.
+- Buttons keep the Material 3 pill shape: a near-square button needs a shape on
+  each button, which is not done yet.
+
 ## Sign-in
 
 Tourists sign in with the "Traveler app" provider of authentik: a public client

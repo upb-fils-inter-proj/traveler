@@ -29,8 +29,8 @@ import ro.upb.traveler.resources.location_banner_server_error
 /** Colours of the banners. The text is white on dark backgrounds with a contrast above 4.5:1. */
 object BannerColors {
     val Error = Color(0xFFB3261E)
-    val Warning = Color(0xFF8A4B00)
-    val Success = Color(0xFF1B5E20)
+    val Warning = Color(0xFFA85A00)
+    val Success = Color(0xFF1F7A4D)
     val OnBanner = Color(0xFFFFFFFF)
 }
 
