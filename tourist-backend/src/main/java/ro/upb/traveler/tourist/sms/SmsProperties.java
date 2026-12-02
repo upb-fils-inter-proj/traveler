@@ -1,6 +1,7 @@
 package ro.upb.traveler.tourist.sms;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 /**
  * {@code traveler.sms.provider} (env {@code TRAVELER_SMS_PROVIDER}): which provider sends codes,
@@ -10,6 +11,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "traveler.sms")
 public record SmsProperties(String provider, Twilio twilio) {
 
+  @ConstructorBinding
+  public SmsProperties {}
+
+  /** For tests and code: no Twilio settings. */
   public SmsProperties(String provider) {
     this(provider, null);
   }
