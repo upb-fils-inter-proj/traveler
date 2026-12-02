@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">Traveler</string>
+    <string name="channel_safety_alerts_name">Safety alerts</string>
+    <string name="channel_safety_alerts_description">We tell you when an attraction on your route becomes dangerous.</string>
+    <string name="notification_danger_title">Warning: safety alert</string>
+    <string name="notification_danger_text">An attraction on your route has been marked as dangerous. Open the app.</string>
 </resources>

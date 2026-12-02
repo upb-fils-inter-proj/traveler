@@ -1,0 +1,69 @@
+# yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+#
+# The Traveler look of authentik's own pages (sign-in, recovery, user settings),
+# set on the default brand: title, logo, favicon, a calm flow background and the
+# Alacrity palette as custom CSS. The files are the ones in /branding of the
+# repository, mounted read-only into authentik-server under
+# /web/dist/assets/images/ (compose.yaml), which authentik serves as
+# /static/dist/assets/images/. The worker applies this file on its own. See
+# ../../DEPLOY.md, "Branding".
+version: 1
+metadata:
+  name: Traveler - Branding
+entries:
+  # The default brand is created by this blueprint of authentik. It is applied
+  # first, so the entry below also works on a fresh database.
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Brand
+      required: false
+  - model: authentik_blueprints.metaapplyblueprint
+    attrs:
+      identifiers:
+        name: Default - Authentication flow
+      required: false
+
+  - model: authentik_brands.brand
+    identifiers:
+      default: true
+    attrs:
+      branding_title: Traveler
+      branding_logo: /static/dist/assets/images/traveler-logo.svg
+      branding_favicon: /static/dist/assets/images/traveler-mark.svg
+      branding_default_flow_background: /static/dist/assets/images/traveler-flow-background.svg
+      # Light only, like the apps. The colours are those of the Alacrity
+      # Education design: violet #3F3170 for buttons and links, ink #16141F,
+      # surfaces #FBFBFD / #F2F2F6, hairlines #E4E4EC, error #B3261E.
+      branding_custom_css: |
+        :root,
+        :root[data-theme="dark"],
+        :root[data-theme="light"] {
+          --pf-global--primary-color--100: #3f3170;
+          --pf-global--primary-color--200: #2e2454;
+          --pf-global--primary-color--300: #241c42;
+          --pf-global--active-color--100: #3f3170;
+          --pf-global--active-color--200: #2e2454;
+          --pf-global--link--Color: #3f3170;
+          --pf-global--link--Color--hover: #2e2454;
+          --pf-global--danger-color--100: #b3261e;
+          --pf-global--success-color--100: #1f7a4d;
+          --pf-global--warning-color--100: #a85a00;
+          --pf-global--Color--100: #16141f;
+          --pf-global--Color--200: #55525f;
+          --pf-global--BorderColor--100: #e4e4ec;
+          --pf-global--BackgroundColor--100: #fbfbfd;
+          --pf-global--BackgroundColor--200: #f2f2f6;
+          --pf-global--BorderRadius--sm: 2px;
+          --pf-global--BorderRadius--lg: 16px;
+        }
+
+  # The sign-in flow (tourists and staff both use it) shows the Traveler
+  # background and says Traveler instead of "Welcome to authentik!". Only these
+  # two attributes are set, nothing else of the flow changes.
+  - model: authentik_flows.flow
+    identifiers:
+      slug: default-authentication-flow
+    attrs:
+      title: Welcome to Traveler
+      background: /static/dist/assets/images/traveler-flow-background.svg

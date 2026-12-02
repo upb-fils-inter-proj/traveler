@@ -114,7 +114,7 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
     // The points of a stop stay as they were when the route was made, even if the catalogue changed since.
     val selected = attractions.firstOrNull { it.id == selectedId }
         ?.let { stop -> activeRoute?.pinnedPoints(stop.id)?.let { stop.copy(pointValue = it.toLong()) } ?: stop }
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = MaterialTheme.colorScheme.tertiary
 
     val mapState = rememberMapState(
         baseStyle = BaseStyle.Uri(MapConfig.styleUrl),
@@ -167,11 +167,22 @@ private fun MapContent(module: MapModule, onCheckIn: (String) -> Unit, onScanCli
             }
         }
 
+        PushPermissionDialog(module.pushPrompt)
+
         Column(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
             horizontalAlignment = Alignment.End,
         ) {
-            RouteControls(controller = module.routes, state = routeState, available = routesOn)
+            RouteControls(
+                controller = module.routes,
+                state = routeState,
+                available = routesOn,
+                onStart = {
+                    // Only a tourist on a route gets danger notifications: this is where the permission is explained.
+                    module.pushPrompt.onRouteStarted()
+                    module.routes.start()
+                },
+            )
             Spacer(Modifier.height(12.dp))
             if (checkInOn) {
                 FloatingActionButton(onClick = onScanClick) {
