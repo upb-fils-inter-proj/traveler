@@ -348,7 +348,7 @@ The attraction catalogue for the map. `lang` is `ro` (default) or `en`.
 it and sends it back as `version`. If it is still the current one the answer is
 `304 Not Modified` with no body, and the app keeps what it has. The number
 combines the catalogue version of the admin backend with the number of claims of
-the tourist (`catalogue version * 1,000,000 + claims`), because `claimed` is part
+the tourist (`catalogue version * 1,000,000,000 + patch tag * 10,000 + claims`; the tag is 0 unless the cached catalogue was patched with a danger flag), because `claimed` is part
 of the answer: a claim made on another device must not be hidden by a 304. Both
 numbers only grow, so the combined number changes whenever one of them does. With
 `lat` and `lon` the answer is always complete (a 200), because distances change
@@ -788,9 +788,14 @@ Clearing the flag evicts the cache again, marks the alert cleared and takes no p
 state: the same state again awards nothing and sends nothing (the `Idempotency-Key` is not stored). Changing only
 the message or the radius updates the alert and its `flaggedAt`.
 
-`DangerReconciler` (every 30 s, ShedLock, `traveler.danger.reconcile-interval`) compares the catalogue with
-`danger_alerts` and applies every difference the same way. So a flag the admin backend could not deliver (status
-`pending` there) is applied within about a minute, with the points and the pushes.
+`DangerReconciler` (every 10 s, ShedLock, `traveler.danger.reconcile-interval`) reads the catalogue fresh (the 60 s
+cache is dropped first, the 10 s back-off after an admin failure and the circuit breaker still apply, so a down admin
+backend is not hammered) and compares it with `danger_alerts`, applying every difference the same way. So a flag the
+admin backend could not deliver (status `pending` there) is applied within about 20 s, with the points and the pushes.
+
+A catalogue patched with a flag (or a cleared flag) gets a different `version` than the unpatched one: the admin
+version is kept and a tag from the danger state of the attractions (CRC-32, same on every node) is added, so a phone
+with the old version gets `200` with the flag instead of `304`, and clearing the flag changes the version again.
 
 ### `GET /routes/current/alerts?since=<ISO instant>`
 

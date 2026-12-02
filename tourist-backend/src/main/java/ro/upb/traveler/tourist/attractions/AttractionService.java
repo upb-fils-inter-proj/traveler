@@ -12,8 +12,14 @@ import org.springframework.stereotype.Service;
 @Service
 class AttractionService {
 
-  /** Versions are catalogue version * 1,000,000 + number of claims (an account has far fewer). */
-  static final long CLAIMS_RANGE = 1_000_000L;
+  /**
+   * Versions are catalogue version * 1,000,000,000 + patch tag * 10,000 + number of claims. An
+   * account has far fewer than 10,000 claims (the catalogue has 10 to 100 attractions) and the tag
+   * stays below 100,000, so the three parts never mix.
+   */
+  static final long CLAIMS_RANGE = 1_000_000_000L;
+
+  static final long TAG_UNIT = 10_000L;
 
   static final int DEFAULT_RADIUS_M = 50;
   static final int MAX_RADIUS_M = 1000;
@@ -34,15 +40,17 @@ class AttractionService {
    *
    * <p>The version the app stores is the catalogue version combined with the number of claims of
    * the tourist, because the {@code claimed} flag is part of the answer: a claim made on another
-   * device changes the version although the catalogue did not. Both numbers only ever grow, so the
-   * combined number changes whenever one of them does. A position is never part of the version, so
-   * when one is sent the answer is always complete (distances change with every step).
+   * device changes the version although the catalogue did not. A catalogue patched with a danger
+   * flag carries a tag too, so a phone that holds the pre-flag version gets the flag at once. Both
+   * numbers only ever grow, so the combined number changes whenever one of them does. A position is
+   * never part of the version, so when one is sent the answer is always complete (distances change
+   * with every step).
    */
   Optional<CatalogDto> list(
       UUID userId, Language language, Long knownVersion, Coordinates position) {
     Catalog catalog = catalogs.get(language);
     Set<UUID> claimed = claims.claimedAttractionIds(userId);
-    long version = combine(catalog.version(), claimed.size());
+    long version = combine(catalog.version(), catalog.patchTag(), claimed.size());
     if (position == null && knownVersion != null && knownVersion == version) {
       return Optional.empty();
     }
@@ -94,7 +102,11 @@ class AttractionService {
   }
 
   static long combine(long catalogVersion, int claimCount) {
-    return catalogVersion * CLAIMS_RANGE + claimCount;
+    return combine(catalogVersion, 0, claimCount);
+  }
+
+  static long combine(long catalogVersion, long patchTag, int claimCount) {
+    return catalogVersion * CLAIMS_RANGE + patchTag * TAG_UNIT + claimCount;
   }
 
   static AttractionDto toDto(CatalogAttraction a, boolean claimed, Double distanceM) {

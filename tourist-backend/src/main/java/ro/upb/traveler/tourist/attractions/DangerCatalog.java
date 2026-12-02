@@ -79,6 +79,18 @@ public class DangerCatalog {
             wantedRadius));
   }
 
+  /**
+   * Like {@link #states()}, but the cached copy is dropped first, so the answer is never older than
+   * the last call to the admin backend. After a failed call the admin backend is not asked again
+   * until the back-off (10 s) has passed, and the last known copy is used meanwhile.
+   *
+   * @throws CatalogUnavailableException when there is no catalogue at all
+   */
+  public List<State> freshStates() {
+    catalogs.expire();
+    return states();
+  }
+
   /** Every attraction of the cached catalogue with its state (the catalogue is read as usual). */
   public List<State> states() {
     Catalog ro = catalogs.get(Language.RO);
@@ -126,9 +138,33 @@ public class DangerCatalog {
                     a.history())
                 : a);
       }
-      patched.put(language, new Catalog(catalog.version(), List.copyOf(list)));
+      patched.put(language, new Catalog(catalog.version(), patchTag(list), List.copyOf(list)));
     }
     cache.put(patched);
+  }
+
+  /**
+   * A tag from 1 to {@link Catalog#MAX_PATCH_TAG} derived from the danger state of every attraction
+   * (CRC-32 of a canonical text, so it is the same on every node and after a restart). It is never
+   * 0, so a patched copy always differs from the unpatched one, and it changes when the flag is
+   * set, changed or cleared.
+   */
+  static long patchTag(List<CatalogAttraction> attractions) {
+    StringBuilder text = new StringBuilder();
+    attractions.stream()
+        .sorted(java.util.Comparator.comparing(CatalogAttraction::id))
+        .forEach(a ->
+            text.append(a.id())
+                .append('|')
+                .append(a.dangerFlag())
+                .append('|')
+                .append(a.dangerMessage() == null ? "" : a.dangerMessage())
+                .append('|')
+                .append(a.dangerRadiusM())
+                .append('\n'));
+    java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+    crc.update(text.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    return 1 + crc.getValue() % Catalog.MAX_PATCH_TAG;
   }
 
   private static Optional<CatalogAttraction> find(Catalog catalog, UUID id) {

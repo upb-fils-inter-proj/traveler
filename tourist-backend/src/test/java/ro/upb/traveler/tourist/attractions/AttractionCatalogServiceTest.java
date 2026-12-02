@@ -127,4 +127,21 @@ class AttractionCatalogServiceTest {
     assertThat(backingOff.get(Language.RO).version()).isEqualTo(9);
     verify(cache).evictFresh();
   }
+
+  @Test
+  void expireDropsTheFreshCopyButKeepsTheBackoffSoADownAdminBackendIsNotHammered() {
+    when(cache.fresh(Language.RO)).thenReturn(Optional.empty());
+    when(cache.last(Language.RO)).thenReturn(Optional.of(last));
+    when(admin.getAttractions(null)).thenThrow(new ResourceAccessException("down"));
+    AttractionCatalogService backingOff =
+        new AttractionCatalogService(admin, cache, Duration.ofMinutes(5));
+    backingOff.get(Language.RO);
+
+    backingOff.expire();
+    backingOff.expire();
+
+    assertThat(backingOff.get(Language.RO)).isSameAs(last);
+    verify(admin, times(1)).getAttractions(null);
+    verify(cache, times(2)).evictFresh();
+  }
 }

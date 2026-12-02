@@ -109,10 +109,29 @@ class AttractionServiceTest {
   }
 
   @Test
+  void aPatchedCatalogueWithTheSameAdminVersionGivesANewAnswer() {
+    catalogVersion(5);
+    when(claims.claimedAttractionIds(user)).thenReturn(Set.of());
+    long old = service.list(user, Language.RO, null, null).orElseThrow().version();
+    Catalog current = catalogs.get(Language.RO);
+
+    when(catalogs.get(Language.RO))
+        .thenReturn(new Catalog(current.version(), 4242, current.attractions()));
+    Optional<CatalogDto> patched = service.list(user, Language.RO, old, null);
+
+    assertThat(patched).isPresent();
+    assertThat(patched.get().version() / AttractionService.CLAIMS_RANGE).isEqualTo(5);
+    assertThat(service.list(user, Language.RO, patched.get().version(), null)).isEmpty();
+  }
+
+  @Test
   void theCombinedVersionIsDifferentForEveryPairOfCatalogueVersionAndClaims() {
     assertThat(AttractionService.combine(5, 0)).isNotEqualTo(AttractionService.combine(4, 999));
     assertThat(AttractionService.combine(5, 1)).isNotEqualTo(AttractionService.combine(5, 0));
     assertThat(AttractionService.combine(0, 0)).isZero();
+    assertThat(AttractionService.combine(5, 7, 0)).isNotEqualTo(AttractionService.combine(5, 0, 0));
+    assertThat(AttractionService.combine(5, Catalog.MAX_PATCH_TAG, 9_999))
+        .isLessThan(AttractionService.combine(6, 0, 0));
   }
 
   @Test

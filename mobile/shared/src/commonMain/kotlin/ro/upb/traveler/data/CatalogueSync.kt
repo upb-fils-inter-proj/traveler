@@ -18,8 +18,12 @@ sealed interface SyncResult {
     data class Failed(val cause: Exception) : SyncResult
 }
 
-/** The app asks for catalogue changes every 60 seconds while it is open (spec, process P9). */
-const val CATALOGUE_POLL_INTERVAL_MS = 60_000L
+/**
+ * The app asks for catalogue changes every 20 seconds while it is open (spec, process P9; US-09: a danger flag must be
+ * on every map within 30 s). The request is conditional (the stored `version`), so an unchanged catalogue costs a 304
+ * with no body.
+ */
+const val CATALOGUE_POLL_INTERVAL_MS = 20_000L
 
 /**
  * Keeps the [cache] in step with `GET /attractions`. It sends the stored `version`: 304 keeps the cache, 200
