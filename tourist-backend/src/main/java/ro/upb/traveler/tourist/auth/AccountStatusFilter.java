@@ -27,6 +27,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 class AccountStatusFilter extends OncePerRequestFilter {
 
+  /** {@code code} of the 403 for a deactivated account (an administrator or a deletion request). */
+  static final String ACCOUNT_DEACTIVATED = "ACCOUNT_DEACTIVATED";
+
+  /** {@code code} of the 403 for an account that does not exist (for example already erased). */
+  static final String ACCOUNT_UNKNOWN = "ACCOUNT_UNKNOWN";
+
   static final String CURRENT_USER = AccountStatusFilter.class.getName() + ".CURRENT_USER";
 
   private static final RequestMatcher SKIPPED =
@@ -61,11 +67,13 @@ class AccountStatusFilter extends OncePerRequestFilter {
         problems.write(
             response,
             HttpStatus.FORBIDDEN,
-            "No session for this account. Call POST /auth/session first.");
+            "No session for this account. Call POST /auth/session first.",
+            ACCOUNT_UNKNOWN);
         return;
       }
       if (user.get().status() == AccountStatus.DEACTIVATED) {
-        problems.write(response, HttpStatus.FORBIDDEN, "This account is deactivated.");
+        problems.write(
+            response, HttpStatus.FORBIDDEN, "This account is deactivated.", ACCOUNT_DEACTIVATED);
         return;
       }
       request.setAttribute(CURRENT_USER, user.get());

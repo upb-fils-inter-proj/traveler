@@ -33,6 +33,8 @@ class AuthController {
 
   @ExceptionHandler(AccountDeactivatedException.class)
   ProblemDetail deactivated(AccountDeactivatedException e) {
-    return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
+    problem.setProperty("code", AccountStatusFilter.ACCOUNT_DEACTIVATED);
+    return problem;
   }
 }

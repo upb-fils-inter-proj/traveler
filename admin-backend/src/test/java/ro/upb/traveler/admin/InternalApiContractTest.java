@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -29,6 +30,7 @@ import ro.upb.traveler.admin.attraction.Attraction;
 import ro.upb.traveler.admin.attraction.AttractionStatus;
 import ro.upb.traveler.admin.attraction.GeoPoint;
 import ro.upb.traveler.admin.attraction.Translation;
+import ro.upb.traveler.admin.identity.TouristIdentityService;
 import ro.upb.traveler.admin.inbox.InboxService;
 import ro.upb.traveler.admin.partner.Partner;
 import ro.upb.traveler.admin.reward.Reward;
@@ -45,7 +47,12 @@ import ro.upb.traveler.admin.testsupport.ServiceTokens;
  */
 @Tag("contract")
 @WebMvcTest(InternalApiController.class)
-@Import({SecurityConfig.class, InboxService.class, AdminTestBeans.class})
+@Import({
+  SecurityConfig.class,
+  InboxService.class,
+  TouristIdentityService.class,
+  AdminTestBeans.class
+})
 class InternalApiContractTest {
 
   @Autowired private MockMvc mvc;
@@ -309,5 +316,58 @@ class InternalApiContractTest {
         .andExpect(openApi().isValid("internal-api.yaml"))
         .andExpect(jsonPath("$.version").value(0))
         .andExpect(jsonPath("$.rewards", hasSize(0)));
+  }
+
+  @Autowired private ro.upb.traveler.admin.testsupport.FakeAuthentikClient authentik;
+
+  private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder erase(
+      Object subject) {
+    return delete("/internal/v1/identities/" + subject).with(ServiceTokens.touristBackend());
+  }
+
+  @Test
+  void deletingATouristIdentityMatchesTheContract() throws Exception {
+    authentik.reset();
+    var tourist = authentik.seedInPath("tourist@example.ro", "users");
+
+    mvc.perform(erase(tourist.uuid()))
+        .andExpect(status().isNoContent())
+        .andExpect(openApi().isValid("internal-api.yaml"));
+    // Again: already gone, still 204.
+    mvc.perform(erase(tourist.uuid()))
+        .andExpect(status().isNoContent())
+        .andExpect(openApi().isValid("internal-api.yaml"));
+    assertThat(authentik.userCount()).isZero();
+  }
+
+  @Test
+  void refusingStaffAndAnUnreachableAuthentikMatchTheContract() throws Exception {
+    authentik.reset();
+    var staff =
+        authentik.seedInPath(
+            "staff@example.ro", ro.upb.traveler.admin.authentik.AuthentikUser.STAFF_PATH);
+    var root = authentik.seedProtected("akadmin", true, "internal", "users");
+
+    mvc.perform(erase(staff.uuid()))
+        .andExpect(status().isConflict())
+        .andExpect(openApi().isValid("internal-api.yaml"))
+        .andExpect(jsonPath("$.code").value("STAFF_ACCOUNT"));
+    mvc.perform(erase(root.uuid()))
+        .andExpect(status().isConflict())
+        .andExpect(openApi().isValid("internal-api.yaml"))
+        .andExpect(jsonPath("$.code").value("PROTECTED_ACCOUNT"));
+    assertThat(authentik.userCount()).isEqualTo(2);
+
+    authentik.setDown(true);
+    mvc.perform(erase(UUID.randomUUID()))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(openApi().isValid("internal-api.yaml"))
+        .andExpect(jsonPath("$.code").value("IDENTITY_PROVIDER_UNAVAILABLE"));
+    authentik.reset();
+  }
+
+  @Test
+  void aSubjectThatIsNotAUuidIsABadRequest() throws Exception {
+    mvc.perform(erase("not-a-uuid")).andExpect(status().isBadRequest());
   }
 }

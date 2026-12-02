@@ -20,6 +20,13 @@ import ro.upb.traveler.tourist.auth.AuthService;
  * storage first. The events of the outbox stay: they carry no user identity. If the storage cannot
  * be reached the account is kept and the next run tries again, so no file is left behind.
  *
+ * <p>The identity at authentik (name, email, login) is deleted after the row: the subject goes into
+ * {@code pending_identity_deletions} in the same statement that deletes the row, and the job asks
+ * the admin backend (which owns the authentik token) to delete the user, then forgets the subject.
+ * If the admin backend or authentik is down the subject stays and every run tries again; a subject
+ * that has waited longer than {@code identity-deletion-warn-after} is logged as a warning. Nothing
+ * is deleted earlier than the grace period allows.
+ *
  * <p>The account of an export that is running is skipped until the export is finished (or counted
  * as lost after 10 minutes). Logs hold counts and account ids only.
  */
@@ -32,6 +39,7 @@ public class AccountErasureJob {
   private final AccountRepository accounts;
   private final ExportStorage storage;
   private final AuthService auth;
+  private final IdentityEraser identities;
   private final AccountProperties properties;
   private final Clock clock;
 
@@ -39,11 +47,13 @@ public class AccountErasureJob {
       AccountRepository accounts,
       ExportStorage storage,
       AuthService auth,
+      IdentityEraser identities,
       AccountProperties properties,
       Clock clock) {
     this.accounts = accounts;
     this.storage = storage;
     this.auth = auth;
+    this.identities = identities;
     this.properties = properties;
     this.clock = clock;
   }
@@ -54,6 +64,10 @@ public class AccountErasureJob {
     int erased = eraseDue();
     if (erased > 0) {
       log.info("Erased {} accounts", erased);
+    }
+    int identitiesDeleted = deletePendingIdentities();
+    if (identitiesDeleted > 0) {
+      log.info("Deleted {} identities at the identity provider", identitiesDeleted);
     }
   }
 
@@ -81,5 +95,37 @@ public class AccountErasureJob {
       }
     }
     return erased;
+  }
+
+  /**
+   * Asks the admin backend to delete the authentik identity of every erased account that is still
+   * pending. A subject is forgotten only after the deletion succeeded (or was refused for good); a
+   * failure keeps it for the next run. Returns how many identities were deleted.
+   */
+  public int deletePendingIdentities() {
+    Instant warnBefore = clock.instant().minus(properties.identityDeletionWarnAfter());
+    int deleted = 0;
+    for (AccountRepository.PendingIdentity pending : accounts.pendingIdentities()) {
+      try {
+        if (identities.delete(pending.subject()) == IdentityEraser.Result.DELETED) {
+          deleted++;
+        } else {
+          log.error("The identity of an erased account can not be deleted and is not retried");
+        }
+        accounts.forgetIdentity(pending.subject());
+      } catch (RuntimeException e) {
+        log.warn(
+            "The identity of an erased account was not deleted yet, queued since {}: {}",
+            pending.queuedAt(),
+            e.getClass().getSimpleName());
+      }
+      if (pending.queuedAt().isBefore(warnBefore)) {
+        log.warn(
+            "An identity deletion has been pending since {}: it must be done within 30 days of the"
+                + " request",
+            pending.queuedAt());
+      }
+    }
+    return deleted;
   }
 }

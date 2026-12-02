@@ -141,7 +141,8 @@ class SecurityConfigTest {
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
         .andExpect(
             jsonPath("$.detail")
-                .value("No session for this account. Call POST /auth/session first."));
+                .value("No session for this account. Call POST /auth/session first."))
+        .andExpect(jsonPath("$.code").value("ACCOUNT_UNKNOWN"));
   }
 
   @Test
@@ -151,7 +152,8 @@ class SecurityConfigTest {
 
     mvc.perform(get("/probe").header(HttpHeaders.AUTHORIZATION, bearer(TOKENS.token("sub-2"))))
         .andExpect(status().isForbidden())
-        .andExpect(jsonPath("$.detail").value("This account is deactivated."));
+        .andExpect(jsonPath("$.detail").value("This account is deactivated."))
+        .andExpect(jsonPath("$.code").value("ACCOUNT_DEACTIVATED"));
   }
 
   @Test
@@ -175,7 +177,8 @@ class SecurityConfigTest {
 
     mvc.perform(post("/auth/session").header(HttpHeaders.AUTHORIZATION, bearer(TOKENS.token("d"))))
         .andExpect(status().isForbidden())
-        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.code").value("ACCOUNT_DEACTIVATED"));
   }
 
   @Test

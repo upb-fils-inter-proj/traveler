@@ -13,3 +13,7 @@ data class FeaturesDto(val flags: List<FeatureFlagDto> = emptyList(), val update
 /** The extra properties of a gated answer: `503` with `code` `FEATURE_UNAVAILABLE` and the `feature` that is off. */
 @Serializable
 internal data class FeatureProblemDto(val code: String? = null, val feature: String? = null)
+
+/** The `code` of a 403 problem answer; the tourist backend sets it on the account check. */
+@Serializable
+internal data class AccountProblemDto(val code: String? = null)

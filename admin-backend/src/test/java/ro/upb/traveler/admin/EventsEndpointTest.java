@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import ro.upb.traveler.admin.identity.TouristIdentityService;
 import ro.upb.traveler.admin.inbox.InboxService;
 import ro.upb.traveler.admin.security.SecurityConfig;
 import ro.upb.traveler.admin.testsupport.AdminTestBeans;
@@ -26,7 +27,12 @@ import ro.upb.traveler.admin.testsupport.InMemoryInboxRepository;
 import ro.upb.traveler.admin.testsupport.ServiceTokens;
 
 @WebMvcTest(InternalApiController.class)
-@Import({SecurityConfig.class, InboxService.class, AdminTestBeans.class})
+@Import({
+  SecurityConfig.class,
+  InboxService.class,
+  TouristIdentityService.class,
+  AdminTestBeans.class
+})
 class EventsEndpointTest {
 
   @Autowired private MockMvc mvc;

@@ -47,6 +47,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import ro.upb.traveler.admin.attraction.AttractionService;
 import ro.upb.traveler.admin.attraction.DangerService;
 import ro.upb.traveler.admin.features.FeatureAdminService;
+import ro.upb.traveler.admin.identity.TouristIdentityService;
 import ro.upb.traveler.admin.inbox.InboxService;
 import ro.upb.traveler.admin.partner.Partner;
 import ro.upb.traveler.admin.partner.PartnerService;
@@ -83,6 +84,7 @@ import ro.upb.traveler.admin.voucher.VoucherRedemptionService;
   StoreStatisticsService.class,
   StatisticsService.class,
   InboxService.class,
+  TouristIdentityService.class,
   DangerService.class,
   TouristService.class,
   FeatureAdminService.class,

@@ -3,6 +3,7 @@ package ro.upb.traveler.tourist;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.atlassian.oai.validator.OpenApiInteractionValidator;
@@ -199,5 +200,48 @@ class AdminBackendClientContractTest {
                 .build());
 
     assertThat(report.hasErrors()).isTrue();
+  }
+
+  private static final String SUBJECT = "6f1c2b1e-0000-4000-8000-000000000001";
+  private static final String IDENTITY_PATH = "/internal/v1/identities/" + SUBJECT;
+  private static final String CONFLICT_BODY =
+      """
+      {"type":"about:blank","title":"Conflict","status":409,
+       "detail":"This account is a Traveler staff account and is not deleted here.",
+       "code":"STAFF_ACCOUNT"}
+      """;
+
+  @Test
+  void clientCallsTheDocumentedIdentityDeletion() {
+    RestClient.Builder builder = RestClient.builder().baseUrl("http://admin-backend");
+    MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+    server
+        .expect(requestTo("http://admin-backend" + IDENTITY_PATH))
+        .andExpect(method(HttpMethod.DELETE))
+        .andRespond(withNoContent());
+
+    new InternalApi(new ApiClient(builder.build()))
+        .deleteTouristIdentity(java.util.UUID.fromString(SUBJECT));
+
+    server.verify();
+  }
+
+  @Test
+  void identityDeletionAnswersUsedInTheTestsAreValidForTheContract() {
+    assertThat(
+            validator
+                .validate(
+                    SimpleRequest.Builder.delete(IDENTITY_PATH).build(),
+                    SimpleResponse.Builder.status(204).build())
+                .hasErrors())
+        .isFalse();
+    ValidationReport conflict =
+        validator.validate(
+            SimpleRequest.Builder.delete(IDENTITY_PATH).build(),
+            SimpleResponse.Builder.status(409)
+                .withContentType("application/problem+json")
+                .withBody(CONFLICT_BODY)
+                .build());
+    assertThat(conflict.hasErrors()).as(conflict.toString()).isFalse();
   }
 }

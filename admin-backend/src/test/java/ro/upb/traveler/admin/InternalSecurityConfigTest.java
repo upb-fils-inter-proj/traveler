@@ -1,5 +1,6 @@
 package ro.upb.traveler.admin;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -18,6 +19,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
+import ro.upb.traveler.admin.identity.TouristIdentityService;
 import ro.upb.traveler.admin.inbox.InboxService;
 import ro.upb.traveler.admin.security.InternalJwtDecoder;
 import ro.upb.traveler.admin.security.SecurityConfig;
@@ -32,6 +34,7 @@ import ro.upb.traveler.admin.testsupport.ServiceTokens;
 @Import({
   SecurityConfig.class,
   InboxService.class,
+  TouristIdentityService.class,
   AdminTestBeans.class,
   InternalSecurityConfigTest.TestKeys.class
 })
@@ -91,6 +94,24 @@ class InternalSecurityConfigTest {
   void aStaffTokenIsRejected() throws Exception {
     mvc.perform(get("/internal/v1/status").header(HttpHeaders.AUTHORIZATION, bearer(userToken())))
         .andExpect(status().isUnauthorized());
+  }
+
+  private static final String IDENTITY =
+      "/internal/v1/identities/6f1c2b1e-0000-4000-8000-000000000001";
+
+  @Test
+  void theIdentityDeletionNeedsTheServiceTokenOfTheTouristBackend() throws Exception {
+    mvc.perform(delete(IDENTITY)).andExpect(status().isUnauthorized());
+    mvc.perform(delete(IDENTITY).header(HttpHeaders.AUTHORIZATION, bearer(userToken())))
+        .andExpect(status().isUnauthorized());
+    String otherClient =
+        serviceToken(
+            ServiceTokens.ISSUER, "traveler-admin-backend", Instant.now().plusSeconds(300));
+    mvc.perform(delete(IDENTITY).header(HttpHeaders.AUTHORIZATION, bearer(otherClient)))
+        .andExpect(status().isUnauthorized());
+
+    mvc.perform(delete(IDENTITY).header(HttpHeaders.AUTHORIZATION, SERVICE.bearer()))
+        .andExpect(status().isNoContent());
   }
 
   @Test

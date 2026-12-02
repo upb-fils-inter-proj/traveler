@@ -41,6 +41,8 @@ runs the migrations when it starts.
 | `TRAVELER_S3_REGION` | Region for request signing, default `us-east-1` |
 | `TRAVELER_S3_BUCKET`, `TRAVELER_S3_ACCESS_KEY`, `TRAVELER_S3_SECRET_KEY` | Bucket and key of the storage (same names as in the admin backend). The key can read and write: the photos are read, the data exports are written under `exports/` |
 | `TRAVELER_ACCOUNT_DELETION_GRACE_PERIOD` | Days between `DELETE /me` and the erasure of the account, default `7d`; the backend refuses to start with 30 days or more |
+| `TRAVELER_ACCOUNT_IDENTITY_DELETION_WARN_AFTER` | Age of a pending deletion of the authentik identity of an erased tourist after which every run logs a warning, default `3d` |
+| `TRAVELER_ACCOUNT_IDENTITY_DELETION_READ_TIMEOUT` | Read timeout of that call to the admin backend, default `15s` |
 | `TRAVELER_ACCOUNT_EXPORT_RETENTION` | How long a finished data export can be downloaded, default `7d` |
 | `TRAVELER_ADMIN_BACKEND_CONNECT_TIMEOUT`, `_READ_TIMEOUT` | Timeouts of the calls to the admin backend, default `500ms` and `1s` |
 | `TRAVELER_HEALTH_INTERVAL` | How often the health monitor runs, default `5s` |
@@ -113,6 +115,10 @@ checks that every operation is mapped and that the examples are valid.
 403 if the account is deactivated, and 403 with the detail "No session for this
 account. Call POST /auth/session first." if the account was never created. The
 backend does not create accounts silently: only `/auth/session` does.
+The 403 is a problem+json with a machine-readable `code`: `ACCOUNT_DEACTIVATED`
+(deactivated by an administrator or by a deletion request; also the answer of
+`POST /auth/session`) or `ACCOUNT_UNKNOWN` (no such account, for example one that
+was already erased). The mobile app signs the user out on these two codes only.
 
 The status is cached in Redis under `user-status:{id}` for 60 seconds; a second
 key `user-id:{issuer}|{subject}` (also 60 s) maps the token to the id. So a
@@ -890,10 +896,29 @@ accounts whose request is older than `traveler.account.deletion-grace-period`
    in the catalogue, so a table added later is covered as long as it has
    `on delete cascade`.
 3. An account with an export that is still running is skipped until it finishes.
+4. The sign-in identity at authentik (name, email, login) is deleted after the
+   row, through the admin backend (`DELETE /internal/v1/identities/{subject}`,
+   `api/internal-api.yaml`): this backend has no authentik token, the admin
+   backend's service account has. The OIDC subject (the authentik user uuid) is
+   written to `pending_identity_deletions` (migration V9: `oidc_subject`,
+   `queued_at`, nothing else) in the same statement that deletes the row, and is
+   deleted from it only after the admin backend answered 204 (it also answers 204
+   for a user that is already gone). If the admin backend or authentik is down
+   (or the circuit is open) the subject stays and every run tries again; a
+   subject queued more than `traveler.account.identity-deletion-warn-after`
+   (`TRAVELER_ACCOUNT_IDENTITY_DELETION_WARN_AFTER`, 3 days) ago is logged as a
+   warning at every run. A 409 (the admin backend refuses staff, superusers and
+   service accounts) or a subject that is not a uuid is logged as an error and
+   dropped, not retried. The call has its own client (read timeout 15 s,
+   `TRAVELER_ACCOUNT_IDENTITY_DELETION_READ_TIMEOUT`) and does not use the
+   `adminBackend` circuit breaker, so a slow deletion cannot switch off the
+   catalogue. Nothing is queued or deleted before the grace period has passed.
 
 What stays: the `outbox_events` (the statistics events carry no user identity,
 and a payload with an identity is refused by the sender) and `processed_requests`.
-Backups that contain the data expire within 30 days (spec, section 8).
+Backups that contain the data expire within 30 days (spec, section 8). The
+total is: grace period (7 days) plus at most the days the identity provider is
+unreachable; with the warning after 3 days someone has time to act within 30.
 
 There is no `POST /me/deletion/cancel`: a deactivated account is refused by
 `AccountStatusFilter` on every path, and an exception for one path would let
@@ -922,8 +947,9 @@ the next daily run.
 
 ### Refresh tokens after a deactivation or deletion (design decision)
 
-This backend has no authentik API token, and this branch adds no authentik
-permissions. The AC ("open sessions end within 1 minute") is met without
+This backend has no authentik API token. The only authentik call it causes is
+the deletion of an erased tourist's identity, through the admin backend (see
+"Account deletion"). The AC ("open sessions end within 1 minute") is met without
 revoking: every request is checked against the account status (cache of 60
 seconds), and an access token (15 minutes) or a refresh token of a deactivated
 account is useless, because the refresh only produces a new access token that

@@ -56,6 +56,7 @@ class AccountDataProtectionIT {
   private static final ServiceTokens SERVICE = new ServiceTokens();
   private static final ObjectMapper JSON = JsonMapper.builder().findAndAddModules().build();
   private static final InMemoryExportStorage STORAGE = new InMemoryExportStorage();
+  private static final RecordingIdentityEraser IDENTITIES = new RecordingIdentityEraser();
 
   @Container @ServiceConnection
   static final PostgreSQLContainer<?> POSTGRES =
@@ -93,6 +94,12 @@ class AccountDataProtectionIT {
       return STORAGE;
     }
 
+    @Bean
+    @Primary
+    IdentityEraser testIdentityEraser() {
+      return IDENTITIES;
+    }
+
     @RestController
     static class ProbeController {
       @GetMapping("/probe")
@@ -111,6 +118,8 @@ class AccountDataProtectionIT {
   @BeforeEach
   void recoverStorage() {
     STORAGE.recover();
+    IDENTITIES.reset();
+    jdbc.update("delete from pending_identity_deletions");
     // Each test starts with an empty queue, so the jobs only see its own exports.
     jdbc.update("delete from data_exports");
   }
@@ -568,6 +577,77 @@ class AccountDataProtectionIT {
     STORAGE.recover();
     assertThat(erasureJob.eraseDue()).isGreaterThanOrEqualTo(1);
     assertThat(STORAGE.files.keySet()).noneMatch(key -> key.startsWith("exports/" + tourist.id()));
+  }
+
+  @Test
+  void theIdentityAtTheIdentityProviderIsDeletedAfterTheAccountAndForgottenOnSuccess()
+      throws Exception {
+    Tourist tourist = newTourist();
+    mvc.perform(delete("/me").header(HttpHeaders.AUTHORIZATION, tourist.bearer()))
+        .andExpect(status().isAccepted());
+    jdbc.update(
+        "update app_users set deletion_requested_at = now() - interval '8 days' where id = ?",
+        tourist.id());
+
+    erasureJob.scheduled();
+
+    assertThat(IDENTITIES.deleted).containsExactly(tourist.subject());
+    assertThat(
+            jdbc.queryForObject("select count(*) from pending_identity_deletions", Integer.class))
+        .isZero();
+  }
+
+  @Test
+  void whenTheAdminBackendIsDownTheSubjectIsKeptAloneAndRetriedAtTheNextRun() throws Exception {
+    Tourist tourist = newTourist();
+    mvc.perform(delete("/me").header(HttpHeaders.AUTHORIZATION, tourist.bearer()))
+        .andExpect(status().isAccepted());
+    jdbc.update(
+        "update app_users set deletion_requested_at = now() - interval '8 days' where id = ?",
+        tourist.id());
+    IDENTITIES.setDown(true);
+
+    erasureJob.scheduled();
+
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from app_users where id = ?", Integer.class, tourist.id()))
+        .isZero();
+    // Only the subject (and when it was queued) is kept.
+    assertThat(
+            jdbc.queryForList(
+                "select column_name from information_schema.columns"
+                    + " where table_name = 'pending_identity_deletions' order by 1",
+                String.class))
+        .containsExactly("oidc_subject", "queued_at");
+    assertThat(
+            jdbc.queryForList("select oidc_subject from pending_identity_deletions", String.class))
+        .containsExactly(tourist.subject());
+
+    IDENTITIES.setDown(false);
+    erasureJob.scheduled();
+
+    assertThat(IDENTITIES.deleted).containsExactly(tourist.subject());
+    assertThat(
+            jdbc.queryForObject("select count(*) from pending_identity_deletions", Integer.class))
+        .isZero();
+  }
+
+  @Test
+  void noIdentityIsQueuedOrDeletedInsideTheGracePeriod() throws Exception {
+    Tourist tourist = newTourist();
+    mvc.perform(delete("/me").header(HttpHeaders.AUTHORIZATION, tourist.bearer()))
+        .andExpect(status().isAccepted());
+    jdbc.update(
+        "update app_users set deletion_requested_at = now() - interval '6 days' where id = ?",
+        tourist.id());
+
+    erasureJob.scheduled();
+
+    assertThat(IDENTITIES.deleted).isEmpty();
+    assertThat(
+            jdbc.queryForObject("select count(*) from pending_identity_deletions", Integer.class))
+        .isZero();
   }
 
   // --- deactivation by the admin backend --------------------------------------------------

@@ -24,6 +24,20 @@ public interface AuthentikClient {
   Optional<AuthentikUser> findByUuid(String uuid);
 
   /**
+   * A tourist's identity by its uuid (the OIDC subject of the app). Empty when there is no such
+   * user.
+   *
+   * @throws NotATouristException when the user is a superuser, a service account or Traveler staff
+   */
+  Optional<AuthentikUser> findTouristByUuid(String uuid);
+
+  /**
+   * Deletes a user for good. Only called with a user returned by {@link #findTouristByUuid}. A user
+   * that is already gone is not an error.
+   */
+  void deleteUser(int pk);
+
+  /**
    * Creates an active user (username = email, path users/traveler-staff).
    *
    * @throws AuthentikConflictException when authentik rejects the data, e.g. the user exists

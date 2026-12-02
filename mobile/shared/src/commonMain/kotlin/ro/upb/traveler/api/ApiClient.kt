@@ -13,6 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import ro.upb.traveler.auth.AccountDeactivatedException
 import ro.upb.traveler.auth.SessionExpiredException
 import ro.upb.traveler.auth.TokenManager
 import ro.upb.traveler.features.FeatureKey
@@ -25,6 +26,11 @@ import ro.upb.traveler.features.FeatureReporter
  * On 401 the access token is refreshed once and the call is repeated. If that fails too, the stored
  * session is deleted, [sessionExpired] emits (the app then shows the login screen) and
  * [SessionExpiredException] is thrown.
+ *
+ * The account check of the backend answers 403 with the `code` `ACCOUNT_DEACTIVATED` (deactivated by an administrator or
+ * by the deletion of the account) or `ACCOUNT_UNKNOWN` (no such account any more). The session ends like after a 401:
+ * the stored session is deleted, [accountDeactivated] emits (the app shows "account deactivated" on the login screen) and
+ * [AccountDeactivatedException], a [SessionExpiredException], is thrown. Every other 403 passes through and does not sign out.
  *
  * A gated call that the backend switched off answers 503 `FEATURE_UNAVAILABLE`: it is reported to [featureReporter] and
  * thrown as [FeatureUnavailableException]. That is never a reason to sign out. Network errors and other 5xx answers are
@@ -39,6 +45,11 @@ class ApiClient(
 
     /** Emits when the user has to sign in again. */
     val sessionExpired: SharedFlow<Unit> = expired.asSharedFlow()
+
+    private val deactivated = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Emits when the backend says that the account is deactivated or deleted. The session is already deleted. */
+    val accountDeactivated: SharedFlow<Unit> = deactivated.asSharedFlow()
 
     /** Gets what the calls found out about the features (set by the signed-in user's [ro.upb.traveler.features.FeatureFlags]). */
     @kotlin.concurrent.Volatile
@@ -55,7 +66,26 @@ class ApiClient(
             featureReporter?.callFailed(path)
             throw e
         }
+        // POST /auth/session answers the same 403 at login, where TouristApi turns it into SessionResult.Deactivated.
+        if (path != SESSION_PATH && isAccountEnded(response)) {
+            tokens.clear()
+            deactivated.tryEmit(Unit)
+            throw AccountDeactivatedException()
+        }
         return screen(path, response)
+    }
+
+    /** True for the 403 of the account check of the backend, and only for it. */
+    private suspend fun isAccountEnded(response: HttpResponse): Boolean {
+        if (response.status != HttpStatusCode.Forbidden) return false
+        val code = try {
+            AppJson.decodeFromString<AccountProblemDto>(response.bodyAsText()).code
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        return code == ACCOUNT_DEACTIVATED_CODE || code == ACCOUNT_UNKNOWN_CODE
     }
 
     private suspend fun authorized(path: String, block: HttpRequestBuilder.() -> Unit): HttpResponse {
@@ -107,6 +137,14 @@ class ApiClient(
 
 /** The backend did not answer: no connection, DNS, TLS or timeout. */
 class NetworkException(cause: Throwable) : Exception("No answer from the backend", cause)
+
+private const val SESSION_PATH = "/auth/session"
+
+/** `code` of the 403 for a deactivated account. */
+const val ACCOUNT_DEACTIVATED_CODE = "ACCOUNT_DEACTIVATED"
+
+/** `code` of the 403 for an account that does not exist (for example erased). */
+const val ACCOUNT_UNKNOWN_CODE = "ACCOUNT_UNKNOWN"
 
 /** The `code` of the 503 answer of a feature that the backend switched off. */
 const val FEATURE_UNAVAILABLE_CODE = "FEATURE_UNAVAILABLE"

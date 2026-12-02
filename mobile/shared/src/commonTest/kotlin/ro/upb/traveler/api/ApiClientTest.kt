@@ -9,9 +9,12 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import ro.upb.traveler.auth.AccountDeactivatedException
 import ro.upb.traveler.auth.FakeClock
 import ro.upb.traveler.auth.InMemoryTokenStore
 import ro.upb.traveler.auth.OidcClient
@@ -98,6 +101,51 @@ class ApiClientTest {
     fun otherStatusesPassThrough() = runTest {
         val (_, api) = setup { json("{}", HttpStatusCode.Forbidden) }
         assertEquals(HttpStatusCode.Forbidden, api.request("/x").status)
+    }
+
+    private fun forbidden(code: String?) = if (code == null) "{}" else """{"type":"about:blank","status":403,"code":"$code"}"""
+
+    @Test
+    fun aDeactivatedAccountEndsTheSessionLikeA401() = runTest {
+        for (code in listOf("ACCOUNT_DEACTIVATED", "ACCOUNT_UNKNOWN")) {
+            store.tokens = StoredTokens("old", clock.now + 600_000, "r1", clock.now)
+            val (rec, api) = setup { json(forbidden(code), HttpStatusCode.Forbidden) }
+            val deactivated = async { api.accountDeactivated.first() }
+            val expired = async { api.sessionExpired.first() }
+            runCurrent()
+            assertFailsWith<AccountDeactivatedException> { api.request("/attractions") }
+            // No refresh is tried: the token is fine, the account is not.
+            assertEquals(1, rec.to("/attractions").size)
+            assertEquals(0, rec.to("/application/o/token/").size)
+            assertNull(store.tokens)
+            deactivated.await()
+            // The session ends through the account flow only, so the screen shows one message.
+            runCurrent()
+            assertTrue(!expired.isCompleted)
+            expired.cancel()
+        }
+    }
+
+    @Test
+    fun aDeactivatedAccountIsAlsoASessionExpiredException() = runTest {
+        val (_, api) = setup { json(forbidden("ACCOUNT_DEACTIVATED"), HttpStatusCode.Forbidden) }
+        assertFailsWith<SessionExpiredException> { api.request("/me") }
+    }
+
+    @Test
+    fun otherForbiddenAnswersDoNotSignOut() = runTest {
+        for (body in listOf("{}", "", "not json", forbidden("NOT_ALLOWED"), forbidden(null), """{"code":null}""")) {
+            val (_, api) = setup { json(body, HttpStatusCode.Forbidden) }
+            assertEquals(HttpStatusCode.Forbidden, api.request("/attractions").status)
+            assertEquals("old", store.tokens?.accessToken)
+        }
+    }
+
+    @Test
+    fun theLoginSessionCallStillAnswersTheDeactivatedAccountAsAResponse() = runTest {
+        val (_, api) = setup { json(forbidden("ACCOUNT_DEACTIVATED"), HttpStatusCode.Forbidden) }
+        assertEquals(HttpStatusCode.Forbidden, api.request("/auth/session").status)
+        assertEquals("old", store.tokens?.accessToken)
     }
 
     @Test

@@ -125,6 +125,18 @@ values ('<issuer URL>', '<authentik user UUID>', '<email>', 'traveler_admin');
 
 ## Event inbox and statistics
 
+`DELETE /internal/v1/identities/{subject}` deletes the authentik identity of a tourist whose
+account the tourist backend erased (US-10, AC-43; the tourist backend has no authentik token).
+`subject` is the uuid of the authentik user (the app provider uses `sub_mode: user_uuid`).
+Tourists have no authentik path of their own, so the user is recognised by what it is not: a
+superuser, a service account, a user in `users/traveler-staff` or a member of one of the two staff
+groups is refused with 409 (`PROTECTED_ACCOUNT` or `STAFF_ACCOUNT`) and never deleted
+(`AuthentikUser.requireTourist`). A user that is already gone answers 204, so the call is
+repeatable; 400 for a subject that is not a uuid; 503 `IDENTITY_PROVIDER_UNAVAILABLE` when
+authentik does not answer. It needs the service token of the tourist backend like the rest of
+`/internal/**`, and the permission `authentik_core.delete_user` for the service account
+(`infra/test/DEPLOY.md`). Only the subject is logged for a refusal, never a name or email.
+
 `POST /internal/v1/events` receives the anonymous events of the outbox of the tourist
 backend (P2) in batches of at most 500. It answers `{"accepted": n, "duplicates": m}`.
 

@@ -476,6 +476,16 @@ opens. New features call `apiClient.request("/path")`. The backend answers 403
 ("No session for this account") to every call except `/auth/session` until the
 session is started, which happens at each login and cold start.
 
+A deactivated or deleted account ends the session at once, not at the next
+launch: the backend answers every call with 403 and the problem `code`
+`ACCOUNT_DEACTIVATED` (or `ACCOUNT_UNKNOWN` when the account is gone). On exactly
+these codes `ApiClient` deletes the stored session, throws
+`AccountDeactivatedException` (a `SessionExpiredException`) and emits
+`accountDeactivated`; the app shows the login screen with "Your account is
+deactivated". Any other 403 does nothing to the session, and `/auth/session`
+keeps answering the deactivated account as a response (the login flow needs it
+for the cancel-deletion option).
+
 Errors on the login screen are in Romanian (default) and English: cancelled,
 no internet, provider unavailable, account deactivated, session expired and
 unknown.
