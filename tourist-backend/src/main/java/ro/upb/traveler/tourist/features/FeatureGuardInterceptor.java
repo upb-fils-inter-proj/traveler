@@ -17,7 +17,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
  */
 class FeatureGuardInterceptor implements HandlerInterceptor {
 
-  static final String CODE = "FEATURE_UNAVAILABLE";
+  static final String CODE = Feature.UNAVAILABLE_CODE;
 
   private final FeatureFlagService flags;
   private final ObjectMapper objectMapper;

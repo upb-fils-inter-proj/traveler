@@ -15,6 +15,9 @@ public enum Feature {
   PROFILE("profile"),
   ALERTS("alerts");
 
+  /** Code of the 503 answer for a feature that is off, in the guard and wherever a call fails. */
+  public static final String UNAVAILABLE_CODE = "FEATURE_UNAVAILABLE";
+
   private final String key;
 
   Feature(String key) {

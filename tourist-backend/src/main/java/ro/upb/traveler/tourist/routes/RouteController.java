@@ -10,9 +10,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import ro.upb.traveler.tourist.auth.CurrentUser;
+import ro.upb.traveler.tourist.features.Feature;
+import ro.upb.traveler.tourist.features.RequiresFeature;
 
 /** Recommended routes: generate (also refresh and a new duration), read and dismiss. */
 @RestController
+@RequiresFeature(Feature.ROUTES)
 class RouteController {
 
   private final RouteService routes;

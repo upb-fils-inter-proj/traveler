@@ -203,6 +203,7 @@ Errors are `application/problem+json` with the property `code`:
 | 404 | `PROFILE_NOT_FOUND` | `GET /me/profile` before the profile exists |
 | 409 | `PHONE_ALREADY_USED` | The phone belongs to another account |
 | 429 | `RATE_LIMITED` | Too many codes, see `Retry-After` |
+| 503 | `FEATURE_UNAVAILABLE` | `feature: profile` is off, or the SMS provider failed, timed out or its breaker is open (see Resilience and feature flags). Try again later |
 
 ### SMS provider
 
@@ -955,7 +956,7 @@ the same settings in `application.yml` (`resilience4j.circuitbreaker`):
 | --- | --- | --- |
 | `adminBackend` | catalogue, rewards, events, status (the generated client; a service token that cannot be fetched counts as a failure) | 0.5 s connect, 1 s read, token call 0.5 s |
 | `objectStorage` | photo reads and the health check (S3) | 2 s connect, 10 s read, 20 s per call; 2 s for the check |
-| `smsProvider` | phone verification. The breaker is defined; the SMS client of the profile work (US-02) goes through it, see below | set by that client |
+| `smsProvider` | phone verification: sending a code and checking it (`ResilientSmsVerificationClient` wraps whichever provider `traveler.sms.provider` selects) | 3 s per call (the call is interrupted), then it counts as a failure |
 
 - The window is the last 10 calls. From 3 calls on, the breaker opens at 50 %
   failures (connection errors, timeouts, answers 5xx; 4xx and a missing photo
@@ -970,7 +971,10 @@ the same settings in `application.yml` (`resilience4j.circuitbreaker`):
 - Where to see the state: `GET /actuator/health/resilience` shows the state of
   every breaker. An open breaker does not make `/actuator/health` DOWN. The
   gateway does not publish `/actuator`, so this stays internal.
-- To put a new external call behind a breaker, take `registry.circuitBreaker(Breakers.SMS_PROVIDER)`
+- A failing, timed out or refused SMS call ends as `SmsUnavailableException`, and the
+  profile endpoints answer `503 FEATURE_UNAVAILABLE` with `feature: profile` at once
+  (a wrong code is an answer of the provider and does not count as a failure).
+- To put a new external call behind a breaker, take `registry.circuitBreaker(name)`
   from the `CircuitBreakerRegistry` and wrap the call with `executeSupplier`
   (or add `CircuitBreakerInterceptor` to its `RestClient`, first in the chain).
 
@@ -983,14 +987,23 @@ nothing; if the table cannot be read, every flag is reported off ("database").
 
 An endpoint marked `@RequiresFeature(Feature.X)` answers `503` with code
 `FEATURE_UNAVAILABLE` (and `feature`, `Retry-After: 10`) while `x` is off, and its
-handler does not run. Wired now:
+handler does not run. The mapping (a method-level annotation wins over the one on
+the class):
 
 | Feature | Endpoints |
 | --- | --- |
 | `checkin` | `POST /claims` |
+| `routes` | `POST /routes`, `GET /routes/current`, `DELETE /routes/current` (the whole route controller) |
+| `alerts` | `GET /routes/current/alerts` (its own controller: it follows `alerts`, not `routes`, although the path is under `/routes`) |
 | `marketplace` | `GET /rewards`, `POST /vouchers` |
 | `vouchers` | `GET /me/vouchers` |
-| `profile`, `routes`, `alerts` | not on this branch yet: the code of those stories puts the annotation on its endpoints |
+| `profile` | `POST /me/phone/send-code`, `PUT /me/profile` (both need the SMS provider) |
+
+Not guarded on purpose: `GET /me/profile` only reads the database (the Profile tab
+keeps showing name, phone and points while SMS is down), and the app does not need
+it to start or sign in: `POST /auth/session` answers `profileComplete`. Also never
+guarded: `POST /auth/session`, `POST /auth/logout`, `GET /features`, the attractions,
+the location report, the account endpoints and the internal APIs.
 
 ### `GET /features`
 
@@ -1016,7 +1029,7 @@ flags. A flag is only written when it changes. The mapping, in `Dependency` and 
 | Admin backend | status call, `adminBackend` breaker | none: the catalogue and the rewards are served from the last copy, so marketplace and check-in keep working |
 | Redis | ping | none: falls back to the database |
 | Object storage | bucket check, `objectStorage` breaker | none: only the photo endpoint answers 503 (there is no `photos` key) |
-| SMS provider | `smsProvider` breaker | `profile` |
+| SMS provider | `smsProvider` breaker (opens after failing or timed out sends and checks) | `profile`: no code can be sent and the profile cannot be saved |
 | Push provider | not watched | none: alerts are polled, push is a bonus |
 | Tourist database | the flags cannot be read | all (the backend is unhealthy then anyway) |
 
@@ -1029,8 +1042,10 @@ inside the minute. The app polls `GET /features` every 60 s and on errors.
 Limits: breaker states are per instance, and only the instance that holds the
 lock runs the monitor. With one instance (today) that is exact. The SMS breaker only
 moves when the SMS client calls it, so while `profile` is off no calls reach the
-provider: the breaker turns half-open on its own after 30 s, the flag comes back,
-and the next verification is the trial.
+provider: the breaker turns half-open on its own after 30 s, the flag comes back
+within one monitor run, and the next two verifications are the trial (good: the
+breaker closes; bad: it opens and the flag goes off again). With the `log` provider
+the code is kept in Redis, so a Redis outage also opens this breaker.
 
 ### Switching a flag by hand
 

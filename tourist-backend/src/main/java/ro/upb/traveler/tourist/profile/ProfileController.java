@@ -17,8 +17,16 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import ro.upb.traveler.tourist.auth.CurrentUser;
+import ro.upb.traveler.tourist.features.Feature;
+import ro.upb.traveler.tourist.features.RequiresFeature;
+import ro.upb.traveler.tourist.sms.SmsUnavailableException;
 
-/** Profile setup of a new tourist: phone verification, then the profile. */
+/**
+ * Profile setup of a new tourist: phone verification, then the profile. Sending a code and saving
+ * the profile need the SMS provider, so they need the {@code profile} feature. Reading the profile
+ * does not (it only reads the database), and the app does not need it to start: the session answer
+ * of {@code POST /auth/session} carries {@code profileComplete}.
+ */
 @RestController
 class ProfileController {
 
@@ -32,6 +40,7 @@ class ProfileController {
 
   /** Sends a code by SMS. The answer has no body: the code is never returned. */
   @PostMapping("/me/phone/send-code")
+  @RequiresFeature(Feature.PROFILE)
   @ResponseStatus(HttpStatus.ACCEPTED)
   void sendCode(CurrentUser user, @Valid @RequestBody SendCodeRequest request) {
     verification.sendCode(user.id(), request.phone());
@@ -39,6 +48,7 @@ class ProfileController {
 
   /** Creates or updates the profile, and activates the account. */
   @PutMapping("/me/profile")
+  @RequiresFeature(Feature.PROFILE)
   ProfileDto saveProfile(CurrentUser user, @Valid @RequestBody ProfileRequest request) {
     return profiles.save(user, request);
   }
@@ -60,6 +70,23 @@ class ProfileController {
       response.header(HttpHeaders.RETRY_AFTER, Long.toString(e.retryAfterSeconds()));
     }
     return response.body(problem);
+  }
+
+  /**
+   * The provider failed, timed out or its breaker is open. Same answer as a feature that is off, so
+   * the app shows the same banner at once, before the flag changes.
+   */
+  @ExceptionHandler(SmsUnavailableException.class)
+  ResponseEntity<ProblemDetail> smsUnavailable(SmsUnavailableException e) {
+    ProblemDetail problem =
+        ProblemDetail.forStatusAndDetail(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "This feature is temporarily unavailable. Try again later.");
+    problem.setProperty("code", Feature.UNAVAILABLE_CODE);
+    problem.setProperty("feature", Feature.PROFILE.key());
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        .header(HttpHeaders.RETRY_AFTER, "10")
+        .body(problem);
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
