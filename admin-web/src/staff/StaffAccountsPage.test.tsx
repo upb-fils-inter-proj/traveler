@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AppRoutes from '../AppRoutes.tsx'
 import {
   CITY_ADMIN,
+  makePartner,
   makeStaff,
   mockFetch,
   reply,
@@ -34,6 +35,7 @@ const CAROL = makeStaff({
   status: 'deactivated',
   twoFactorRequired: false,
 })
+const STORES = '/admin/partners?includeDeactivated=false'
 const SETUP_LINK = 'https://auth.example.test/recovery/abc123'
 
 let user: ReturnType<typeof userEvent.setup>
@@ -94,6 +96,7 @@ describe('StaffAccountsPage', () => {
       'Email',
       'Name',
       'Role',
+      'Store',
       'Status',
       '2FA required',
       'Created',
@@ -107,6 +110,40 @@ describe('StaffAccountsPage', () => {
     expect(bob.getByText('Yes')).toBeInTheDocument()
     expect(bob.getByText('Never')).toBeInTheDocument()
     expect(rowOf(ME.email).getByText('Traveler Administration')).toBeInTheDocument()
+  })
+
+  it('shows the role and the store of the accounts of a store', async () => {
+    const admin = makeStaff({
+      id: 's3',
+      email: 'owner@example.test',
+      role: 'partner_admin',
+      partnerId: 'p1',
+      storeName: 'Cafe Central',
+    })
+    const clerk = makeStaff({
+      id: 's4',
+      email: 'clerk@example.test',
+      role: 'partner',
+      partnerId: 'p1',
+      storeName: 'Cafe Central',
+      twoFactorRequired: false,
+    })
+    mockFetch({
+      'GET /admin/me': reply.json(TRAVELER_ADMIN),
+      [`GET ${LIST}`]: reply.json({ items: [ME, BOB, admin, clerk] }),
+    })
+    renderPage()
+    await loaded()
+
+    const adminRow = rowOf(admin.email)
+    expect(adminRow.getByText('Partner admin')).toBeInTheDocument()
+    expect(adminRow.getByText('Cafe Central')).toBeInTheDocument()
+    expect(adminRow.getByText('Yes')).toBeInTheDocument()
+    const clerkRow = rowOf(clerk.email)
+    expect(clerkRow.getByText('Partner')).toBeInTheDocument()
+    expect(clerkRow.getByText('Cafe Central')).toBeInTheDocument()
+    expect(clerkRow.getByText('No')).toBeInTheDocument()
+    expect(rowOf(BOB.email).getByText('—')).toBeInTheDocument()
   })
 
   it('shows deactivated accounts when the filter is on', async () => {
@@ -204,20 +241,79 @@ describe('StaffAccountsPage', () => {
       expect(screen.queryByText('This link is shown only once')).not.toBeInTheDocument()
     })
 
-    it('shows the partner store note for the partner role', async () => {
+    it('offers both partner roles, asks for a store and explains the second factor', async () => {
       mockFetch({
         'GET /admin/me': reply.json(TRAVELER_ADMIN),
         [`GET ${LIST}`]: reply.json({ items: [BOB] }),
+        [`GET ${STORES}`]: reply.json({ items: [makePartner()] }),
       })
       renderPage()
       await loaded()
       const dialog = await openCreateDialog()
-      const note = "The partner's store is created separately (Partner management)."
-      expect(dialog.queryByText(note)).not.toBeInTheDocument()
+      const roles = within(dialog.getByLabelText('Role')).getAllByRole('option').map((o) => o.textContent)
+      expect(roles).toEqual([
+        'Choose a role',
+        'City Administrator',
+        'Partner admin',
+        'Partner',
+        'Traveler Administration',
+      ])
+      expect(dialog.queryByLabelText('Store')).not.toBeInTheDocument()
 
       await user.selectOptions(dialog.getByLabelText('Role'), 'Partner')
 
-      expect(dialog.getByText(note)).toBeInTheDocument()
+      expect(await dialog.findByRole('option', { name: 'Cafe Central' })).toBeInTheDocument()
+      expect(dialog.getByLabelText('Store')).toBeInTheDocument()
+      expect(dialog.getByText(/No two-factor authentication/)).toBeInTheDocument()
+
+      await user.selectOptions(dialog.getByLabelText('Role'), 'Partner admin')
+
+      expect(dialog.getByLabelText('Store')).toBeInTheDocument()
+      expect(dialog.getByText(/must use two-factor authentication/)).toBeInTheDocument()
+
+      await user.selectOptions(dialog.getByLabelText('Role'), 'City Administrator')
+
+      expect(dialog.queryByLabelText('Store')).not.toBeInTheDocument()
+    })
+
+    it('creates a partner admin for a store and sends the store with it', async () => {
+      const admin = makeStaff({
+        id: 's9',
+        email: 'dan@example.test',
+        name: 'Dan Pop',
+        role: 'partner_admin',
+        partnerId: 'p1',
+        storeName: 'Cafe Central',
+      })
+      const fetchMock = mockFetch({
+        'GET /admin/me': reply.json(TRAVELER_ADMIN),
+        [`GET ${LIST}`]: reply.json({ items: [BOB] }),
+        [`GET ${STORES}`]: reply.json({ items: [makePartner()] }),
+        'POST /admin/staff': reply.json({ account: admin, setupLink: SETUP_LINK }, 201),
+      })
+      renderPage()
+      await loaded()
+      const dialog = await openCreateDialog()
+
+      await user.type(dialog.getByLabelText('Email'), 'dan@example.test')
+      await user.type(dialog.getByLabelText('Name'), 'Dan Pop')
+      await user.selectOptions(dialog.getByLabelText('Role'), 'Partner admin')
+      await dialog.findByRole('option', { name: 'Cafe Central' })
+      await user.click(dialog.getByRole('button', { name: 'Create account' }))
+      // A partner role needs a store: nothing is sent without one.
+      expect(await dialog.findByText('Choose a store.')).toBeInTheDocument()
+      expect(requestsTo(fetchMock, 'POST', '/admin/staff')).toHaveLength(0)
+      await user.selectOptions(dialog.getByLabelText('Store'), 'Cafe Central')
+      await user.click(dialog.getByRole('button', { name: 'Create account' }))
+
+      expect(await screen.findByDisplayValue(SETUP_LINK)).toBeInTheDocument()
+      expect(bodyOf(requestsTo(fetchMock, 'POST', '/admin/staff')[0])).toEqual({
+        email: 'dan@example.test',
+        name: 'Dan Pop',
+        role: 'partner_admin',
+        partnerId: 'p1',
+      })
+      expect(screen.getByText('dan@example.test', { selector: 'td' })).toBeInTheDocument()
     })
 
     it('shows EMAIL_TAKEN on the email field', async () => {
@@ -340,7 +436,7 @@ describe('StaffAccountsPage', () => {
 
     it('changes the role after confirming', async () => {
       const fetchMock = mockList({
-        'PUT /admin/staff/s1/role': reply.json({ ...BOB, role: 'partner', twoFactorRequired: false }),
+        'PUT /admin/staff/s1/role': reply.json({ ...BOB, role: 'traveler_admin' }),
       })
       renderPage()
       await loaded()
@@ -349,18 +445,88 @@ describe('StaffAccountsPage', () => {
       const dialog = within(screen.getByRole('dialog', { name: 'Change role' }))
       expect(dialog.getByLabelText('New role')).toHaveFocus()
       expect(dialog.getByRole('button', { name: 'Change role' })).toBeDisabled()
+      await user.selectOptions(dialog.getByLabelText('New role'), 'Traveler Administration')
+      await user.click(dialog.getByRole('button', { name: 'Change role' }))
+
+      expect(
+        await screen.findByText('The role of bob@example.test is now Traveler Administration.'),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      // A role without a store sends no store.
+      expect(bodyOf(requestsTo(fetchMock, 'PUT', '/admin/staff/s1/role')[0])).toEqual({
+        role: 'traveler_admin',
+      })
+      expect(button(`Change role of ${BOB.email}`)).toHaveFocus()
+    })
+
+    it('needs a store to move an account to a partner role', async () => {
+      const fetchMock = mockList({
+        [`GET ${STORES}`]: reply.json({ items: [makePartner()] }),
+        'PUT /admin/staff/s1/role': reply.json({
+          ...BOB,
+          role: 'partner',
+          partnerId: 'p1',
+          storeName: 'Cafe Central',
+          twoFactorRequired: false,
+        }),
+      })
+      renderPage()
+      await loaded()
+
+      await user.click(button(`Change role of ${BOB.email}`))
+      const dialog = within(screen.getByRole('dialog', { name: 'Change role' }))
       await user.selectOptions(dialog.getByLabelText('New role'), 'Partner')
+      await dialog.findByRole('option', { name: 'Cafe Central' })
+      expect(dialog.getByRole('button', { name: 'Change role' })).toBeDisabled()
+      await user.selectOptions(dialog.getByLabelText('Store'), 'Cafe Central')
       await user.click(dialog.getByRole('button', { name: 'Change role' }))
 
       expect(await screen.findByText('The role of bob@example.test is now Partner.')).toBeInTheDocument()
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(bodyOf(requestsTo(fetchMock, 'PUT', '/admin/staff/s1/role')[0])).toEqual({
         role: 'partner',
+        partnerId: 'p1',
       })
       const bob = rowOf(BOB.email)
       expect(bob.getByText('Partner')).toBeInTheDocument()
+      expect(bob.getByText('Cafe Central')).toBeInTheDocument()
       expect(bob.getByText('No')).toBeInTheDocument()
-      expect(button(`Change role of ${BOB.email}`)).toHaveFocus()
+    })
+
+    it('keeps the store when a partner becomes a partner admin and warns when the store would go', async () => {
+      const clerk = makeStaff({
+        id: 's4',
+        email: 'clerk@example.test',
+        role: 'partner',
+        partnerId: 'p1',
+        storeName: 'Cafe Central',
+        twoFactorRequired: false,
+      })
+      const fetchMock = mockFetch({
+        'GET /admin/me': reply.json(TRAVELER_ADMIN),
+        [`GET ${LIST}`]: reply.json({ items: [ME, clerk] }),
+        [`GET ${STORES}`]: reply.json({ items: [makePartner()] }),
+        'PUT /admin/staff/s4/role': reply.json({ ...clerk, role: 'partner_admin', twoFactorRequired: true }),
+      })
+      renderPage()
+      await screen.findByText(clerk.email)
+
+      await user.click(button(`Change role of ${clerk.email}`))
+      const dialog = within(screen.getByRole('dialog', { name: 'Change role' }))
+      await dialog.findByRole('option', { name: 'Cafe Central' })
+      await user.selectOptions(dialog.getByLabelText('New role'), 'Partner admin')
+      expect(dialog.getByLabelText('Store')).toHaveValue('p1')
+      await user.click(dialog.getByRole('button', { name: 'Change role' }))
+
+      expect(await screen.findByText('The role of clerk@example.test is now Partner admin.')).toBeInTheDocument()
+      expect(bodyOf(requestsTo(fetchMock, 'PUT', '/admin/staff/s4/role')[0])).toEqual({
+        role: 'partner_admin',
+        partnerId: 'p1',
+      })
+
+      await user.click(button(`Change role of ${clerk.email}`))
+      const again = within(screen.getByRole('dialog', { name: 'Change role' }))
+      await user.selectOptions(again.getByLabelText('New role'), 'City Administrator')
+      expect(again.getByText('This role has no store. The account leaves its store.')).toBeInTheDocument()
     })
 
     it('shows the SELF_CHANGE message from the server', async () => {
@@ -377,7 +543,7 @@ describe('StaffAccountsPage', () => {
 
       await user.click(button(`Change role of ${BOB.email}`))
       const dialog = within(screen.getByRole('dialog'))
-      await user.selectOptions(dialog.getByLabelText('New role'), 'Partner')
+      await user.selectOptions(dialog.getByLabelText('New role'), 'Traveler Administration')
       await user.click(dialog.getByRole('button', { name: 'Change role' }))
 
       const alert = await dialog.findByRole('alert')
@@ -395,7 +561,7 @@ describe('StaffAccountsPage', () => {
 
       await user.click(button(`Change role of ${BOB.email}`))
       const dialog = within(screen.getByRole('dialog'))
-      await user.selectOptions(dialog.getByLabelText('New role'), 'Partner')
+      await user.selectOptions(dialog.getByLabelText('New role'), 'Traveler Administration')
       await user.click(dialog.getByRole('button', { name: 'Change role' }))
 
       expect(await dialog.findByRole('alert')).toHaveTextContent(

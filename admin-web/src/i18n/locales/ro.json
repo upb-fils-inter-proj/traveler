@@ -70,13 +70,10 @@
       "selfChange": "Nu îți poți schimba propriul rol și nu îți poți dezactiva propriul cont.",
       "notAStaffAccount": "Acest cont nu este un cont de personal Traveler și nu poate fi modificat aici.",
       "badGateway": "Furnizorul de identitate nu a răspuns. Nu s-a schimbat nimic. Încearcă din nou peste puțin timp.",
-      "notAPartner": "Acest cont nu este un cont de partener. Alege un cont cu rolul Partener.",
-      "storeExists": "Acest cont de partener are deja un magazin.",
-      "partnerDeactivated": "Unul dintre magazinele alese este dezactivat. Reactivează-l sau alege alt magazin.",
-      "alreadyRemoved": "Această recompensă a fost deja retrasă din magazin.",
       "storeDeactivated": "Magazinul este dezactivat, deci recompensele lui nu pot fi modificate. Contactează Administrarea turiști.",
       "noStore": "Contul tău nu are încă un magazin. Contactează Administrarea turiști.",
-      "featureUnavailable": "Această parte a aplicației este temporar indisponibilă. Nu s-a modificat nimic. Încearcă din nou peste puțin timp."
+      "featureUnavailable": "Această parte a aplicației este temporar indisponibilă. Nu s-a modificat nimic. Încearcă din nou peste puțin timp.",
+      "rewardDeactivated": "Această recompensă este dezactivată și nu mai poate fi modificată."
     },
     "detail": "Mesajul serverului: {{detail}}",
     "retry": "Încearcă din nou"
@@ -195,10 +192,12 @@
       "twoFactor": "2FA obligatorie",
       "created": "Creat",
       "lastLogin": "Ultima autentificare",
-      "actions": "Acțiuni"
+      "actions": "Acțiuni",
+      "store": "Magazin"
     },
     "roles": {
       "city_admin": "Administrator de oraș",
+      "partner_admin": "Administrator de magazin",
       "partner": "Partener",
       "traveler_admin": "Administrare turiști"
     },
@@ -217,8 +216,8 @@
       "name": "Nume",
       "role": "Rol",
       "rolePlaceholder": "Alege un rol",
-      "partnerNote": "Magazinul partenerului se creează separat (Administrare parteneri).",
-      "twoFactorNote": "Administratorii trebuie să folosească autentificarea în doi pași pentru a se conecta.",
+      "partnerNote": "Un partener scanează voucherele și vede statisticile magazinului. Fără autentificare în doi pași.",
+      "twoFactorNote": "Administratorii și administratorii de magazin trebuie să folosească autentificarea în doi pași pentru a se conecta.",
       "create": "Creează contul",
       "creating": "Se creează…",
       "fixErrors": "Unele câmpuri necesită atenție.",
@@ -228,8 +227,13 @@
         "emailTaken": "Această adresă de e-mail este deja folosită de alt cont.",
         "nameRequired": "Introdu un nume.",
         "nameTooLong": "Folosește cel mult {{max}} de caractere.",
-        "roleRequired": "Alege un rol."
-      }
+        "roleRequired": "Alege un rol.",
+        "storeRequired": "Alege un magazin."
+      },
+      "store": "Magazin",
+      "storePlaceholder": "Alege un magazin",
+      "storesLoading": "Se încarcă magazinele…",
+      "noStores": "Nu există magazine active. Adaugă mai întâi un magazin partener."
     },
     "setupLink": {
       "warningTitle": "Acest link se afișează o singură dată",
@@ -267,8 +271,10 @@
       "setupFor": "Link nou de configurare pentru {{email}}",
       "setupTitle": "Creezi un link nou de configurare?",
       "setupText": "Se va crea un link nou, de unică folosință, pentru {{email}}, în caz de parolă pierdută sau dispozitiv de autentificare pierdut. Se afișează o singură dată.",
-      "setupConfirm": "Creează linkul"
-    }
+      "setupConfirm": "Creează linkul",
+      "storeCleared": "Acest rol nu are magazin. Contul părăsește magazinul."
+    },
+    "noStore": "—"
   },
   "travelerAdmin": {
     "menu": "Paginile Administrării turiști",
@@ -287,16 +293,16 @@
     "columns": {
       "store": "Magazin",
       "address": "Adresă",
-      "account": "Cont de partener",
       "contact": "E-mail de contact",
       "status": "Stare",
-      "actions": "Acțiuni"
+      "actions": "Acțiuni",
+      "accounts": "Conturi de personal"
     },
     "create": {
       "title": "Magazin partener nou",
       "listNotice": "Magazinul {{store}} a fost creat.",
       "createdTitle": "Magazin creat",
-      "created": "Magazinul {{store}} și contul de partener {{email}} au fost create. Partenerul se poate autentifica imediat ce deschide linkul."
+      "created": "Magazinul {{store}} și primul lui administrator de magazin {{email}} au fost create. Administratorul se poate conecta imediat ce deschide linkul. Adaugă alte conturi în Conturi de personal."
     },
     "edit": {
       "title": "Modifică magazinul partener",
@@ -310,16 +316,10 @@
       "contactEmail": "E-mail de contact",
       "contactEmailOptional": "E-mail de contact (opțional)",
       "contactEmailHint": "Dacă îl lași gol, se folosește e-mailul contului de partener.",
-      "account": "Cont de partener",
-      "accountNew": "Creează un cont de partener nou",
-      "accountExisting": "Folosește un cont de partener existent",
+      "account": "Primul administrator de magazin",
       "accountEmail": "E-mailul contului",
       "accountName": "Numele titularului contului",
-      "newAccountNote": "Contul primește rolul Partener. După salvare vezi un link de configurare, afișat o singură dată.",
-      "accountPick": "Cont de partener",
-      "accountPlaceholder": "Alege un cont",
-      "accountsLoading": "Se încarcă conturile…",
-      "noFreeAccounts": "Nu există niciun cont de partener fără magazin. Creează în schimb un cont nou.",
+      "newAccountNote": "Contul primește rolul Administrator de magazin și trebuie să folosească autentificarea în doi pași. După salvare vezi un link de configurare, afișat o singură dată.",
       "limit": "Cel mult {{max}} de caractere.",
       "create": "Creează magazinul",
       "save": "Salvează magazinul",
@@ -334,9 +334,9 @@
         "number": "Introdu un număr, de exemplu 45,35.",
         "latitudeRange": "Introdu o latitudine între -90 și 90.",
         "longitudeRange": "Introdu o longitudine între -180 și 180.",
-        "locationRequired": "Pune pinul pe hartă sau introdu coordonatele.",
-        "accountRequired": "Alege un cont de partener."
-      }
+        "locationRequired": "Pune pinul pe hartă sau introdu coordonatele."
+      },
+      "accountHint": "Fiecare magazin începe cu un administrator de magazin, care creează recompensele magazinului. Poți adăuga mai târziu parteneri și alți administratori în Conturi de personal."
     },
     "actions": {
       "edit": "Modifică",
@@ -353,7 +353,7 @@
       "reactivateText": "{{store}} apare din nou în locațiile recompenselor sale.",
       "reactivateConfirm": "Reactivează magazinul",
       "reactivateDone": "Magazinul {{store}} a fost reactivat.",
-      "accountSeparate": "Aceasta nu dezactivează contul de autentificare {{email}}. Dezactivează-l separat în Conturi de personal."
+      "accountSeparate": "Aceasta nu dezactivează conturile de autentificare ale magazinului. Dezactivează-le separat în Conturi de personal."
     }
   },
   "rewards": {
@@ -365,9 +365,9 @@
     "reachHint": "Modificările ajung în aplicația mobilă în cel mult un minut.",
     "columns": {
       "title": "Recompensă",
+      "store": "Magazin",
       "points": "Puncte",
       "validDays": "Valabilitatea voucherului (zile)",
-      "stores": "Magazine active",
       "status": "Stare",
       "actions": "Acțiuni"
     },
@@ -388,10 +388,6 @@
       "windowHint": "Lasă ambele câmpuri goale ca recompensa să fie oferită fără limită de timp.",
       "availableFrom": "Disponibilă de la",
       "availableUntil": "Disponibilă până la",
-      "stores": "Magazine",
-      "storesHint": "Alege magazinele active care oferă această recompensă. Le poți schimba mai târziu.",
-      "noStores": "Nu există încă magazine active. Adaugă mai întâi un magazin partener.",
-      "storesElsewhere": "Magazinele acestei recompense se schimbă cu butonul Magazine din listă.",
       "limit": "Cel mult {{max}} de caractere.",
       "range": "Un număr întreg, cel mult {{max}}.",
       "create": "Creează recompensa",
@@ -405,50 +401,25 @@
         "outOfRange": "Introdu un număr între 1 și {{max}}.",
         "dateInvalid": "Introdu o dată și o oră valide.",
         "untilBeforeFrom": "Sfârșitul trebuie să fie după început."
-      }
+      },
+      "ownStore": "Recompensa este creată pentru magazinul tău și poate fi modificată sau dezactivată doar de administratorii magazinului tău."
     },
     "actions": {
       "edit": "Modifică",
       "editFor": "Modifică {{title}}",
-      "stores": "Magazine",
-      "storesFor": "Magazinele pentru {{title}}",
       "deactivate": "Dezactivează",
       "deactivateFor": "Dezactivează {{title}}",
       "deactivateTitle": "Dezactivezi această recompensă?",
-      "deactivateText": "{{title}} este ascunsă din piață în cel mult un minut. Voucherele deja emise rămân valabile și pot fi folosite în continuare.",
+      "deactivateText": "{{title}} este ascunsă din piață în cel mult un minut și nu mai poate fi activată din nou. Voucherele deja emise rămân valabile și pot fi folosite în continuare. Administrarea turiști vede motivul.",
       "deactivateConfirm": "Dezactivează recompensa",
-      "deactivateDone": "Recompensa {{title}} a fost dezactivată.",
-      "reactivate": "Reactivează",
-      "reactivateFor": "Reactivează {{title}}",
-      "reactivateTitle": "Reactivezi această recompensă?",
-      "reactivateText": "{{title}} apare din nou în piață, la magazinele ei, în cel mult un minut.",
-      "reactivateConfirm": "Reactivează recompensa",
-      "reactivateDone": "Recompensa {{title}} a fost reactivată."
+      "deactivateDone": "Recompensa {{title}} a fost dezactivată."
     },
-    "stores": {
-      "title": "Magazinele pentru {{title}}",
-      "current": "Magazine curente",
-      "none": "Această recompensă nu este încă atribuită niciunui magazin.",
-      "active": "Activă",
-      "removed": "Retrasă",
-      "storeDeactivated": "(magazin dezactivat)",
-      "reason": "Motiv: {{reason}}",
-      "takeAway": "Retrage",
-      "takeAwayFor": "Retrage de la {{store}}",
-      "assignAgain": "Atribuie din nou",
-      "assignAgainFor": "Atribuie din nou la {{store}}",
-      "removeTitle": "Retragi recompensa de la acest magazin?",
-      "removeText": "{{title}} nu va mai fi oferită la {{store}}. Celelalte magazine și voucherele deja emise nu sunt afectate. O poți atribui din nou mai târziu.",
-      "removeConfirm": "Retrage",
-      "add": "Adaugă magazine",
-      "nothingToAdd": "Toate magazinele active au deja această recompensă.",
-      "addConfirm": "Adaugă magazinele alese",
-      "close": "Închide"
-    }
+    "readOnly": "Fiecare recompensă aparține unui singur magazin și este gestionată de administratorii acelui magazin. Administrarea turiști le poate doar vizualiza aici.",
+    "storeDeactivated": "(magazin dezactivat)"
   },
   "removals": {
     "title": "Recompense retrase",
-    "intro": "Recompensele retrase de la un magazin, cu motivul indicat.",
+    "intro": "Recompense dezactivate de magazinul lor (sau retrase automat), cu motivul dat.",
     "filterStore": "Magazin",
     "filterReward": "Recompensă",
     "all": "Toate",
@@ -460,7 +431,8 @@
       "reason": "Motiv",
       "removedAt": "Retrasă la",
       "removedBy": "Retrasă de"
-    }
+    },
+    "automatic": "Automat (magazinele și-au preluat recompensele)"
   },
   "removal": {
     "reason": "Motiv",
@@ -577,22 +549,11 @@
   "myStore": {
     "loading": "Se încarcă magazinul tău…",
     "loadingRewards": "Se încarcă recompensele…",
-    "rewards": "Recompensele magazinului tău",
-    "empty": "Magazinul tău nu oferă încă nicio recompensă.",
-    "hint": "O retragere ajunge în aplicația mobilă în cel mult un minut. Voucherele deja emise rămân valabile.",
     "deactivated": "Magazinul tău este dezactivat. Contactează Administrarea turiști.",
-    "offered": "Oferită",
-    "removed": "Retrasă",
     "reason": "Motiv: {{reason}}",
-    "rewardDeactivated": "Această recompensă este dezactivată.",
-    "remove": "Retrage",
-    "removeFor": "Retrage {{title}}",
-    "removeTitle": "Retragi această recompensă din magazinul tău?",
-    "removeText": "{{title}} nu va mai fi oferită la magazinul tău. Celelalte magazine nu sunt afectate. Doar Administrarea turiști o poate atribui din nou.",
-    "removeConfirm": "Retrage recompensa",
-    "removedDone": "Recompensa {{title}} a fost retrasă din magazinul tău.",
-    "adminNote": "Secțiunea Partener arată magazinul unui cont de partener, deci este goală pentru Administrarea turiști. Gestionează magazinele și recompensele în Administrarea turiști.",
-    "adminLink": "Mergi la Magazine partenere"
+    "hintAdmin": "Gestionezi recompensele magazinului tău ca administrator de magazin. Folosește Scanează ca să marchezi voucherele ca folosite.",
+    "hintPartner": "Poți scana voucherele magazinului tău și poți vedea statisticile lui. Recompensele sunt gestionate de administratorii magazinului.",
+    "rewardsLink": "Mergi la recompensele magazinului tău"
   },
   "scan": {
     "button": "Scanează voucher",
@@ -723,5 +684,11 @@
       "staff": "Modificările conturilor de personal",
       "photos": "Încărcarea fotografiilor"
     }
+  },
+  "partnerRewards": {
+    "menu": "Recompense",
+    "title": "Recompensele magazinului tău",
+    "hint": "O recompensă nouă, modificată sau dezactivată ajunge în aplicația mobilă în cel mult un minut. Voucherele deja emise rămân valabile.",
+    "empty": "Magazinul tău nu are încă recompense. Creează-o pe prima."
   }
 }

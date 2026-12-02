@@ -42,7 +42,7 @@ export default function PartnerStatusDialog({
     >
       <div id={textId}>
         <p>{t(`partners.actions.${key}Text`, { store: partner.storeName })}</p>
-        <p>{t('partners.actions.accountSeparate', { email: partner.staffEmail })}</p>
+        <p>{t('partners.actions.accountSeparate')}</p>
       </div>
       {error && <ApiErrorMessage error={error} />}
       <div className="button-row">

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AppRoutes from '../AppRoutes.tsx'
 import ConfigErrorPage from '../auth/ConfigErrorPage.tsx'
 import { ENV } from '../config.ts'
-import { CITY_ADMIN, mockFetch, reply } from '../test/api.ts'
+import { CITY_ADMIN, makePartner, mockFetch, reply } from '../test/api.ts'
 import { makeUser, mockAuth } from '../test/auth.ts'
 import { LANGUAGE_STORAGE_KEY, setLanguage } from './index.ts'
 
@@ -26,7 +26,10 @@ describe('language switch', () => {
     vi.mocked(useAuth).mockReturnValue(
       mockAuth({ isAuthenticated: true, user: makeUser({ name: 'Ana Pop' }) }),
     )
-    mockFetch({ 'GET /admin/me': reply.json({ ...CITY_ADMIN, role: 'partner' }) })
+    mockFetch({
+      'GET /admin/me': reply.json({ ...CITY_ADMIN, role: 'partner' }),
+      'GET /admin/my-store': reply.json(makePartner()),
+    })
   })
 
   it('offers Romanian and English', async () => {
@@ -40,17 +43,19 @@ describe('language switch', () => {
   })
 
   it('translates the whole screen to Romanian and back', async () => {
-    mockFetch({ 'GET /admin/me': reply.json({ ...CITY_ADMIN, role: 'traveler_admin' }) })
+    mockFetch({
+      'GET /admin/me': reply.json({ ...CITY_ADMIN, role: 'partner_admin' }),
+      'GET /admin/my-store': reply.json(makePartner()),
+    })
     renderApp()
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Partner')
 
     await userEvent.selectOptions(screen.getByRole('combobox'), 'ro')
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Partener')
-    expect(screen.getByRole('link', { name: 'Mergi la Magazine partenere' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Mergi la recompensele magazinului tău' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Navigare principală' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Administrator de oraș' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Administrare turiști' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Recompense' })).toBeInTheDocument()
     expect(screen.getByText('Autentificat ca Ana Pop')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Deconectare' })).toBeInTheDocument()
     expect(screen.getByLabelText('Limbă')).toHaveValue('ro')
@@ -60,7 +65,7 @@ describe('language switch', () => {
     await userEvent.selectOptions(screen.getByRole('combobox'), 'en')
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Partner')
-    expect(screen.getByRole('link', { name: 'Go to Partner stores' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to the rewards of your store' })).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('en')
   })
 

@@ -3,16 +3,7 @@ import type { Partner } from './partners.ts'
 
 export type RewardStatus = 'active' | 'deactivated'
 
-export interface RewardAssignment {
-  partnerId: string
-  storeName: string
-  partnerStatus: 'active' | 'deactivated'
-  status: 'active' | 'removed'
-  removalReason: string | null
-  removedAt: string | null
-  removedBy: string | null
-}
-
+/** A reward as Traveler Administration sees it (read only): the reward and the store it belongs to. */
 export interface Reward {
   id: string
   title: string
@@ -25,9 +16,15 @@ export interface Reward {
   version: number
   createdAt: string
   updatedAt: string
-  assignments: RewardAssignment[]
+  partnerId: string
+  storeName: string
+  storeStatus: 'active' | 'deactivated'
+  /** Set once the reward is deactivated. */
+  removalReason: string | null
+  removedAt: string | null
 }
 
+/** The fields a partner admin gives a reward; the store is the one of the signed-in account. */
 export interface RewardInput {
   title: string
   description: string
@@ -37,11 +34,7 @@ export interface RewardInput {
   availableUntil?: string
 }
 
-export interface CreateRewardInput extends RewardInput {
-  partnerIds: string[]
-}
-
-/** A reward as a partner sees it at its own store. */
+/** A reward of the signed-in account's own store. */
 export interface PartnerReward {
   rewardId: string
   title: string
@@ -63,7 +56,11 @@ export interface Removal {
   storeName: string
   reason: string
   removedAt: string
-  removedBy: { id: string; email: string; role: 'partner' | 'traveler_admin' }
+  /**
+   * The account that removed it. All fields are null when the removal was automatic (the migration
+   * to store-owned rewards); older removals can have been made by a partner or Traveler Administration.
+   */
+  removedBy: { id: string | null; email: string | null; role: 'partner' | 'partner_admin' | 'traveler_admin' | null }
 }
 
 /** The shortest removal reason the API accepts, after trimming. */
@@ -72,10 +69,7 @@ export const REASON_MAX = 1000
 
 const REWARDS = '/admin/rewards'
 
-function rewardUrl(id: string): string {
-  return `${REWARDS}/${encodeURIComponent(id)}`
-}
-
+/** Every reward with its store, for Traveler Administration (read only). */
 export async function listRewards(
   api: ApiClient,
   includeDeactivated: boolean,
@@ -86,29 +80,6 @@ export async function listRewards(
     { signal },
   )
   return body.items
-}
-
-export function createReward(api: ApiClient, input: CreateRewardInput) {
-  return api.json<Reward>(REWARDS, jsonBody('POST', input))
-}
-
-export function updateReward(api: ApiClient, id: string, input: RewardInput) {
-  return api.json<Reward>(rewardUrl(id), jsonBody('PUT', input))
-}
-
-export function setRewardStatus(api: ApiClient, id: string, status: RewardStatus) {
-  return api.json<Reward>(`${rewardUrl(id)}/status`, jsonBody('PUT', { status }))
-}
-
-export function assignStores(api: ApiClient, id: string, partnerIds: string[]) {
-  return api.json<Reward>(`${rewardUrl(id)}/assignments`, jsonBody('POST', { partnerIds }))
-}
-
-export function removeStore(api: ApiClient, id: string, partnerId: string, reason: string) {
-  return api.json<Reward>(
-    `${rewardUrl(id)}/assignments/${encodeURIComponent(partnerId)}/removal`,
-    jsonBody('POST', { reason }),
-  )
 }
 
 export async function listRemovals(
@@ -130,13 +101,25 @@ export function getMyStore(api: ApiClient, signal?: AbortSignal) {
 }
 
 export async function listMyRewards(api: ApiClient, signal?: AbortSignal): Promise<PartnerReward[]> {
-  const body = await api.json<{ items: PartnerReward[] }>('/admin/my-store/rewards', { signal })
+  const body = await api.json<{ items: PartnerReward[] }>(MY_REWARDS, { signal })
   return body.items
 }
 
+const MY_REWARDS = '/admin/my-store/rewards'
+
+function myRewardUrl(rewardId: string): string {
+  return `${MY_REWARDS}/${encodeURIComponent(rewardId)}`
+}
+
+export function createMyReward(api: ApiClient, input: RewardInput) {
+  return api.json<PartnerReward>(MY_REWARDS, jsonBody('POST', input))
+}
+
+export function updateMyReward(api: ApiClient, rewardId: string, input: RewardInput) {
+  return api.json<PartnerReward>(myRewardUrl(rewardId), jsonBody('PUT', input))
+}
+
+/** Deactivates the reward with a reason; the vouchers already issued stay valid. */
 export function removeMyReward(api: ApiClient, rewardId: string, reason: string) {
-  return api.json<PartnerReward>(
-    `/admin/my-store/rewards/${encodeURIComponent(rewardId)}/removal`,
-    jsonBody('POST', { reason }),
-  )
+  return api.json<PartnerReward>(`${myRewardUrl(rewardId)}/removal`, jsonBody('POST', { reason }))
 }

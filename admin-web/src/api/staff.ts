@@ -4,7 +4,12 @@ import { type ApiClient, jsonBody } from './client.ts'
 export type StaffStatus = 'active' | 'deactivated'
 
 /** The roles in the order of the role selects. */
-export const STAFF_ROLES: readonly StaffRole[] = ['city_admin', 'partner', 'traveler_admin']
+export const STAFF_ROLES: readonly StaffRole[] = [
+  'city_admin',
+  'partner_admin',
+  'partner',
+  'traveler_admin',
+]
 
 export interface StaffAccount {
   id: string
@@ -14,6 +19,9 @@ export interface StaffAccount {
   role: StaffRole
   status: StaffStatus
   twoFactorRequired: boolean
+  /** The store of a partner or partner admin; null for the other roles. */
+  partnerId: string | null
+  storeName: string | null
   createdAt: string
   lastLoginAt: string | null
 }
@@ -22,6 +30,8 @@ export interface StaffInput {
   email: string
   name: string
   role: StaffRole
+  /** Required for the two partner roles, not allowed for the others. */
+  partnerId?: string
 }
 
 /** A created account with its one-time setup link. */
@@ -52,8 +62,15 @@ export function createStaff(api: ApiClient, input: StaffInput) {
   return api.json<CreatedStaff>(STAFF, jsonBody('POST', input))
 }
 
-export function changeStaffRole(api: ApiClient, id: string, role: StaffRole) {
-  return api.json<StaffAccount>(`${staffUrl(id)}/role`, jsonBody('PUT', { role }))
+/**
+ * Changes the role. Between the two partner roles the store is kept; moving to a partner role from
+ * another role (or giving a store to an account that has none) needs `partnerId`.
+ */
+export function changeStaffRole(api: ApiClient, id: string, role: StaffRole, partnerId?: string) {
+  return api.json<StaffAccount>(
+    `${staffUrl(id)}/role`,
+    jsonBody('PUT', partnerId === undefined ? { role } : { role, partnerId }),
+  )
 }
 
 export function setStaffStatus(api: ApiClient, id: string, status: StaffStatus) {

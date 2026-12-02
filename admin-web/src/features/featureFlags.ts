@@ -24,7 +24,7 @@ export type FeatureStates = Record<FeatureKey, FeatureState>
  * partner is not told about the staff accounts.
  */
 export const FEATURE_ROLES: Record<FeatureKey, readonly StaffRole[]> = {
-  scanner: ['partner'],
+  scanner: ['partner', 'partner_admin'],
   danger: ['city_admin', 'traveler_admin'],
   users: ['traveler_admin'],
   staff: ['traveler_admin'],

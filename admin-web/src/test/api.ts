@@ -86,6 +86,8 @@ export function makeStaff(overrides: Partial<StaffAccount> = {}): StaffAccount {
     role: 'city_admin',
     status: 'active',
     twoFactorRequired: true,
+    partnerId: null,
+    storeName: null,
     createdAt: '2026-11-01T10:00:00Z',
     lastLoginAt: null,
     ...overrides,
@@ -93,6 +95,8 @@ export function makeStaff(overrides: Partial<StaffAccount> = {}): StaffAccount {
 }
 
 export const PARTNER = { email: 'cafe@example.test', role: 'partner' }
+
+export const PARTNER_ADMIN = { email: 'owner@example.test', role: 'partner_admin' }
 
 export function makePartner(overrides: Partial<Partner> = {}): Partner {
   return {
@@ -102,8 +106,10 @@ export function makePartner(overrides: Partial<Partner> = {}): Partner {
     location: { lat: 45.35, lon: 25.55 },
     contactEmail: 'store@example.test',
     status: 'active',
-    staffUserId: 's10',
-    staffEmail: 'cafe@example.test',
+    staff: [
+      { id: 's10', email: 'owner@example.test', role: 'partner_admin', status: 'active' },
+      { id: 's11', email: 'cafe@example.test', role: 'partner', status: 'active' },
+    ],
     createdAt: '2026-12-14T10:00:00Z',
     ...overrides,
   }
@@ -122,17 +128,11 @@ export function makeReward(overrides: Partial<Reward> = {}): Reward {
     version: 17,
     createdAt: '2026-12-14T10:00:00Z',
     updatedAt: '2026-12-14T10:00:00Z',
-    assignments: [
-      {
-        partnerId: 'p1',
-        storeName: 'Cafe Central',
-        partnerStatus: 'active',
-        status: 'active',
-        removalReason: null,
-        removedAt: null,
-        removedBy: null,
-      },
-    ],
+    partnerId: 'p1',
+    storeName: 'Cafe Central',
+    storeStatus: 'active',
+    removalReason: null,
+    removedAt: null,
     ...overrides,
   }
 }

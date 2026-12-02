@@ -4,7 +4,7 @@ import { useAuth } from 'react-oidc-context'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AppRoutes from './AppRoutes.tsx'
-import { CITY_ADMIN, mockFetch, reply } from './test/api.ts'
+import { CITY_ADMIN, makePartner, mockFetch, reply } from './test/api.ts'
 import { makeUser, mockAuth } from './test/auth.ts'
 
 vi.mock('react-oidc-context', () => ({ useAuth: vi.fn() }))
@@ -56,16 +56,16 @@ describe('AppRoutes', () => {
     expect(document.title).toBe('City Administrator - Traveler Admin')
   })
 
-  it('explains the Partner section to a Traveler administrator and links to the stores', async () => {
-    mockStaff({ ...CITY_ADMIN, role: 'traveler_admin' })
+  it.each(['partner', 'partner_admin'])('shows the store in the Partner section to a %s', async (role) => {
+    mockFetch({
+      'GET /admin/me': reply.json({ ...CITY_ADMIN, role }),
+      'GET /admin/my-store': reply.json(makePartner()),
+    })
 
     renderAt('/partner')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Partner' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Go to Partner stores' })).toHaveAttribute(
-      'href',
-      '/traveler-administration/partners',
-    )
+    expect(await screen.findByRole('heading', { level: 2, name: 'Cafe Central' })).toBeInTheDocument()
     expect(document.title).toBe('Partner - Traveler Admin')
   })
 
@@ -93,7 +93,10 @@ describe('AppRoutes', () => {
   })
 
   it('shows the signed-in user in the header', async () => {
-    mockStaff({ ...CITY_ADMIN, role: 'partner' })
+    mockFetch({
+      'GET /admin/me': reply.json({ ...CITY_ADMIN, role: 'partner' }),
+      'GET /admin/my-store': reply.json(makePartner()),
+    })
     renderAt('/partner')
 
     expect(await screen.findByText('Signed in as Ana Pop')).toBeInTheDocument()
@@ -118,8 +121,8 @@ describe('AppRoutes', () => {
     expect(screen.queryByText('Traveler Admin')).not.toBeInTheDocument()
   })
 
-  it('shows a partner only the Partner section', async () => {
-    mockStaff({ ...CITY_ADMIN, role: 'partner' })
+  it.each(['partner', 'partner_admin'])('shows a %s only the Partner section', async (role) => {
+    mockStaff({ ...CITY_ADMIN, role })
 
     renderAt('/')
 
@@ -136,18 +139,30 @@ describe('AppRoutes', () => {
     expect(menuLinks()).toEqual(['City Administrator'])
   })
 
-  it('shows a Traveler administrator all three sections', async () => {
+  it('shows a Traveler administrator the two administration sections', async () => {
     mockStaff({ ...CITY_ADMIN, role: 'traveler_admin' })
 
     renderAt('/')
 
     expect(await screen.findByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
-    expect(menuLinks()).toEqual(['City Administrator', 'Partner', 'Traveler Administration'])
+    expect(menuLinks()).toEqual(['City Administrator', 'Traveler Administration'])
+  })
+
+  it('sends a Traveler administrator away from the Partner section', async () => {
+    mockStaff({ ...CITY_ADMIN, role: 'traveler_admin' })
+
+    renderAt('/partner')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'City Administrator' }),
+    ).toBeInTheDocument()
   })
 
   it.each([
     ['partner', '/city-administrator', 'Partner'],
     ['partner', '/traveler-administration', 'Partner'],
+    ['partner_admin', '/city-administrator', 'Partner'],
+    ['partner_admin', '/traveler-administration', 'Partner'],
     ['city_admin', '/partner', 'City Administrator'],
     ['city_admin', '/traveler-administration', 'City Administrator'],
   ])('sends the role %s from %s to %s', async (role, path, title) => {

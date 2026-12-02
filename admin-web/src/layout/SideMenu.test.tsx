@@ -22,21 +22,20 @@ function linkNames() {
 }
 
 describe('SideMenu', () => {
-  it('lists the three sections to a Traveler administrator', () => {
+  it('lists the two administration sections to a Traveler administrator', () => {
     renderMenu('traveler_admin')
 
     const links = within(
       screen.getByRole('navigation', { name: 'Main navigation' }),
     ).getAllByRole('link')
 
+    // The Partner section belongs to the accounts of a store.
     expect(links.map((link) => link.textContent)).toEqual([
       'City Administrator',
-      'Partner',
       'Traveler Administration',
     ])
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/city-administrator',
-      '/partner',
       '/traveler-administration',
     ])
   })
@@ -47,16 +46,16 @@ describe('SideMenu', () => {
     expect(linkNames()).toEqual(['City Administrator'])
   })
 
-  it('lists only Partner to a partner', () => {
-    renderMenu('partner')
+  it.each(['partner', 'partner_admin'] as const)('lists only Partner to a %s', (role) => {
+    renderMenu(role)
 
     expect(linkNames()).toEqual(['Partner'])
   })
 
   it('marks the current section', () => {
-    renderMenu('traveler_admin', '/partner')
+    renderMenu('traveler_admin', '/traveler-administration')
 
-    expect(screen.getByRole('link', { name: 'Partner' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Traveler Administration' })).toHaveAttribute(
       'aria-current',
       'page',
     )

@@ -29,6 +29,21 @@ const BY_ADMIN: Removal = {
   removedBy: { id: 's0', email: TRAVELER_ADMIN.email, role: 'traveler_admin' },
 }
 
+const BY_PARTNER_ADMIN: Removal = {
+  ...BY_PARTNER,
+  rewardId: 'r3',
+  rewardTitle: 'Hot chocolate',
+  reason: 'Out of stock for the season',
+  removedBy: { id: 's11', email: 'owner@example.test', role: 'partner_admin' },
+}
+const AUTOMATIC: Removal = {
+  ...BY_PARTNER,
+  rewardId: 'r4',
+  rewardTitle: 'Old offer',
+  reason: 'Removed automatically: each reward now belongs to one store only.',
+  removedBy: { id: null, email: null, role: null },
+}
+
 const base = {
   'GET /admin/me': reply.json(TRAVELER_ADMIN),
   'GET /admin/partners?includeDeactivated=true': reply.json({
@@ -70,6 +85,21 @@ describe('RemovalsPage', () => {
     const adminRow = within(screen.getByText('Castle tour', { selector: 'th' }).closest('tr') as HTMLElement)
     expect(adminRow.getByText('Contract ended with the store')).toBeInTheDocument()
     expect(adminRow.getByText('(Traveler Administration)')).toBeInTheDocument()
+  })
+
+  it('names a partner admin and shows an automatic removal as such', async () => {
+    mockFetch({
+      ...base,
+      'GET /admin/reward-removals': reply.json({ items: [BY_PARTNER_ADMIN, AUTOMATIC] }),
+    })
+    renderPage()
+
+    const adminRow = within((await screen.findByText('Hot chocolate', { selector: 'th' })).closest('tr') as HTMLElement)
+    expect(adminRow.getByText('owner@example.test')).toBeInTheDocument()
+    expect(adminRow.getByText('(Partner admin)')).toBeInTheDocument()
+    const automatic = within(screen.getByText('Old offer', { selector: 'th' }).closest('tr') as HTMLElement)
+    expect(automatic.getByText(/Removed automatically/)).toBeInTheDocument()
+    expect(automatic.getByText('Automatic (stores took over their rewards)')).toBeInTheDocument()
   })
 
   it('filters by store and by reward', async () => {

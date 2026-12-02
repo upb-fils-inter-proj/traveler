@@ -4,10 +4,11 @@ import ApiErrorMessage from '../api/ApiErrorMessage.tsx'
 import { ApiError, type FieldError, toApiError } from '../api/client.ts'
 import { createStaff, STAFF_ROLES, type StaffAccount } from '../api/staff.ts'
 import { useApiClient } from '../api/hooks.ts'
-import type { StaffRole } from '../sections.ts'
+import { isPartnerRole, type StaffRole } from '../sections.ts'
 import Modal from './Modal.tsx'
 import { useRoleText } from './roleText.ts'
 import SetupLinkPanel from './SetupLinkPanel.tsx'
+import StoreSelect from './StoreSelect.tsx'
 import {
   EMPTY_STAFF_FORM,
   NAME_MAX,
@@ -17,7 +18,7 @@ import {
 } from './validation.ts'
 
 type FormField = keyof StaffFormValues
-const FORM_FIELDS: readonly string[] = ['email', 'name', 'role']
+const FORM_FIELDS: readonly string[] = ['email', 'name', 'role', 'partnerId']
 
 interface CreateStaffDialogProps {
   /** Receives the new account as soon as the server created it. */
@@ -72,6 +73,7 @@ export default function CreateStaffDialog({ onCreated, onClose }: CreateStaffDia
         email: values.email.trim(),
         name: values.name.trim(),
         role: values.role,
+        ...(isPartnerRole(values.role) ? { partnerId: values.partnerId } : {}),
       })
       onCreated(created.account)
       setSetupLink(created.setupLink)
@@ -125,7 +127,6 @@ export default function CreateStaffDialog({ onCreated, onClose }: CreateStaffDia
       </div>
     )
   }
-  const partnerNoteId = `${idPrefix}-partner-note`
 
   return (
     <Modal title={t('staff.create.title')} onClose={onClose}>
@@ -148,10 +149,7 @@ export default function CreateStaffDialog({ onCreated, onClose }: CreateStaffDia
             onChange={(event) => setField('name', event.target.value)}
           />
         ))}
-        {field(
-          'role',
-          t('staff.form.role'),
-          (props) => (
+        {field('role', t('staff.form.role'), (props) => (
             <select
               {...props}
               value={values.role}
@@ -164,14 +162,16 @@ export default function CreateStaffDialog({ onCreated, onClose }: CreateStaffDia
                 </option>
               ))}
             </select>
-          ),
-          values.role === 'partner' ? partnerNoteId : undefined,
+        ))}
+        {values.role !== '' && isPartnerRole(values.role) && (
+          <StoreSelect
+            id={fieldId('partnerId')}
+            value={values.partnerId}
+            onChange={(value) => setField('partnerId', value)}
+            error={errorFor('partnerId')}
+          />
         )}
-        {values.role === 'partner' && (
-          <p id={partnerNoteId} className="hint partner-note">
-            {t('staff.form.partnerNote')}
-          </p>
-        )}
+        {values.role === 'partner' && <p className="hint">{t('staff.form.partnerNote')}</p>}
         {values.role !== '' && values.role !== 'partner' && (
           <p className="hint">{t('staff.form.twoFactorNote')}</p>
         )}

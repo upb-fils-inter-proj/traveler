@@ -9,10 +9,11 @@ import {
   STAFF_ROLES,
   type StaffAccount,
 } from '../api/staff.ts'
-import type { StaffRole } from '../sections.ts'
+import { isPartnerRole, type StaffRole } from '../sections.ts'
 import Modal from './Modal.tsx'
 import { useRoleText } from './roleText.ts'
 import SetupLinkPanel from './SetupLinkPanel.tsx'
+import StoreSelect from './StoreSelect.tsx'
 import { useAction } from './useAction.ts'
 
 interface RowDialogProps {
@@ -29,11 +30,21 @@ export function ChangeRoleDialog({ account, onChanged, onClose }: RowDialogProps
   const selectId = useId()
   const textId = useId()
   const { busy, error, run } = useAction()
+  const storeId = useId()
   const [role, setRole] = useState<StaffRole>(account.role)
+  const [partnerId, setPartnerId] = useState(account.partnerId ?? '')
+  // A partner role needs a store: the one the account has, or the one chosen here.
+  const needsStore = isPartnerRole(role) && partnerId === ''
+  const unchanged = role === account.role && partnerId === (account.partnerId ?? '')
 
   const confirm = async () => {
     const done = await run(async () => {
-      const changed = await changeStaffRole(api, account.id, role)
+      const changed = await changeStaffRole(
+        api,
+        account.id,
+        role,
+        isPartnerRole(role) ? partnerId : undefined,
+      )
       onChanged(
         changed,
         t('staff.actions.roleChanged', { email: changed.email, role: roleText(changed.role) }),
@@ -60,10 +71,18 @@ export function ChangeRoleDialog({ account, onChanged, onClose }: RowDialogProps
           ))}
         </select>
       </div>
+      {isPartnerRole(role) && (
+        <StoreSelect id={storeId} value={partnerId} onChange={setPartnerId} disabled={busy} />
+      )}
+      {!isPartnerRole(role) && <p className="hint">{t('staff.actions.storeCleared')}</p>}
       {role !== 'partner' && <p className="hint">{t('staff.form.twoFactorNote')}</p>}
       {error && <ApiErrorMessage error={error} />}
       <div className="button-row">
-        <button type="button" disabled={busy || role === account.role} onClick={() => void confirm()}>
+        <button
+          type="button"
+          disabled={busy || unchanged || needsStore}
+          onClick={() => void confirm()}
+        >
           {t('staff.actions.roleConfirm')}
         </button>
         <button type="button" className="secondary" onClick={onClose}>
