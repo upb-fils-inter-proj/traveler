@@ -37,7 +37,7 @@
     <log4j2.version>2.25.5</log4j2.version>
     <openapi-generator.version>7.28.0</openapi-generator.version>
     <swagger-request-validator.version>3.0.0</swagger-request-validator.version>
-    <aws-sdk.version>2.59.11</aws-sdk.version>
+    <aws-sdk.version>2.60.0</aws-sdk.version>
     <zxing.version>3.5.4</zxing.version>
     <pdfbox.version>3.0.8</pdfbox.version>
     <!-- The contract between the two backends, shared by both modules. -->
