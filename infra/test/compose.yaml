@@ -309,7 +309,7 @@ services:
   # (ak healthcheck), and deploy.sh waits for it like for the backends.
   # Plain HTTP: the edge proxy in front of it provides HTTPS.
   authentik-server:
-    image: ghcr.io/goauthentik/server:2026.8.7
+    image: ghcr.io/goauthentik/server:2026.11.0
     command: server
     environment: *authentik-environment
     volumes:
@@ -326,7 +326,7 @@ services:
     restart: unless-stopped
 
   authentik-worker:
-    image: ghcr.io/goauthentik/server:2026.8.7
+    image: ghcr.io/goauthentik/server:2026.11.0
     command: worker
     environment:
       <<: *authentik-environment
