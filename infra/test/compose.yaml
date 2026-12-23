@@ -262,7 +262,7 @@ services:
   # reach it (the admin backend writes, the tourist backend reads), and nothing is
   # published. The admin backend creates the bucket.
   object-storage:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     environment:
       RUSTFS_VOLUMES: /data
       RUSTFS_ADDRESS: 0.0.0.0:9000
